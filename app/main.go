@@ -446,13 +446,13 @@ func main() {
 			// Windows 上悬停任务栏一直看不到播放快捷控制的根因。
 			Hidden: true,
 		}
-		// 调试用：把窗口摆到指定位置，避免它刚好落在鼠标下面（截图时
-		// 会偶发误触，让抽屉自己开合）。
+		// 创建时即恢复位置，包括显式的 (0, 0)。调试参数优先，无坐标时由框架居中。
 		if *winPos != "" {
-			if x, y, ok := strings.Cut(*winPos, ","); ok {
-				opts.X, _ = strconv.Atoi(x)
-				opts.Y, _ = strconv.Atoi(y)
+			if x, y, ok := parseWindowPos(*winPos); ok {
+				opts.Position = &mygo.Point{X: x, Y: y}
 			}
+		} else if x, y, ok := c.savedWindowPos(prefMainPos, mainWidth, mainHeight); ok {
+			opts.Position = &mygo.Point{X: x, Y: y}
 		}
 		app.Win = mygo.NewWindow(opts)
 
@@ -462,15 +462,6 @@ func main() {
 		// 无头渲染逐点采过四条边，内容层自己是连续的，所以问题只在窗口层。
 		// 见 windowframe_windows.go。
 		tuneWindowFrame(app.Win.NativeHandle())
-
-		// 恢复上次的主窗位置：浮窗应用被用户摆到屏幕一侧后，下次启动
-		// 应该回到原地，而不是又重新居中。-window-pos 调试参数优先。
-		// 首次运行 / 老版本升级（没有记录）才交给 mygo 居中。
-		if *winPos == "" {
-			if x, y, ok := c.savedWindowPos(prefMainPos, mainWidth, mainHeight); ok {
-				app.Win.SetPosition(x, y)
-			}
-		}
 
 		// 首屏之后把堆还给系统一次：启动时解码封面、建字体图集、编译 Metal
 		// 管线都会把堆顶到一个远高于稳态的峰值，而 macOS/Windows 只记得峰值。

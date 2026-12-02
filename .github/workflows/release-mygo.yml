@@ -243,13 +243,7 @@ jobs:
           # GITHUB_TOKEN 给 api.github.com 加认证头，这里把它传进去。
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          # 版本号只写进这次构建的工作区，不提交回分支。
-          # 用 -i.bak 是为了同时兼容 GNU sed（Linux）和 BSD sed（macOS）。
-          sed -i.bak -E 's/("version"[[:space:]]*:[[:space:]]*")[^"]*/\1'"$VERSION"'/' mygo.json
-          rm -f mygo.json.bak
-          grep '"version"' mygo.json
-          go tool mygo build -platform ${{ matrix.platform }}
+        run: go tool mygo build -version "$VERSION" -platform ${{ matrix.platform }}
 
       # ── Linux：补 rpm 与 pacman（mygo 不产出）──────────────────────
       - name: 生成 rpm 与 pacman 包
