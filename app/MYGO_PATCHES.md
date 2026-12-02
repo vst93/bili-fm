@@ -4,7 +4,22 @@
 `app/go.mod` 固定该分支提交对应的 Go 伪版本；不发布 `v*` 标签，避免触发框架的
 完整 release、npm 和网站发布流程。旧版本标签保留，保证历史应用版本可复现。
 伪版本名称里的 `avf.8` 来自历史祖先标签，并不表示依赖旧的 AVF 分支；实际固定的
-是 `bili-fm-patches` 提交 `4a657d5be469`。
+是 `bili-fm-patches` 提交 `1b858dcfc88f`。
+
+## 2026-12-02 上游核对
+
+官方 v0.11.0 为 `cb40805b`，v0.11.1 为 `a6b14439`。沿用同步 main 的维护方式，fork/main 快进至 `8c4d40af`，再正常合入原补丁分支。与该基点相比，补丁范围仍是三个运行时文件、四个测试文件。[fork 差异](https://github.com/vst93/mygo/compare/8c4d40af..1b858dcf)
+
+| 历史补丁 | 上游行为与结论 |
+| --- | --- |
+| macOS `avf-fast-rate` | 上游 `avEngine.SetRate` 仍将目标值直接传给 AVPlayer。保留 >2× 压缩时间轴、原片坐标换算及 seek 容差。采用 #2349 后，片尾观察者跟随每次更换的 `AVPlayerItem`。`TestRetimedItemEnds` 检查 3× 片尾。 |
+| macOS `fix/mac-fast-start` | #2368 / #2377 / #2381 识别无画面或解码失败。有限视频元数据延迟时，保留速率、音频接力位置和播放 / 暂停意图仍依赖 fork。 |
+| Windows `fix/windows-seek-buffering` | #2445 补了首帧唤醒和暂停后 seek。上游 `mfEngine.Frame` 成功传入共享纹理时只处理 Loading，`ui/engine_video.go` 相对上轮基点无变化。继续保留成功传入新帧后退出 Buffering，以及 UI 同帧重读状态。 |
+| autoplay、bitmap rotate、protocol-media、WebView2 环境释放 | 复核 `PageOptions.Autoplay`、`ui/svg.go` 的通用变换、`docs/frontend.md` 的 loopback 指引、Windows `window.cleanup` 和隐藏 cookie view 的空闲清理。四项沿用上次结论，详见下表。 |
+
+在干净的官方 v0.11.1 工作树中只带入 fork 的 `ui/video_seek_test.go`，运行 `go test -count=1 -run '^TestEngineVideoBufferingByFrame$' ./ui`，恢复帧仍返回 `buffering true, ready true, playing true`。同一测试在合并版通过。Windows 原生 seek / 缓冲、两种 Mac 的 3× 音频接力与换项片尾、Linux 全包测试及六目标构建均通过。[应用 CI 记录](https://github.com/vst93/bili-fm/actions/runs/46807565080)
+
+**切回条件**是正式版同时覆盖上述三条在用补丁的行为。届时移除 `replace`，用现有应用接力 / 画面测试和 Windows 缓冲场景核验官方实现。框架内部测试来自 fork，切回时须确认相应场景确实被执行，`go test -run` 零匹配也会成功。
 
 ## 2026-11-24 上游核对
 
