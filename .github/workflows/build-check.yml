@@ -24,6 +24,8 @@ jobs:
         with:
           go-version-file: app/go.mod
           cache-dependency-path: app/go.sum
+      - name: Check taskbar playback controls and thumbnail toolbar
+        run: go test -count=1 -run '^Test(TaskbarButtons|ThumbBar|ThumbBarCount|ThumbBarState|ThumbButtonLayout|ThumbButtonTipAndFlags)$' . github.com/egoist/mygo github.com/egoist/mygo/internal/windows
       - name: Check Media Foundation buffering recovery and native seeking
         run: go test -v -count=1 -run 'Test(MFSeekBufferingRecoversByFrame|MFFramePreservesTerminalState|Seek|SeekWhilePlaying|Plays)$' github.com/egoist/mygo/ui/video
       - name: Check frame-driven state recovery

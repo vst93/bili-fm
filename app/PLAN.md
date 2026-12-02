@@ -2808,7 +2808,7 @@ macOS 倍速 / 起播及 Windows 缓冲修复继续由唯一补丁分支提供�
 | #1955、#1974、#2397、#2595、#2597、#2667 | 原生弹层、列表行身份、视频休眠恢复、列表重排及定高行测量自动受益，由应用 `internal/view` 回归覆盖。 |
 | #2544、#2437、#2594、#2596 | 第二实例播放请求等应用就绪后交付，KWin 的被动字幕层保留键盘焦点给当前应用，Windows 共享 D3D11 设备。 |
 | #2270、#2490、#2546、#2599、#2623 | 接入框架的归档、安装回滚和版本比较修复。`SetHTTPClient` 针对框架默认更新源，自定义 `UpdateSource` 自行发请求。Gitee 优先和 GitHub 逐请求回落继续走 `app/update_source.go`。 |
-| #2084、#2144、#2663 | `SetThumbBar` 是后续精简 Windows 任务栏代码的候选，上轮基点已经包含它。迁移需验证 Explorer 重启、隐藏后再显示、深浅色图标和无可导航项时的禁用态。当前视频窗支持自由缩放，桌面字幕是透明 Panel，这两处保留现有窗口配置。 |
+| #2084、#2144、#2663 | Windows 播放按钮已接入 `SetThumbBar`，由框架在 Explorer 创建和重建预览时注册。按钮沿用原字形、系统深浅色和队列导航规则。旧版及测试已保存在 [backup/windows-taskbar-before-mygo](https://github.com/vst93/bili-fm/tree/backup/windows-taskbar-before-mygo)。当前视频窗支持自由缩放，桌面字幕是透明 Panel，这两处保留现有窗口配置。 |
 | #2643、#2662、#2665、#2669、#2670、#2671 | Markdown、编辑器及 `ui.Local` 所有的 WebView 的更新与本应用现有调用无交集。 |
 
 ### 其余增量 PR 按调用路径核对
