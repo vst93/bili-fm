@@ -2160,6 +2160,7 @@ func TestParseWindowPos(t *testing.T) {
 		ok   bool
 	}{
 		{"120,240", 120, 240, true},
+		{"0,0", 0, 0, true},
 		{"-1600,80", -1600, 80, true},
 		{" 12 , -8 ", 12, -8, true},
 		{"", 0, 0, false},

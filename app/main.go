@@ -79,7 +79,8 @@ type controller struct {
 	vid *video.Manager
 	pxy *proxy.Server
 	// media 是系统媒体中心（Linux MPRIS；其他平台 no-op）。
-	media mediactl.Controller
+	media   mediactl.Controller
+	taskbar taskbarState
 
 	// 当前曲目的跳过分段
 	sponsor   []bilibili.SponsorSegment
@@ -440,19 +441,16 @@ func main() {
 			// mygo 走它给 Frameless 窗准备的 CSD 路径（空标题栏 + 投影 + 描边）。
 			TitleBarStyle: titleBarStyleFor(runtime.GOOS),
 			Content:       ui.View(app.Shell),
-			// 先 Hidden 创建，等 setupTaskbar 装好 TaskbarButtonCreated 消息钩子后
-			// 再 Show。任务栏按钮是在首次显示时由 Explorer 创建的；如果窗口先 Show、
-			// 后装钩子，这条消息早已错过，ThumbBarAddButtons 只能靠盲重试——这正是
-			// Windows 上悬停任务栏一直看不到播放快捷控制的根因。
+			// 首次显示之前设置窗口外观、行为与任务栏按钮。
 			Hidden: true,
 		}
-		// 调试用：把窗口摆到指定位置，避免它刚好落在鼠标下面（截图时
-		// 会偶发误触，让抽屉自己开合）。
+		// 创建时即恢复位置，包括显式的 (0, 0)。调试参数优先，无坐标时由框架居中。
 		if *winPos != "" {
-			if x, y, ok := strings.Cut(*winPos, ","); ok {
-				opts.X, _ = strconv.Atoi(x)
-				opts.Y, _ = strconv.Atoi(y)
+			if x, y, ok := parseWindowPos(*winPos); ok {
+				opts.Position = &mygo.Point{X: x, Y: y}
 			}
+		} else if x, y, ok := c.savedWindowPos(prefMainPos, mainWidth, mainHeight); ok {
+			opts.Position = &mygo.Point{X: x, Y: y}
 		}
 		app.Win = mygo.NewWindow(opts)
 
@@ -462,15 +460,6 @@ func main() {
 		// 无头渲染逐点采过四条边，内容层自己是连续的，所以问题只在窗口层。
 		// 见 windowframe_windows.go。
 		tuneWindowFrame(app.Win.NativeHandle())
-
-		// 恢复上次的主窗位置：浮窗应用被用户摆到屏幕一侧后，下次启动
-		// 应该回到原地，而不是又重新居中。-window-pos 调试参数优先。
-		// 首次运行 / 老版本升级（没有记录）才交给 mygo 居中。
-		if *winPos == "" {
-			if x, y, ok := c.savedWindowPos(prefMainPos, mainWidth, mainHeight); ok {
-				app.Win.SetPosition(x, y)
-			}
-		}
 
 		// 首屏之后把堆还给系统一次：启动时解码封面、建字体图集、编译 Metal
 		// 管线都会把堆顶到一个远高于稳态的峰值，而 macOS/Windows 只记得峰值。
@@ -501,6 +490,7 @@ func main() {
 			// 只是把读数记下）。窗口不可见时不必额外请求帧：Shell 本来就会
 			// 早退，恢复显示时框架会重建一次。
 			if app.SetSystemDark(mygo.Theme.IsDark()) {
+				c.syncTaskbar()
 				changed = true
 			}
 			if changed {
@@ -780,15 +770,11 @@ func main() {
 		if !*noTray {
 			c.setupTray()
 		}
-		// Windows 任务栏缩略图工具栏（悬停任务栏图标时的 上一首/播放暂停/下一首）；
-		// 其它平台 no-op。必须在 Show 之前装好消息钩子（见 WindowOptions.Hidden）。
-		c.setupTaskbar()
+		c.syncTaskbar()
 		// 换抽屉时回收上一屏的封面位图：由视图在 Shell 里发现 Drawer 变化后
 		// 回调（不是在后台每秒轮询界面状态，那会不断请求帧、挡住 idle trim）。
 		// 必须在 Show 之前接上，首帧之后的每一次抽屉切换都算数。
 		app.OnDrawerChange = trimMemory
-		// 现在才真正显示窗口：Explorer 会创建任务栏按钮并发送
-		// TaskbarButtonCreated，taskbarInit 在该消息里挂上缩略图工具栏。
 		app.Win.Show()
 		// 窗口位置落盘轮询（现在开始：隐藏 / 最小化时停，恢复时再启）。
 		c.startWindowPosPoll()

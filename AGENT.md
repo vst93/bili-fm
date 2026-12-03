@@ -5,13 +5,13 @@
 ## 项目现状（2026-10 起：纯 mygo 原生版）
 
 - **依赖 mygo main + `bili-fm-patches`**（`app/go.mod` 的 replace 固定 fork 伪版本；
-  2026-11-24 上游基点 `49fb992c`）。只维护 [bili-fm-patches](https://github.com/vst93/mygo/tree/bili-fm-patches)
+  2026-12-02 上游基点 `8c4d40af`，包含 v0.11.1）。只维护 [bili-fm-patches](https://github.com/vst93/mygo/tree/bili-fm-patches)
   这一条补丁线；已被上游覆盖的旧分支已清理，核对证据与维护步骤在
   `app/MYGO_PATCHES.md`。不要为补丁打 `v*` 标签（会触发框架 release/npm/网站发布）。
   每次升级都写一份「逐 PR 能不能用上」的
   评估表到 `app/PLAN.md`（v0.4.6 / v0.4.7 / v0.6.3 / v0.7.0 / v0.7.1 /
   v0.7.2+v0.7.3 / v0.7.4 / v0.8.0 / v0.8.1–v0.8.3 / v0.9.0 / v0.9.1 / v0.9.2 /
-  v0.10.0 各一节），当轮的坑与门槛写进 `.pending-bugs.md`。**先读这两处再动依赖。**
+  v0.10.0 / v0.11.0–v0.11.1 各一节），当轮的坑与门槛写进 `.pending-bugs.md`。**先读这两处再动依赖。**
 - **附着式弹层（`PopoverBase` / 裸 `AttachTo`）在 v0.10.0 #1958 之后自己负责滚动**：
   框架把外框夹进窗口（`attachTo` 的 `h = min(h, roomAlong(...))` 对**所有**
   AttachTo 元素生效，不再只对滚动容器），但**只夹外框、不替你滚**。面板里若

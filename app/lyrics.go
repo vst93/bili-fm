@@ -483,8 +483,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		Title:       "桌面字幕",
 		Width:       w,
 		Height:      h,
-		X:           x,
-		Y:           y,
+		Position:    &mygo.Point{X: x, Y: y},
 		Frameless:   true,
 		Transparent: true,
 		// 桌面字幕必须钉在所有窗口之上，所以三平台都用「面板」窗口
@@ -527,7 +526,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		// 「只有设置键那一块收点击」。
 		IgnoreMouseEvents: lyricsIgnoreMouse(a.LyricsClickThrough, false),
 		// 刻意不设 StateKey：mygo 的窗口状态会在 NewWindow 时覆盖显式
-		// 传入的 X/Y/尺寸，而 Linux Wayland 不允许创建后再定位 —— 两者
+		// 传入的位置和尺寸，而 Linux Wayland 不允许创建后再定位 —— 两者
 		// 叠在一起就是「每次开关位置被重置」。位置/尺寸统一由本文件的
 		// KV + SetBounds 管理。
 		Hidden:  true,
