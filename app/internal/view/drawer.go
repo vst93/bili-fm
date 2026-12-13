@@ -4080,6 +4080,7 @@ func (a *App) repliesBody() {
 		a.repliesSrc = nil
 	}
 	repliesChanged := !sameSlice(a.repliesSrc, comments)
+
 	if repliesChanged {
 		// 数据整批变化（翻页前插 / 封顶裁头）：按行键把视口钉回原来首行那条。
 		if a.repliesAnchor != nil && a.repliesAnchorIdx >= 0 {
