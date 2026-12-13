@@ -1852,7 +1852,14 @@ func cardElementKey(index int, bvid string) string {
 
 // card 是一张列表卡片：封面 + 时长角标 + 标题 + meta 行（原版 ListCard）。
 func (a *App) card(index int) {
-	card := a.list().Cards[index]
+	l := a.list()
+	// 退场/清空时列表可能已换成空表，而行回调还拿着上一帧的行号：越界就
+	// 画一张空占位，别 panic。
+	if index < 0 || index >= len(l.Cards) {
+		ui.Box().Style(style.Grow(1), style.Basis(0))
+		return
+	}
+	card := l.Cards[index]
 	// bvid 单独取出来：下面的 Cover2 闭包只能捕获它，**别捕获 card 本身**。
 	// 捕获整张卡会让 Card（~340 字节，11 个 string + 一个 Track）逃逸到堆上，
 	// 而卡片是每帧每张都重建的（无头 profile 里这一行占总分配量 ~9%）。
