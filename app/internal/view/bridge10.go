@@ -63,6 +63,19 @@ func PerFrameView(body func()) *ui.Content {
 
 // PerFrameBody 是 PerFrameView 的裸形态：给 ui.NewTester 直接驱动某个 0.11
 // 视图函数（n.view / ch.View 等）的测试用。
+// anyHeld 报告是否有滑块正被按住（按住期间要暂停整帧重挂载，否则
+// 跨帧拖拽的释放事件会落到已消失的元素上）。
+func (a *App) anyHeld() bool {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	for _, sb := range a.sliders {
+		if sb.held.Peek() {
+			return true
+		}
+	}
+	return false
+}
+
 // untrack 以不订阅的方式跑 fn（ui.Untrack 需要返回值）。
 func untrack(fn func()) {
 	ui.Untrack(func() struct{} { fn(); return struct{}{} })
@@ -70,8 +83,14 @@ func untrack(fn func()) {
 
 func PerFrameBody(body func()) {
 	tick := ui.NewSignal(uint64(0))
+	down := ui.NewSignal(false)
+	// 按住期间暂停整帧重挂载：重挂载会让按下的元素消失，跨帧拖拽（进度条
+	// 拖动、抽屉下滑）的释放事件就落空了。引擎自身的按压/悬停样式不依赖
+	// 重建，视觉照常。
 	ui.OnFrame(func(ui.Frame) bool {
-		tick.Update(func(v uint64) uint64 { return v + 1 })
+		if !down.Peek() && !app10().anyHeld() {
+			tick.Update(func(v uint64) uint64 { return v + 1 })
+		}
 		return true
 	})
 	ui.Dynamic(func() {

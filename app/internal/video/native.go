@@ -482,6 +482,7 @@ func (n *nativeWindow) focus() {
 // viewAll 是窗口的 Content：画面层只挂一次，外壳每帧重建。
 func (n *nativeWindow) viewAll() {
 	ch := n.chromeFor()
+	ch.UseBridgeContext()
 	// 1.0：VideoPlayer 是保留式元素，每帧重建会反复注册状态效果（reactive
 	// 会报「effects keep waking each other」）。画面在这里挂一次，外壳的
 	// View 只画控件（ChromeOnly）。

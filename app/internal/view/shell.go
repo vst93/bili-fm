@@ -28,16 +28,7 @@ import (
 // 需要 1.0 原生动画的地方（AnimateTo/AnimateColor 等）改用应用级
 // *ui.Animated 值，见 App.animFloat 等辅助方法。
 func (a *App) Shell() {
-	tick := ui.NewSignal(uint64(0))
-	ui.OnFrame(func(ui.Frame) bool {
-		tick.Update(func(v uint64) uint64 { return v + 1 })
-		return true
-	})
-	ui.Dynamic(func() {
-		tick.Get()
-		// Untrack 的原因见 bridge10.go 的 PerFrameBody。
-		untrack(a.shellBody)
-	})
+	PerFrameBody(a.shellBody)
 }
 
 // shellBody 是主窗口的每帧构建体（原 Shell 的实现，由 Shell 的 Dynamic 驱动）。

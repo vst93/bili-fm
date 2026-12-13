@@ -947,6 +947,12 @@ func (v *VideoChrome) PlaceVideo() {
 	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#000000"))).PassThrough(true)
 }
 
+// UseBridgeContext 把这个窗口的迁移桥设为当前视图的桥上下文（在每帧重建
+// 之外调用一次；OnFrame 的按住检测要读同一份桥）。
+func (v *VideoChrome) UseBridgeContext() {
+	bridgeApp = v.initBridge()
+}
+
 // initBridge 返回这个窗口自己的迁移桥，并把它设为当前视图的桥上下文。
 func (v *VideoChrome) initBridge() *App {
 	if v.bridge == nil {
