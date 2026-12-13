@@ -613,23 +613,23 @@ func (a *App) playlistRow(index int, item PlayItem) {
 		row.Gradient(p.From, p.To, 90)
 	default:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(p.From)
+		row.Style(style.Background(p.From))
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	row.Border(1, p.Border).InsetShadow(0, 1, 0, 0, p.InsetTop)
+	row.Style(style.BorderWidth(1), style.BorderColor(p.Border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: p.InsetTop, Inset: true}))
 	if p.InsetBot != style.Transparent {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		row.InsetShadow(0, -1, 0, 0, p.InsetBot)
+		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: p.InsetBot, Inset: true}))
 	}
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	row.Shadow(0, p.ShadowY, p.ShadowBlur, 0, p.Shadow)
+	row.Style(style.Shadow(style.BoxShadow{X: 0, Y: p.ShadowY, Blur: p.ShadowBlur, Spread: 0, Color: p.Shadow}))
 	if p.Ring && k > 0.002 {
 		// 原版 hover 的第二层投影：0 0 0 1px rgba(14,165,233,.12)。环本身也在
 		// `box-shadow` 的 transition 里，所以它的 alpha 跟着 k 渐显（k=1 时与原值
 		// 逐值相等）。
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		row.Shadow(0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.12*k))
+		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: style.Hex("#0ea5e9").Alpha(0.12 * k)}))
 	}
 	// 原版 .group:active / .playlist-current:active 的按压缩放（松开回位）。
 	pose := style.Transform{}
@@ -755,10 +755,10 @@ func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opac
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(t.GlassActive)
+		b.Style(style.Background(t.GlassActive))
 	} else {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(style.Transparent)
+		b.Style(style.Background(style.Transparent))
 	}
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)

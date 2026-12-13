@@ -36,7 +36,7 @@ func TestNumericTextTabularFigures(t *testing.T) {
 					// TODO(mygo 1.0): .SingleLine is an attribute now: put s.SingleLine(true) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Font is an attribute now: put s.Font(…) in the element's Style, given a signal or a function of the state
-					e.Font(fam).FontSize(20).SingleLine().Label(label)
+					e.Font(fam).Style(style.FontSize(20)).SingleLine().Label(label)
 				})
 			}
 			row("plain-1", "1111", false)

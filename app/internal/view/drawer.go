@@ -237,7 +237,7 @@ func (a *App) drawer() {
 	}
 	overlay := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	overlay.Background(style.Hex("#0f172a").Alpha(0.12))
+	overlay.Style(style.Background(style.Hex("#0f172a").Alpha(0.12)))
 	var dragY float32
 	overlay.Children(func() {
 		// One shared blur sits behind the entire drawer. A thin tinted veil,
@@ -310,7 +310,7 @@ func (a *App) drawer() {
 	// 遮罩跟着面板位置直接改不透明度（不再用 AnimatePose 的 Fade：那会把遮罩
 	// 也打上 transform 的慢路径）：贴底 12%、滑到底 0%。
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	overlay.Background(style.Hex("#0f172a").Alpha(0.12 * drawerFade(dragY, h)))
+	overlay.Style(style.Background(style.Hex("#0f172a").Alpha(0.12 * drawerFade(dragY, h))))
 	// 点覆盖层空白处关闭（面板在它上面，点面板不会关）。退场中不再响应。
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if !a.drawerClosing && overlay.Clicked() {
@@ -1067,7 +1067,7 @@ func refreshKeySpin(spinning, reduce bool) bool {
 // 便于测试观察接线：减少动态效果下这一层不该被调到。
 var spinRefreshIcon = func(icon ui.Element, progress float32) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	icon.Rotate(spinDegrees(true, progress))
+	icon.Style(style.Rotate(spinDegrees(true, progress)))
 }
 
 // refreshKeyStateFor 按当前抽屉给出刷新键的形态：
@@ -1256,13 +1256,13 @@ func (a *App) seriesChip(s Series) {
 	case active:
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(style.Hex("#006FEE").Alpha(0.18)).
+		b.Style(style.Background(style.Hex("#006FEE").Alpha(0.18))).
 			Border(2, style.Hex("#006FEE"))
 	case b.Hovered():
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(t.GlassHover).
+		b.Style(style.Background(t.GlassHover)).
 			Border(1, style.Hex("#0369a1").Alpha(0.60)).
 			Shadow(0, 10, 28, 0, style.Hex("#0f172a").Alpha(0.12))
 	default:
@@ -1270,7 +1270,7 @@ func (a *App) seriesChip(s Series) {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(t.Glass).
+		b.Style(style.Background(t.Glass)).
 			Border(1, t.GlassBorder).
 			InsetShadow(0, 1, 1, 0, t.Highlight).
 			Shadow(0, 4, 12, 0, style.Hex("#0f172a").Alpha(0.04))
@@ -1519,12 +1519,12 @@ func (a *App) loadMoreRetry(l *List) {
 		Label("加载失败，点击重试").Tooltip("加载失败，点击重试")
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(style.Hex("#f43f5e").Alpha(0.06)).
+	b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.06))).
 		Border(1, style.Hex("#f43f5e").Alpha(0.20))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(style.Hex("#f43f5e").Alpha(0.12))
+		b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.12)))
 	}
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#be123c"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

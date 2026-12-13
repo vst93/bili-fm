@@ -279,13 +279,13 @@ func (t Theme) headerTab(b ui.Element, active bool) ui.Element {
 	// --glass-highlight、inset 0 -1px 1px 墨 .06、--liquid-chromatic 两条
 	// 0.5px 亚像素边），整圈不透明度由 rim 统一缩放。
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.InsetShadow(0, 1, 1, 0.5, style.Hex("#ffffff").Alpha(0.90*rim))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0.5, Color: style.Hex("#ffffff").Alpha(0.90 * rim), Inset: true}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.InsetShadow(0, -1, 1, 0, shadowInk.Alpha(0.06*rim))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: shadowInk.Alpha(0.06 * rim), Inset: true}))
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Shadow(0, 0.5, 0, 0, style.Hex("#fffaf0").Alpha(0.50*rim))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.Hex("#fffaf0").Alpha(0.50 * rim)}))
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Shadow(0, -0.5, 0, 0, style.Hex("#c8dcf0").Alpha(0.20*rim))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -0.5, Blur: 0, Spread: 0, Color: style.Hex("#c8dcf0").Alpha(0.20 * rim)}))
 	return drawerTabGlass(b, rim)
 }
 
@@ -297,25 +297,25 @@ func (t Theme) headerPaintInto(b ui.Element, st headerState, p headerPaint, a ui
 		b.Gradient(headerFade(b, "header-fill", p.Fill, a), headerFade(b, "header-fill2", p.Fill2, a), 145)
 	} else {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(headerFade(b, "header-fill", p.Fill, a))
+		b.Style(style.Background(headerFade(b, "header-fill", p.Fill, a)))
 	}
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	b.Border(1, headerFade(b, "header-border", p.Border, a))
+	b.Style(style.BorderWidth(1), style.BorderColor(headerFade(b, "header-border", p.Border, a)))
 	if inset := headerFade(b, "header-inset", p.Inset, a); inset.A > 0 {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, 1, 1, 0, inset)
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: inset, Inset: true}))
 	}
 	if bot := headerFade(b, "header-botin", p.BotIn, a); bot.A > 0 {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, -1, 1, 0, bot)
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: bot, Inset: true}))
 	}
 	if s := headerLift(b, "header-outer0", p.Outer[0], a); s.C.A > 0 {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Shadow(s.X, s.Y, s.Blur, s.Spread, s.C)
+		b.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}))
 	}
 	if s := headerLift(b, "header-outer1", p.Outer[1], a); s.C.A > 0 {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Shadow(s.X, s.Y, s.Blur, s.Spread, s.C)
+		b.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}))
 	}
 	if press {
 		pose := style.Transform{}

@@ -63,7 +63,7 @@ func (t Theme) darkControl(b ui.Element, active, hovered bool) ui.Element {
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Background(fill).Border(1, border).InsetShadow(0, 1, 0, 0, t.Highlight)
+	return b.Style(style.Background(fill), style.BorderWidth(1), style.BorderColor(border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: t.Highlight, Inset: true}))
 }
 
 // glassPaneVeil 是搜索药丸 / 播放栏这两块**大面积**玻璃保留原版 CSS
@@ -239,7 +239,7 @@ func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed
 	})
 	if pressed {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, 2, 4, 0, style.Hex("#020914").Alpha(.18))
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.18), Inset: true}))
 	}
 }
 
@@ -263,11 +263,11 @@ func (t Theme) navIconHover(b ui.Element) ui.Element {
 		return navHoverHighlight(b)
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.InsetShadow(0, 1, 1, 0, t.Highlight)
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.InsetShadow(0, -1, 1, 0, style.Hex("#020914").Alpha(.28))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#020914").Alpha(.28), Inset: true}))
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Shadow(0, 2, 10, 0, style.Hex("#020914").Alpha(.22))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: 0, Color: style.Hex("#020914").Alpha(.22)}))
 	return b
 }
 
@@ -278,7 +278,7 @@ func (t Theme) navIconPress(b ui.Element) ui.Element {
 		return navPressShadow(b)
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	return b.InsetShadow(0, 2, 4, 0, style.Hex("#020914").Alpha(.38))
+	return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.38), Inset: true}))
 }
 
 // Existing detailed component palettes keep their light values. In dark mode
@@ -338,7 +338,7 @@ func (a *App) appearanceButton() ui.Element {
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Background(b.AnimateColor("cover-appearance-bg", bg, coverToggleAnim)).Border(1, border)
+	b.Style(style.Background(b.AnimateColor("cover-appearance-bg", bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
 	focusOutline(b, RadiusPill, focusStudio)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -440,7 +440,7 @@ func (a *App) appearancePopover(anchor ui.Element) {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if selected || b.Hovered() {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						b.Background(t.Blue.Alpha(pick[float32](selected, 0.14, 0.07)))
+						b.Style(style.Background(t.Blue.Alpha(pick[float32](selected, 0.14, 0.07))))
 					}
 					b.Children(func() {
 						// TODO(mygo 1.0): .TextColor(pick(selected, t.Blue, t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

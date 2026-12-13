@@ -133,7 +133,7 @@ var ownerGlassOverlay = func(hovered bool) {
 	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
 	glass.LinearGradient(ownerGlassGradient())
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	glass.InsetShadow(0, 1, 2, 0, s.Hex("#ffffff").Alpha(0.60))
+	glass.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.Hex("#ffffff").Alpha(0.60), Inset: true}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	glass.InsetShadow(0, -1, 2, 0, shadowInk.Alpha(0.08))
+	glass.Style(s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
 }

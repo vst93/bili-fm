@@ -196,7 +196,7 @@ func (a *App) collabPicker() {
 		navPressShadow(b)
 	} else if st.InsetInk.A != 0 {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, st.InsetDy, st.InsetBlur, 0, st.InsetInk)
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: st.InsetDy, Blur: st.InsetBlur, Spread: 0, Color: st.InsetInk, Inset: true}))
 	}
 	// .nav-icon-btn:hover 上浮 1px、:active 缩到 .94（原版 transition
 	// transform 0.16s ease），选择键属通用族、与三族同一套手感。
@@ -233,7 +233,7 @@ func (a *App) collabMenu(anchor ui.Element) {
 		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-		panel.Width(collabMenuWidthFor(windowWidth())).
+		panel.Style(style.Width(collabMenuWidthFor(windowWidth()))).
 			Padding(collabMenuPad).Radius(collabMenuRadius).
 			Margin(collabMenuGap, 0, 0, 0).
 			// 材质：原版 .video-owner-picker-menu 是 `background: var(--glass-bg)`
@@ -279,10 +279,10 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	stl := collabItemStyleFor(t, checked, it.Hovered(), it.Pressed())
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	it.Background(stl.Bg)
+	it.Style(style.Background(stl.Bg))
 	if stl.InsetInk.A != 0 {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		it.InsetShadow(0, stl.InsetDy, stl.InsetBlur, 0, stl.InsetInk)
+		it.Style(style.Shadow(style.BoxShadow{X: 0, Y: stl.InsetDy, Blur: stl.InsetBlur, Spread: 0, Color: stl.InsetInk, Inset: true}))
 	}
 	if stl.Scale != 1 {
 		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did

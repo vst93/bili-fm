@@ -817,7 +817,7 @@ func (v *VideoChrome) View() {
 
 	root := c.Root()
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	root.Background(style.Hex("#000000"))
+	root.Style(style.Background(style.Hex("#000000")))
 
 	// 广告跳过是共享设置：主窗开着它时，视频窗也按同一份分段真的跳过。
 	// 只在播放中判（暂停在恰饭段上不应该自己跳走）。

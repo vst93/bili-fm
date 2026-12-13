@@ -1025,7 +1025,7 @@ func navIconBgColor(b ui.Element, target style.Color) style.Color {
 // 「直接铺色」的桩做反证。
 var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Background(navIconBgColor(b, target))
+	return b.Style(style.Background(navIconBgColor(b, target)))
 }
 
 // navIconFadeValue 返回按钮这一帧该用的不透明度（带 `opacity 0.16s ease`

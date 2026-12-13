@@ -124,7 +124,7 @@ func (a *App) searchField() {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		slot.Border(1, style.Hex("#0ea5e9").Alpha(0.40)).
+		slot.Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40))).
 			Background(style.Hex("#ffffff").Alpha(0.05)).
 			Shadow(0, 0, 0, 2, style.Hex("#0ea5e9").Alpha(0.14))
 	}
@@ -302,7 +302,7 @@ func (a *App) userButton() {
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(t.GlassHover).Border(1, t.GlassBorder)
+		b.Style(style.Background(t.GlassHover), style.BorderWidth(1), style.BorderColor(t.GlassBorder))
 	}
 	avatarShadow(b)
 	avatarLift(b)
@@ -677,7 +677,7 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Background(b.AnimateColor("bg", bg, coverToggleAnim)).
+	b.Style(style.Background(b.AnimateColor("bg", bg, coverToggleAnim))).
 		Border(1, border)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -837,15 +837,15 @@ func (a *App) videoInfo(wide bool, titleW float32) {
 		// Height(videoInfoHeight) 固定**纵向**盒高，两者互不冲突。
 		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-		col.Grow(1).MinWidth(0)
+		col.Grow(1).Style(style.MinWidth(0))
 		// 空态不锁 366 的盒高：没有 UP 主 / 简介 / 操作行可排，固定盒高会
 		// 把三行字顶在盒顶，和旁边居中的封面错开一大截。
 		if !idle {
 			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
-			col.Height(videoInfoHeight)
+			col.Style(style.Height(videoInfoHeight))
 		}
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		col.Padding(videoInfoPad[0], videoInfoPad[1], videoInfoPad[2], videoInfoPad[3])
+		col.Style(style.Padding(videoInfoPad[0], videoInfoPad[1], videoInfoPad[2], videoInfoPad[3]))
 	}
 	col.Children(func() {
 		if idle {
@@ -1001,7 +1001,7 @@ func (a *App) videoInfoHead() {
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 					name := ui.ButtonBase().Key("owner-name").Style(style.Padding(0)).Label("UP 主空间")
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					name.Background(style.Transparent)
+					name.Style(style.Background(style.Transparent))
 					// 原版 `#video-owner-name:focus-visible`：`outline: 2px solid
 					// var(--studio-blue); outline-offset: 2px`。
 					focusOutline(name, 4, focusStudio)
@@ -1193,7 +1193,7 @@ func (a *App) partPill() {
 	if a.Theme.Mode == "dark" {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		pill.Background(a.Theme.Glass).Border(1, a.Theme.GlassBorder)
+		pill.Style(style.Background(a.Theme.Glass), style.BorderWidth(1), style.BorderColor(a.Theme.GlassBorder))
 	} else {
 		pill = partPillGlass(pill)
 	}
@@ -1257,7 +1257,7 @@ func pillTextBase(s string, ink style.Color, weight int) ui.Element {
 		// 负内边距把字形上移（同 linebox.go 的约定：不用 Translate，避免
 		// 圆角 clip 升级成预烘焙遮罩）。
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		e = e.Padding(d, 0, 0, 0)
+		e = e.Style(style.Padding(d, 0, 0, 0))
 	}
 	return e
 }

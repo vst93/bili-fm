@@ -187,7 +187,7 @@ func TestTopToolInkWired(t *testing.T) {
 			seenBlue = true
 		}
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		return b.TextColor(target)
+		return b.Style(s.TextColor(target))
 	}
 	defer func() { topToolInk = saved }()
 

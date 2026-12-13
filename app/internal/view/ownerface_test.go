@@ -30,7 +30,7 @@ func ownerProbeOn(t *testing.T, back style.Color) (*App, *ui.Tester) {
 		bg := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20))
 		if back.A != 0 {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			bg.Background(back)
+			bg.Style(style.Background(back))
 		}
 		bg.Children(func() { a.videoInfoHead() })
 	}, 600, 160)
@@ -233,9 +233,9 @@ func legacyOwnerGlassOverlay(hovered bool) {
 		Angle: 180, Start: 0.45, End: 1,
 	})
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	bottom.InsetShadow(0, 1, 2, 0, style.Hex("#ffffff").Alpha(0.60))
+	bottom.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.60), Inset: true}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	bottom.InsetShadow(0, -1, 2, 0, shadowInk.Alpha(0.08))
+	bottom.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
 }
 
 // TestOwnerGlassBottomHasNoExtraWhite 无头实测玻璃罩底部不再多一层 6% 白。

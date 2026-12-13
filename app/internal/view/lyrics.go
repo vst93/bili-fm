@@ -521,7 +521,7 @@ func (a *App) lyricsRememberRow() {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(style.Hex("#ffffff").Alpha(0.10))
+		b.Style(style.Background(style.Hex("#ffffff").Alpha(0.10)))
 	}
 	b.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -553,7 +553,7 @@ func (a *App) lyricsClickThroughRow() {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(style.Hex("#ffffff").Alpha(0.10))
+		b.Style(style.Background(style.Hex("#ffffff").Alpha(0.10)))
 	}
 	b.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {

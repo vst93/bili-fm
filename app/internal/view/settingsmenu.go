@@ -156,10 +156,10 @@ func settingsMenuBody(a *App) {
 			// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 			bg, inset, scale := settingsItemPaint(a.Theme, item.Hovered(), item.Pressed())
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			item.Background(bg)
+			item.Style(s.Background(bg))
 			if inset {
 				// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-				item.InsetShadow(0, 1, 1, 0, a.Theme.Highlight)
+				item.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: a.Theme.Highlight, Inset: true}))
 			}
 			// 按下缩到 .97（原版 #settings-menu button:active scale(.97)）。
 			p := s.Transform{}
@@ -255,7 +255,7 @@ func (a *App) incognitoToggle() {
 	bg, ink, opacity = titleBarBtnFade(b, bg, ink, opacity, reduceMotion())
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Style(ui.LiveOpacity(opacity))
+	b.Style(s.Background(bg), ui.LiveOpacity(opacity))
 	// 三条土阴影（::after）与悬停聚光（::before）同标题栏小键；active 同样传
 	// false，避免开启态常驻一层高光（只保留悬停时的聚光）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
@@ -288,10 +288,10 @@ func (a *App) settingsToggle(label string, on bool, toggle func()) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	bg, inset, scale := settingsItemPaint(a.Theme, item.Hovered(), item.Pressed())
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	item.Background(bg)
+	item.Style(s.Background(bg))
 	if inset {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		item.InsetShadow(0, 1, 1, 0, a.Theme.Highlight)
+		item.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: a.Theme.Highlight, Inset: true}))
 	}
 	p := s.Transform{}
 	if scale != 1 {

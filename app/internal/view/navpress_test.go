@@ -21,7 +21,7 @@ func freezeNavIconFades(t *testing.T) {
 	bg, fade := navIconBgTo, navIconFade
 	navIconBgTo = func(b ui.Element, target s.Color) ui.Element {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		return b.Background(target)
+		return b.Style(s.Background(target))
 	}
 	navIconFade = func(b ui.Element, off bool, rest float32) ui.Element {
 		target := rest

@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"testing"
 	"time"
-
 )
 
 func heapNow() (alloc, sys uint64) {

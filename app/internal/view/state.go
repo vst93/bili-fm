@@ -2080,10 +2080,10 @@ func pressable(e ui.Element, rest, pressed style.Color) ui.Element {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if e.Pressed() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		return e.Background(pressed)
+		return e.Style(style.Background(pressed))
 	}
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return e.Background(rest)
+	return e.Style(style.Background(rest))
 }
 
 // pressFeedback 是按钮的 hover/press 组合反馈：rest 平时、hover 悬停、

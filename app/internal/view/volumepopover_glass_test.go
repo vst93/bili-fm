@@ -111,7 +111,7 @@ func TestPlayerPopoverDarkBorderWired(t *testing.T) {
 		if t.ReducedTransparency {
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			return b.Background(s.Hex(rtPopoverSurface)).Border(1, border)
+			return b.Style(s.Background(s.Hex(rtPopoverSurface)), s.BorderWidth(1), s.BorderColor(border))
 		}
 		return b.Material(cssGlassLayer(blur, veil, nil, 1))
 	}

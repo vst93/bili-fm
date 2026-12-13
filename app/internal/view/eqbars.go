@@ -65,7 +65,7 @@ func eqBars(phase float32) {
 			// transform-origin: bottom），scaleY 让柱子向上伸缩。
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
-			bar.TransformOrigin(0.5, 1).Scale(1, eqBarScale(phase, i))
+			bar.TransformOrigin(0.5, 1).Style(s.Scale(1, eqBarScale(phase, i)))
 		}
 	})
 }

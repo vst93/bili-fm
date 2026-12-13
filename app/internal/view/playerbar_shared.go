@@ -801,10 +801,10 @@ func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func())
 	switch {
 	case active:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(t.Blue.Alpha(0.16))
+		b.Style(style.Background(t.Blue.Alpha(0.16)))
 	case b.Hovered():
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(t.Blue.Alpha(0.10))
+		b.Style(style.Background(t.Blue.Alpha(0.10)))
 	}
 	b.Children(func() {
 		numericText(speedLabel(opt)).FontSize(11).FontWeight(650).

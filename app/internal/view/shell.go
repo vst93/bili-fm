@@ -368,10 +368,10 @@ func (a *App) settingsButton() {
 		// 不再「啪」地跳出来（设置键自己不设 opacity，它跟着品牌那层 0.24s 走）。
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-		b.Background(b.AnimateColor("tb-btn-bg", t.GlassHover, navIconBgAnim))
+		b.Style(style.Background(b.AnimateColor("tb-btn-bg", t.GlassHover, navIconBgAnim)))
 	} else {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(b.AnimateColor("tb-btn-bg", style.Transparent, navIconBgAnim))
+		b.Style(style.Background(b.AnimateColor("tb-btn-bg", style.Transparent, navIconBgAnim)))
 	}
 	// #settings-entry 也是 `.app-title-bar button`，同样有 ::after 那层三条
 	// 阴影（悬停 0.18s 淡入 / 移开淡出）。此前原生版只换了底色、漏了这层高光。
@@ -434,7 +434,7 @@ func titleBarCtrlTray(el ui.Element, radius float32) {
 	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	el.Background(tbTrayBg).
+	el.Style(style.Background(tbTrayBg)).
 		BorderWidth(0, 1, 1, 1).BorderColor(tbTrayBorder).
 		Radius(0, 0, radius, radius).
 		InsetShadow(0, 2, 4, 0, tbTrayInk).
@@ -472,10 +472,10 @@ func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool
 	}
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Style(ui.LiveOpacity(opacity))
+	b.Style(style.Background(bg), ui.LiveOpacity(opacity))
 	if focus {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, 1, 1, 0, t.Highlight)
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	titleBarBtnHighlight(b, false, b.Hovered())
@@ -519,10 +519,10 @@ func (a *App) miniEntryButton() {
 	}
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Style(ui.LiveOpacity(opacity))
+	b.Style(style.Background(bg), ui.LiveOpacity(opacity))
 	if focus {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, 1, 1, 0, t.Highlight)
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	titleBarBtnHighlight(b, false, b.Hovered())

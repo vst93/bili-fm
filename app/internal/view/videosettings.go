@@ -76,7 +76,7 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-		panel.Width(panelW).MaxHeight(videoSettingsMaxH(h)).
+		panel.Style(style.Width(panelW), style.MaxHeight(videoSettingsMaxH(h))).
 			Margin(videoPanelGap, 0, 0, 0).
 			Padding(videoPanelPadY, videoPanelPadX).
 			Radius(videoPanelRadius).Gap(videoPanelGap).
@@ -210,10 +210,10 @@ func videoSettingsToggle(t Theme, key, label, tip string, on bool, toggle func()
 	switch {
 	case row.Pressed():
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(t.Ink.Alpha(0.08))
+		row.Style(style.Background(t.Ink.Alpha(0.08)))
 	case row.Hovered():
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(t.Ink.Alpha(0.04))
+		row.Style(style.Background(t.Ink.Alpha(0.04)))
 	}
 	row.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(videoGap)).Children(func() {

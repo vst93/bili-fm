@@ -70,8 +70,8 @@ func TestCompressorCompressesRange(t *testing.T) {
 	if quietOn <= quietOff*2 {
 		t.Errorf("轻的内容应被明显抬高：关=%v 开=%v", quietOff, quietOn)
 	}
-	inDB := 20 * math.Log10(1.0/0.01)            // 40 dB
-	outDB := 20 * math.Log10(loudOn/quietOn)     // 压缩后的动态范围
+	inDB := 20 * math.Log10(1.0/0.01)        // 40 dB
+	outDB := 20 * math.Log10(loudOn/quietOn) // 压缩后的动态范围
 	if outDB >= inDB*0.6 {
 		t.Errorf("输出动态范围 %.1f dB，应明显小于输入的 %.1f dB", outDB, inDB)
 	}

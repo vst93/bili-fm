@@ -127,7 +127,7 @@ func (a *App) MiniShell() {
 				// 键尺寸不同（20/12 与 30/14）。此前迷你窗写死 0，于是底部是直角
 				//（用户 2026-11-11 报「迷你窗两颗键所在的整体布局没有底部圆角」）。
 				// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
-				wc.Height(miniWinCtrlSize + 2*miniWinCtrlPadY)
+				wc.Style(s.Height(miniWinCtrlSize + 2*miniWinCtrlPadY))
 				titleBarCtrlTray(wc, trayRadius())
 				wc.Children(func() {
 					a.windowControlButtonSized("mini-min", "最小化", iconMinus, false, miniWinCtrlSize, miniWinCtrlIcon, func() {
@@ -530,7 +530,7 @@ func miniPlayShadowSpecs(t Theme, playing, hovered, pressed bool) (inset, outer 
 func miniPlayShadow(t Theme, b ui.Element, playing, hovered, pressed bool) ui.Element {
 	if pressed {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b = b.Background(playerPressFillFor(t, false))
+		b = b.Style(s.Background(playerPressFillFor(t, false)))
 	}
 	inset, outer := miniPlayShadowSpecs(t, playing, hovered, pressed)
 	return applyShadows(applyInsetShadows(b, inset), outer)
@@ -600,10 +600,10 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	bg, ink, opacity = titleBarBtnFade(b, bg, ink, opacity, reduceMotion())
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Style(ui.LiveOpacity(opacity))
+	b.Style(s.Background(bg), ui.LiveOpacity(opacity))
 	if focus {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.InsetShadow(0, 1, 1, 0, t.Highlight)
+		b.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	}
 	// ::after 那层三条阴影：悬停淡入、移开淡出（0.18s），按下归零。每帧都要调，
 	// 否则移开鼠标那一帧不透明度会直接跳到 0（没有淡出）。置顶且不在悬停/按下/

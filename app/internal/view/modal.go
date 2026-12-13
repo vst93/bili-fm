@@ -216,7 +216,7 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 	// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
-	close.Absolute().Right(loginCloseInset).Top(loginCloseInset)
+	close.Style(style.Position(style.Absolute)).Right(loginCloseInset).Top(loginCloseInset)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	p := loginClosePaintFor(close.Hovered(), close.Pressed())
@@ -227,10 +227,10 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 	}
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	close.Background(p.BG).Border(1, p.Border)
+	close.Style(style.Background(p.BG), style.BorderWidth(1), style.BorderColor(p.Border))
 	for _, s := range p.Inset {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		close.InsetShadow(s.X, s.Y, s.Blur, s.Spread, s.C)
+		close.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}))
 	}
 	applyShadows(close, p.Outer)
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
@@ -399,7 +399,7 @@ func ringSpinner(ink style.Color, size, ring float32, key string,
 	el := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true))
 	if marginTop != 0 || marginRight != 0 || marginBottom != 0 || marginLeft != 0 {
 		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
-		el.Margin(marginTop, marginRight, marginBottom, marginLeft)
+		el.Style(style.Margin(marginTop, marginRight, marginBottom, marginLeft))
 	}
 	// 原版 dialog-spin 0.7s linear infinite：Loop 给 0→1 的线性进度，逐帧算角度。
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.Loop(period, ease), made once (see docs/ui/migration.md#animation)
@@ -476,11 +476,11 @@ func (a *App) modalButton(btn ModalButton, fn func()) {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(st.Fill).Border(1, st.Border).
+		b.Style(style.Background(st.Fill), style.BorderWidth(1), style.BorderColor(st.Border)).
 			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.55))
 		if st.Shadow.A > 0 {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-			b.Shadow(0, 4, 12, 0, st.Shadow)
+			b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: st.Shadow}))
 		}
 	}
 	pressPose(b)
@@ -610,7 +610,7 @@ func (a *App) dialogLink(label, url string) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	active := link.Hovered() || link.FocusVisible()
 	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	link.BorderColor(dialogLinkEdge(active))
+	link.Style(style.BorderColor(dialogLinkEdge(active)))
 	link.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(dialogLinkInk(active))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(style.FontSize(13.5), style.TextColor(a.Theme.text(dialogLinkInk(active))))

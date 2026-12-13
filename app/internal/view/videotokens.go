@@ -176,14 +176,14 @@ func (t Theme) videoBar(bar ui.Element) ui.Element {
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	bar.Background(videoBarFill(t)).Border(1, t.Line).InsetShadow(0, 1, 1, 0, t.Highlight)
+	bar.Style(s.Background(videoBarFill(t)), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	if t.Dark {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		bar.Shadow(0, 10, 28, 0, shadowInk.Alpha(0.42))
+		bar.Style(s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: shadowInk.Alpha(0.42)}))
 		return bar
 	}
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	bar.Shadow(0, 8, 24, 0, shadowInk.Alpha(0.22))
+	bar.Style(s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: shadowInk.Alpha(0.22)}))
 	return bar
 }
 
@@ -274,7 +274,7 @@ func videoKeyShape(t Theme, b ui.Element, st headerState) ui.Element {
 	fill, border := videoKeySurfaceColors(t, st.Selected, st.Hovered, st.Pressed)
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Background(headerFade(b, "video-key-fill", fill, headerAnim)).
+	return b.Style(s.Background(headerFade(b, "video-key-fill", fill, headerAnim))).
 		Border(1, headerFade(b, "video-key-border", border, headerAnim))
 }
 
@@ -290,7 +290,7 @@ func videoKeyTitle(t Theme, key, label, tip string, ic *ui.SVG, active bool) ui.
 	b = videoKeyShape(t, b, st)
 	if st.Hovered && !st.Pressed {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b = b.InsetShadow(0, 1, 1, 0, t.Highlight)
+		b = b.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	}
 	pressScale(b)
 	b.Children(func() {

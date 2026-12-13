@@ -118,7 +118,7 @@ func topToolInkColor(b ui.Element, target style.Color) style.Color {
 var (
 	topToolBgTo = func(b ui.Element, target style.Color) ui.Element {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		return b.Background(topToolBgColor(b, target))
+		return b.Style(style.Background(topToolBgColor(b, target)))
 	}
 	topToolFade = func(b ui.Element, target float32) ui.Element {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
@@ -126,7 +126,7 @@ var (
 	}
 	topToolInk = func(b ui.Element, target style.Color) ui.Element {
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		return b.TextColor(topToolInkColor(b, target))
+		return b.Style(style.TextColor(topToolInkColor(b, target)))
 	}
 )
 
@@ -157,7 +157,7 @@ func searchPillShadows(hovered bool) []shadowSpec {
 func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 	for _, s := range ss {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		e.Shadow(s.X, s.Y, s.Blur, s.Spread, s.C)
+		e.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}))
 	}
 	return e
 }
@@ -169,7 +169,7 @@ func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 func applyInsetShadows(e ui.Element, ss []shadowSpec) ui.Element {
 	for _, s := range ss {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		e.InsetShadow(s.X, s.Y, s.Blur, s.Spread, s.C)
+		e.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}))
 	}
 	return e
 }
@@ -258,11 +258,11 @@ func avatarShadow(b ui.Element) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Shadow(0, 12, 28, 0, style.Hex("#0ea5e9").Alpha(0.20))
+		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.20)}))
 		return
 	}
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Shadow(0, 6, 16, 0, shadowInk.Alpha(0.08))
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: shadowInk.Alpha(0.08)}))
 }
 
 // avatarLift 是原版 .home-user-avatar:hover 的 translateY(-1px)，
