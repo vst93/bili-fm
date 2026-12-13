@@ -23,7 +23,6 @@ TestPlayerButtonsDontLiftOnHover
 TestPlayerChromaticFringe
 TestPlayerMuteActiveTurnsBlue
 TestPlayerPopoverDarkBorderWired
-TestPlayerRimPathConicCost
 TestPlayerSettingsSharedTwoWay
 TestPlayerToolInkFadesToBlue
 TestPlaylistNoAccentBar
@@ -46,12 +45,7 @@ TestStatValueOpacityWired
 TestTitleBarBtnFadeTransitions
 TestTitleBarCtrlTrayInsetShadow
 TestTitleBarMiniEntryRestored
-TestToastBlurOnlyMaterial
 TestToastFadesIn
-TestToastGradientPixels
-TestToastPlacement
-TestToastSheen
-TestToastTypeIconPixels
 TestTopToolPressShadowWired
 TestVideoBarIconsFromMainSet
 TestVideoChromeChromeNeverStarvesPointer

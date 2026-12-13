@@ -41,6 +41,10 @@ var toastTransition = func() *ui.Transition {
 // toastRadius 是 .toast-glass 的 `border-radius: 13px`。
 const toastRadius = 13
 
+// toastPadX 是 toast 根的左右内边距（原版 px-3 = 12？按内联 p-2 px-4 取 16）。
+// 供无头像素测试定位根内的图标区域。
+const toastPadX = 16
+
 // 注意 toast 的原版**没有**玻璃底色：Toast.tsx 的内联 `style.background` 是
 // 简写，把 `.toast-glass` 的 `background: var(--glass-bg)`（白 .24）一起顶掉了，
 // 只剩 `backdrop-filter: var(--glass-blur)`（blur 20px）+ 内联渐变。所以这里
@@ -75,7 +79,9 @@ func (a *App) toastViewport() {
 		// 注意 viewport 由框架固定成 Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		// 的全窗容器（Justify(End) 即贴底），所以不能靠 Top/Right 改位置——
 		// 要用主轴/交叉轴对齐把它挪到顶部靠右。
-		viewport.Style(s.Justify(s.Start), s.Align(s.End), s.Padding(16), s.Gap(8))
+		// 1.0 的 viewport 不再是框架强制全窗：自己铺成全窗，Algin/Justify
+		// 才能把它摆到右上角（0.11 由框架固定成四边贴 0 的 Absolute 容器）。
+		viewport.Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Start), s.Align(s.End), s.Padding(16), s.Gap(8))
 	}, func(p ui.ToastParts) {
 		t := p.Toast
 		{

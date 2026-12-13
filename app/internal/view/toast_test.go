@@ -125,15 +125,19 @@ func toastProbe(t *testing.T, typ, msg string) (*ui.Tester, ui.Rect) {
 }
 
 // TestToastPlacement 钉住 toast 的位置：右上角（原版 fixed top-4 right-4 +
-// viewport p-4），文案右缘离窗口右边 16 + 内边距 16 = 32。
+// viewport p-4）。
+//
+// 1.0 的 Find 按无障碍名找元素，而 toast 的根以标题命名（读屏读它），所以这里
+// 量到的是**根**矩形：其右缘离窗口右边 = 视口 padding 16，上缘 = 16。文案自身
+// 再内缩根的内边距（16），总和仍是原版的 32。
 func TestToastPlacement(t *testing.T) {
 	_, r := toastProbe(t, "success", "投币成功")
-	t.Logf("toast 文案 rect = %+v", r)
-	if right := 1000 - (r.X + r.W); right < 20 || right > 40 {
-		t.Errorf("文案右缘距窗口右边 %v，应在 20..40（16 视口 + 16 内边距）", right)
+	t.Logf("toast 根 rect = %+v", r)
+	if right := 1000 - (r.X + r.W); right < 12 || right > 24 {
+		t.Errorf("toast 右缘距窗口右边 %v，应约 16（视口 padding）", right)
 	}
-	if r.Y < 8 || r.Y > 40 {
-		t.Errorf("文案上缘 y = %v，应贴着窗口顶部（视口 16 + 内边距 8）", r.Y)
+	if r.Y < 8 || r.Y > 24 {
+		t.Errorf("toast 上缘 y = %v，应贴着窗口顶部（视口 padding 16）", r.Y)
 	}
 }
 
@@ -152,7 +156,9 @@ func TestToastTypeIconPixels(t *testing.T) {
 	}
 	for _, tc := range cases {
 		tst, r := toastProbe(t, tc.typ, "操作完成")
-		x0, x1 := int(r.X)-30, int(r.X)-6
+		// r 是 toast 根（1.0 的 Find 按无障碍名，根以标题命名）：图标在根内
+		// 左内边距之后、文案之前的一块。
+		x0, x1 := int(r.X)+toastPadX, int(r.X)+toastPadX+24
 		y0, y1 := int(r.Y), int(r.Y)+int(r.H)
 		got := countDominant(tst.Image(), x0, y0, x1, y1, tc.dom)
 		wrong := countDominant(tst.Image(), x0, y0, x1, y1, tc.other)
@@ -278,10 +284,9 @@ func avgLuma(img *image.RGBA, x0, y0, x1, y1 int) float64 {
 // LinearGradient（退回匀色玻璃）后两侧亮度会拉平，本测试按预期变红。
 func TestToastGradientPixels(t *testing.T) {
 	tst, r := toastProbe(t, "error", "投币失败")
-	// toast 整体：文案左缘往左 8(间距) + 20(图标) + 16(内边距) = 44，
-	// 右缘往右 16(内边距)，上缘往上 8、下缘往下 8。
-	tx0, ty0 := int(r.X)-44, int(r.Y)-8
-	tx1, ty1 := int(r.X)+int(r.W)+16, int(r.Y)+int(r.H)+8
+	// 1.0 的 Find 找到的就是 toast 玻璃块本身。
+	tx0, ty0 := int(r.X), int(r.Y)
+	tx1, ty1 := int(r.X)+int(r.W), int(r.Y)+int(r.H)
 	// 避开玻璃的 1px 白边（rim），四角各取 6×6 内缩 3px。
 	tl := avgLuma(tst.Image(), tx0+3, ty0+3, tx0+9, ty0+9)
 	br := avgLuma(tst.Image(), tx1-9, ty1-9, tx1-3, ty1-3)
@@ -291,11 +296,9 @@ func TestToastGradientPixels(t *testing.T) {
 	}
 }
 
-// toastPanelRect 由文案矩形反推 .toast-glass 整块：左 16(内边距) + 20(图标) +
-// 8(间距) = 44，上下各 8，右 16。
-func toastPanelRect(r ui.Rect) ui.Rect {
-	return ui.Rect{X: r.X - 44, Y: r.Y - 8, W: r.W + 60, H: r.H + 16}
-}
+// toastPanelRect 返回 .toast-glass 整块：1.0 的 Find 按无障碍名找到的正是
+// toast 根（玻璃块本身，含内边距），所以直接用它。
+func toastPanelRect(r ui.Rect) ui.Rect { return r }
 
 // TestToastSheen 钉住 `.toast-glass::after`（globals.css:5345）的
 // `--glass-sheen-static` 洗光：
@@ -338,8 +341,9 @@ func TestToastSheen(t *testing.T) {
 	playerSheenPaint = saved
 	hit := false
 	for _, c := range calls {
+		// Absolute 子层（inset 0）盖的是内边距盒：比玻璃外框小两侧各 1px 边框。
 		if c.radius == toastRadius &&
-			math.Abs(float64(c.r.W-panel.W)) < 1 && math.Abs(float64(c.r.H-panel.H)) < 1 {
+			math.Abs(float64(c.r.W-(panel.W-2))) < 1.5 && math.Abs(float64(c.r.H-(panel.H-2))) < 1.5 {
 			hit = true
 		}
 	}
@@ -426,7 +430,7 @@ func TestToastBlurOnlyMaterial(t *testing.T) {
 	if strings.Contains(flat, "glass.Glass{}") {
 		t.Error("toast 仍用了 glass.Glass{}（Regular 材质会提亮，原版的背景已被内联渐变顶掉）")
 	}
-	if !strings.Contains(flat, `Border(1,a.Theme.GlassBorder)`) {
+	if !strings.Contains(flat, "s.BorderWidth(1),s.BorderColor(a.Theme.GlassBorder)") {
 		t.Error("toast 没有 1px 白 .55 边框（.toast-glass 的 --glass-border）")
 	}
 }
