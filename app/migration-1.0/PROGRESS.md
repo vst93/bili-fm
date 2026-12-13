@@ -183,6 +183,18 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 - 其余失败：评论/回复锚点跨数据替换、弹幕跟随居中、抽屉头部拖拽跨重建、
   自动续页闩锁、卡片网格裁头滚动、歌词齿轮显隐、焦点圈像素（2）。
 
+## 2026-12-13 第十二轮：颜色动画回收 bug 收口
+
+- 根因：`animColorValue` 仍用随场景回收的 `ui.NewAnimatedColor`，每帧重建会把
+  颜色动画值连帧循环一起回收，颜色冻结在起始值（表头材质悬停/按下像素不变）。
+- fork 新增 `NewAnimatedColorDetached`，桥改用它；`animColorValue` 对全透明
+  颜色归一成零值（0.11 的「未设置」语义，结构体比较的测试不再误报）。
+- 变绿：TestHeaderActionStatesDifferInBothModes、TestCollectScrollBtnFollowsHeaderMaterial、
+  TestHeaderLiftGrowsFromNone；view 失败 13 → 11。
+- 剩余：评论/回复锚点跨数据替换、弹幕跟随居中、抽屉拖拽跨重建、自动续页闩锁、
+  卡片网格裁头滚动、歌词齿轮显隐、焦点圈像素（2）、设置菜单光泽、禁用键
+  悬停全局微亮（疑似某层全局 hover 洗白）。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
