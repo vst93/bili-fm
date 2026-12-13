@@ -1225,7 +1225,7 @@ func (a *App) partPill() {
 	// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.38)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .InsetShadow(pick(t.Mode == "dark", t.Highlight.Alpha(.6), style.Hex("#ffffff").Alpha(0.50))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Shadow(style.Hex("#0f172a").Alpha(0.035)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	pill := ui.Row().Style(style.MaxWidth(style.Percent(100)), style.MinHeight(36), style.Margin(12, 0, 0, 0), style.Padding(5, 11), style.Radius(RadiusPill), style.Background(style.Hex("#ffffff").Alpha(0.15)), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.38)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: pick(t.Mode == "dark", t.Highlight.Alpha(.6), style.Hex("#ffffff").Alpha(0.50)), Inset: true}, style.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.035)}), style.Gap(8), style.Align(style.Center))
+	pill := ui.Row().Style(style.Width(430), style.MaxWidth(430), style.MaxWidth(style.Percent(100)), style.MinHeight(36), style.Margin(12, 0, 0, 0), style.Padding(5, 11), style.Radius(RadiusPill), style.Background(style.Hex("#ffffff").Alpha(0.15)), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.38)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: pick(t.Mode == "dark", t.Highlight.Alpha(.6), style.Hex("#ffffff").Alpha(0.50)), Inset: true}, style.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.035)}), style.Gap(8), style.Align(style.Center))
 	if a.Theme.Mode == "dark" {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -1282,7 +1282,9 @@ func pillText(s string, ink style.Color, weight int) ui.Element {
 // 走省略号，文字直接画到胶囊外面（用户报的「选集标题过长、文字到外边去了」）。
 // 现在让它按需收缩、配合 SingleLine 出省略号，其它三段保持原样。
 func pillTitle(s string, ink style.Color, weight int) ui.Element {
-	return pillTextBase(s, ink, weight).Style(style.SingleLine(true))
+	// Grow(1)：胶囊是 MaxWidth 430 的定宽盒，标题是唯一长度不可控的一段 ——
+	// 让它吃掉剩余空间，配合 SingleLine+Ellipsis 出省略号（其它三段 NoShrink）。
+	return pillTextBase(s, ink, weight).Style(style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
 }
 
 // pillTextBase 是 pillText / pillTitle 共用的盒子：字号 / 字重 / 颜色固定，

@@ -1,7 +1,6 @@
 TestCardGridPrefetchWindow
 TestLongListsKeepScrollbars
 TestLyricsGearDragSequence
-TestPartPillLongTitleStaysInside
 TestPartSearchFocusRing
 TestPlaylistRowDimsWhileDragging
 TestPlaylistRowMoveGlides
