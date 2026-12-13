@@ -993,7 +993,7 @@ func TestPlayerChromaticFringeFollowsCorners(t *testing.T) {
 		if stub {
 			paintPlayerChromaticFn = func(p *ui.Painter, r ui.Rect, radius, opacity float32) {}
 		}
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			ui.Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(100), style.Width(side), style.Height(side), style.Radius(radius), style.Background(style.Hex("#334155"))).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerRim(p, r, radius, 1) })
 		}, 260, 260)
@@ -1132,7 +1132,7 @@ func TestPlayerChromaticFringeDrawerTop(t *testing.T) {
 func TestPlayerChromaticFollowsRimOpacity(t *testing.T) {
 	const side, radius = 40, 10
 	darken := func(opacity float32) float64 {
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			c := ui.Current()
 			c.Root().Style(style.Background(style.Hex("#ffffff")))
 			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(side), style.Height(side), style.Radius(radius)).
@@ -1158,7 +1158,7 @@ func TestPlayerChromaticFollowsRimOpacity(t *testing.T) {
 // 量下缘外那一行（暖边）的 R 通道：半像素补偿后 ≈ 64，不乘就是 ≈ 128。
 func TestPlayerChromaticHalfPixelAlpha(t *testing.T) {
 	const side, radius = 40, 10
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		c.Root().Style(style.Background(style.Hex("#000000")))
 		ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(side), style.Height(side), style.Radius(radius)).

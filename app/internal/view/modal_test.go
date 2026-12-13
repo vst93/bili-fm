@@ -584,7 +584,7 @@ func TestDialogSheenMatchesCSS(t *testing.T) {
 // 采样」的最大逐通道差。
 func dialogSheenWorstDiff(t *testing.T, w, h int) int {
 	t.Helper()
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h)), style.Background(style.Hex("#606060"))).Children(func() {
 			dialogSheen()
 		})

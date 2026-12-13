@@ -78,7 +78,7 @@ func TestSetDisabledOpacityWritesAbsoluteValue(t *testing.T) {
 // renderedDisabledProbe 在白底上渲染一块 40×40 纯黑方块，套上 setDisabledOpacity。
 func renderedDisabledProbe(t *testing.T, off bool, target float32) *image.RGBA {
 	t.Helper()
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff")))
 		b := ui.ButtonBase().Key("probe").Style(s.Width(40), s.Height(40), s.Background(s.Hex("#000000")))
 		setDisabledOpacity(b, off, target)

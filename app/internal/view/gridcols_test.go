@@ -189,7 +189,7 @@ func coverRuns(profile []int, minW int) int {
 // 窗口宽度，单独起一个最小视图能把这条规则量得快而准（~25ms 一个窗口）。
 func skeletonProbe(width, height int) *ui.Tester {
 	a := NewApp(func() {})
-	return ui.NewTester(func() {
+	return perFrameTester(func() {
 		c := ui.Current()
 		c.Root().Style(s.Background(s.Hex("#ffffff")))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 24)).Children(func() { a.skeletonGrid() })

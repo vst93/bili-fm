@@ -41,7 +41,7 @@ var backdropCSSPct = map[string][]float32{
 func backdropWorstDiff(t *testing.T, p Period, angle float32, stops []gradStop) int {
 	t.Helper()
 	ref := Period{Name: p.Name, From: p.From, To: p.To, Angle: angle, Stops: stops}
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(p)
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.backdrop() })

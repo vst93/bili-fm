@@ -125,7 +125,7 @@ type passRec struct {
 func feedTester(t *testing.T, a *App) (*ui.Tester, *[]passRec) {
 	t.Helper()
 	var recs []passRec
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		a.liftChannels.Store(0)
 		a.Shell()
 		recs = append(recs, passRec{held: a.scrollHoldHeld, lift: a.liftChannels.Load()})

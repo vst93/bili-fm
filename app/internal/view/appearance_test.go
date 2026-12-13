@@ -280,7 +280,7 @@ func TestAppearanceGlassTransmitsBackground(t *testing.T) {
 			luma := func(transparency float64, background string) float64 {
 				a := NewApp(func() {})
 				a.SetAppearance(mode, transparency)
-				tt := settleTester(ui.NewTester(func() {
+				tt := settleTester(perFrameTester(func() {
 					c := ui.Current()
 					c.SetTheme(a.Theme.uiTheme())
 					c.Root().Style(s.Background(s.Hex(background)))
@@ -387,7 +387,7 @@ func TestAppearanceDarkEdgesStayInsideGlass(t *testing.T) {
 	}{{42, 42, 21}, {520, 46, 13}, {520, 300, 18}} {
 		th := ThemeFor(PeriodAt(12)).withAppearance("dark", .25)
 		bg := s.Hex("#101d31")
-		tt := ui.NewTester(func() {
+		tt := perFrameTester(func() {
 			c := ui.Current()
 			c.SetTheme(th.uiTheme())
 			c.Root().Style(s.Background(bg))

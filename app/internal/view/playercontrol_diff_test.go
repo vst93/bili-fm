@@ -37,7 +37,7 @@ func nearEq(got, want float32) bool {
 // （共用 timeTextAt）的元素盒高都必须是原版 line-height 的 18px。
 func TestPlayerTimeLineBox(t *testing.T) {
 	a := NewApp(func() {})
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Row().Children(func() {
 			a.timeText(754)
 		})
@@ -52,7 +52,7 @@ func TestPlayerTimeLineBox(t *testing.T) {
 	}
 
 	// mini：字号 9、列宽 44，行高覆写不变（body.mini-mode 那条）。
-	mst := ui.NewTester(func() {
+	mst := perFrameTester(func() {
 		ui.Row().Children(func() {
 			a.timeTextAt(754, 9, 44)
 		})
@@ -74,7 +74,7 @@ func TestSpeedOptionCapsuleAutoHeight(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Speed = 1.0
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme()) // 与生产一致：档位胶囊画在设过主题的 Shell 里
 		ui.Row().Style(s.Align(s.Center)).Children(func() {

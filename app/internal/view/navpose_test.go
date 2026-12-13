@@ -111,7 +111,7 @@ func renderNavPose(t *testing.T, s navPoseSubject, hover bool) (*image.RGBA, ui.
 	if s.setup != nil {
 		s.setup(a)
 	}
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		c := ui.Current()
 		c.Root().Style(style.Background(style.Hex("#ffffff")))
 		ui.Column().Style(style.Padding(20)).Children(func() { s.build(a) })

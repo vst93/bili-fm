@@ -731,6 +731,8 @@ type App struct {
 	sliders    map[string]*sliderBridge
 	loops      map[string]*ui.Animated
 	pointers   map[string]*pointerPos
+	hoverKeys  map[ui.Element]string
+	pressKeys  map[ui.Element]string
 	drags      map[string]*dragState
 	bools      map[string]*boolBridge
 

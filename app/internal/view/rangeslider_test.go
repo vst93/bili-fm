@@ -140,7 +140,7 @@ func TestRangeTrackGeometry(t *testing.T) {
 // 画法、不同令牌」的观感差异在受控背景上量出来。dark 决定用哪一套材质
 // （见 rangeSkinFor）。
 func rangePaintProbe(colors rangeColors, frac float32, hovered, dark bool) *image.RGBA {
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Box().Style(style.Width(160), style.Height(timelineH), style.Background(style.Hex("#3b4a63"))).Children(func() {
 			b := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -279,7 +279,7 @@ func TestPlayerBarTimelineThumbSwells(t *testing.T) {
 func TestPlayerTimeLabelWeight(t *testing.T) {
 	a := NewApp(func() {})
 	var bold, plain ui.Rect
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Row().Children(func() {
 			ui.Box().Style(style.Width(60)).Children(func() {
 				b := ui.Box().Style(style.Width(56), style.Height(20))

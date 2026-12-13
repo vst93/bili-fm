@@ -22,7 +22,7 @@ func TestLyricsGearDragSequence(t *testing.T) {
 	a.Act.MoveLyricsDrag = func() { moves++ }
 	a.Act.EndLyricsDrag = func() { ends++ }
 	a.Act.ToggleLyricsConfig = func() { toggles++ }
-	tst := ui.NewTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
+	tst := perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
 	tst.Frame()
 	tst.MoveTo(ui.Point{X: 280, Y: 40})
 	tst.Frame()

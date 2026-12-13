@@ -289,7 +289,7 @@ func TestPlayerBarMaterialOpacity(t *testing.T) {
 		a.Theme = theme
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Dur, a.Pos, a.SeekValue, a.Volume = 200, 100, 100, 0.5
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			c := ui.Current()
 			c.Root().Style(style.Background(style.Hex("#000000")))
 			a.playerBar()

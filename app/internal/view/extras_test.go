@@ -92,7 +92,7 @@ func TestLyricsShellRenders(t *testing.T) {
 	reset := 0
 	a.Act.ToggleLyricsConfig = func() { toggled++ }
 	a.Act.ResetLyricsConfig = func() { reset++ }
-	lt := ui.NewTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
+	lt := perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
 	lt.Frame()
 	lt.MoveTo(ui.Point{X: 280, Y: 50})
 	lt.Frame()
@@ -105,7 +105,7 @@ func TestLyricsShellRenders(t *testing.T) {
 
 	a.LyricsConfig = true
 	cfgH := LyricsDisplayHeight(a.LyricsFontSize) + LyricsConfigPanelHeight
-	cfg := ui.NewTester(func() { a.LyricsShell() }, 560, float32(cfgH))
+	cfg := perFrameTester(func() { a.LyricsShell() }, 560, float32(cfgH))
 	cfg.Frame()
 	if _, ok := cfg.Find("记住微调"); !ok {
 		t.Fatal("设置页看不到「记住微调」")
@@ -130,7 +130,7 @@ func TestLyricsShellRenders(t *testing.T) {
 	// 贴近屏幕底部时控制器把设置页放到预览上方；视图必须按标志换序。
 	a.LyricsConfig = true
 	a.LyricsConfigAbove = true
-	above := ui.NewTester(func() { a.LyricsShell() }, 560, float32(cfgH))
+	above := perFrameTester(func() { a.LyricsShell() }, 560, float32(cfgH))
 	above.Frame()
 	title, ok := above.Find("桌面字幕设置")
 	if !ok {
@@ -187,7 +187,7 @@ func TestLyricsGearHiddenUnlessHot(t *testing.T) {
 		a.LyricsClickThrough = clickThrough
 		a.LyricsHover = hover
 		a.LyricsGearHot = hot
-		return ui.NewTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
+		return perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
 	}
 	// 穿透打开、指针完全不在字幕区：键必须**不可见**（那是「不自动隐藏」回归的反证）。
 	tst := build(true, false, false)

@@ -38,7 +38,7 @@ func TestCardFooterWashPixel(t *testing.T) {
 		Title:  "标题",
 		Fields: [cardFieldsMax]cardField{{Kind: fieldAuthor, Text: "UP主"}}, NFields: 1,
 	}
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		c.Root().Style(s.Background(s.RGB(90, 90, 90)))
 		ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(220), s.Height(170)).Children(func() {

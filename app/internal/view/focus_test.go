@@ -100,7 +100,7 @@ func TestFocusRingRectFollowsCSSOutline(t *testing.T) {
 // 则 +3.5 那段落到环外，也会红。
 func TestFocusOutlinePixels(t *testing.T) {
 	build := func() (*ui.Tester, ui.Rect) {
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			b := ui.ButtonBase().Key("target").Style(s.Width(60), s.Height(30)).Label("目标")
 			focusOutline(b, 0, focusStudio)
 		}, 160, 100)

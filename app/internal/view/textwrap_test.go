@@ -45,7 +45,7 @@ func TestWrapTextKeepsFullText(t *testing.T) {
 			return ui.Text("两个  空格   要保留").Style(s.FontSize(13)).PreserveSpaces()
 		}},
 	} {
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff")))
 			ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() { tc.el() })
 		}, 260, 200)
@@ -66,7 +66,7 @@ func TestWrapTextKeepsFullText(t *testing.T) {
 func TestBalanceMakesTwoLinesEven(t *testing.T) {
 	const long = "这是一条很长很长的合集标题用来检查两行折行是否等长"
 	lineEnds := func(balance bool) []int {
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			c := ui.Current()
 			c.SetTheme(ThemeFor(PeriodAt(12)).uiTheme())
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff"))).Children(func() {

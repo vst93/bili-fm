@@ -87,7 +87,7 @@ func TestLyricsRendersTextShadow(t *testing.T) {
 		a.LyricsBgColor = "#ffffff"
 		a.LyricsColor = "#ffffff"
 		a.LyricCurrent = "字幕"
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#f8fafc")))
 			a.lyricsPreview(100, false)
 		}, 400, 140)

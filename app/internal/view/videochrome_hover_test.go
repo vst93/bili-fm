@@ -142,7 +142,7 @@ func TestVideoOpenButtonHighlights(t *testing.T) {
 	probe := func(videoOpen bool) (*image.RGBA, int) {
 		a := &App{Theme: ThemeFor(PeriodAt(12))}
 		a.VideoOpen = videoOpen
-		tt := ui.NewTester(func() {
+		tt := perFrameTester(func() {
 			a.contentIconButtonInk("video", "视频播放", iconVideo, iconOpticalSize,
 				pick(videoOpen, style.Hex("#3b82f6"), style.Color{}), videoOpen, false, nil)
 		}, 60, 60)

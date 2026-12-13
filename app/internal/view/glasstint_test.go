@@ -37,7 +37,7 @@ func TestCSSGlassShowsBackdropThrough(t *testing.T) {
 		if dark {
 			from, to = s.Hex("#1a2230"), s.Hex("#2b3648")
 		}
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 165})).
 				Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(46), s.Margin(10), s.Radius(13)).Material(g)
@@ -123,7 +123,7 @@ func TestGlassPaneVeilThinAndSheenFollows(t *testing.T) {
 func TestGlassSheenFadePaints(t *testing.T) {
 	th := ThemeFor(PeriodAt(12)).withAppearance("light", .4)
 	luma := func(fade float32) int {
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			c := ui.Current()
 			c.SetTheme(th.uiTheme())
 			c.Root().Style(s.Background(s.Hex("#101820")))

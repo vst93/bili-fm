@@ -35,7 +35,7 @@ import (
 func videoSyncProbe(t *testing.T, ch *VideoChrome, w, h int) (*ui.Tester, **ui.Context) {
 	t.Helper()
 	var ctx *ui.Context
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		c := ui.Current()
 		ctx = c
 		ch.View()
@@ -309,7 +309,7 @@ func refIconSilhouette(t *testing.T, ic *ui.SVG, size float32) silhouette {
 	panel := composite(videoBarFill(th), under)
 	box := int(size) + 4
 	var boxRect ui.Rect
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(th.uiTheme())
 		// TODO(mygo 1.0): .Background(panel) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -410,7 +410,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 	}
 
 	// —— 反证：同一份共享代码，把 OnPanel 关掉就会画第二层（玻璃播放栏的行为）。
-	vidTT2 := ui.NewTester(func() {
+	vidTT2 := perFrameTester(func() {
 		b := ch.videoPlayerBind(ch.Theme, videoChromeLayoutFor(900), false)
 		b.OnPanel = false
 		ui.Row().Style(style.Padding(0, 12), style.Gap(8)).Children(func() {
@@ -776,7 +776,7 @@ func absF32(v float32) float32 {
 // 它是 TestVideoBarSingleIconLayerOnHover 那条「图标几何不变」断言的灵敏度
 // 依据 —— 判据不灵敏的话，那条断言等于没写。
 func TestSilhouetteBoundsCatchesTwoIcons(t *testing.T) {
-	one := ui.NewTester(func() {
+	one := perFrameTester(func() {
 		ui.Box().Style(style.Width(40), style.Height(30)).Children(func() {
 			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
 		})
@@ -784,7 +784,7 @@ func TestSilhouetteBoundsCatchesTwoIcons(t *testing.T) {
 	one.Frame()
 	_, _, w1, h1 := silhouetteBounds(iconSilhouette(one.Image(), ui.Rect{X: 0, Y: 0, W: 40, H: 30}))
 
-	two := ui.NewTester(func() {
+	two := perFrameTester(func() {
 		ui.Row().Style(style.Width(40), style.Height(30)).Children(func() {
 			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
 			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))

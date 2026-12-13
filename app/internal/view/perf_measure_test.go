@@ -210,7 +210,7 @@ func TestPerfScrollHold(t *testing.T) {
 		a.ListFor("feed").Cards = cards
 		a.Drawer = "feed"
 		var pass, held, lift int64
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			pass++
 			a.liftChannels.Store(0)
 			a.Shell()

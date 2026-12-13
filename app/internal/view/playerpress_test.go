@@ -80,7 +80,7 @@ func playerPressRender(t *testing.T, label, action string) (*image.RGBA, ui.Rect
 	a.Queue = []Track{{Bvid: "BV1", Cid: 1, Title: "t"}, {Bvid: "BV2", Cid: 2, Title: "t2"}}
 	a.Index = 0
 	a.Track = &a.Queue[0]
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		c := ui.Current()
 		c.Root().Style(style.Background(style.Hex("#ffffff")))
 		a.playerBar()

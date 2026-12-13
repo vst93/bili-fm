@@ -21,7 +21,7 @@ func TestUserButtonPersonIcon(t *testing.T) {
 	a.LoggedIn = false
 	a.Face = ""
 	a.UName = ""
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
 		c.Root().Style(s.Background(s.Hex("#ffffff")))

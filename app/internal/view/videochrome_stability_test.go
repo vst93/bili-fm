@@ -154,7 +154,7 @@ func BenchmarkVideoChromeFrame(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			pl := &videoStubPlayer{playing: true, ready: true, dur: time.Hour, pos: time.Minute, rate: 3}
 			ch := &VideoChrome{Pl: pl, Theme: ThemeFor(PeriodAt(12))}
-			tt := ui.NewTester(ch.View, 960, 600)
+			tt := perFrameTester(ch.View, 960, 600)
 			ch.settings().SetSpeed(3)
 			tt.Frame()
 			if hidden {

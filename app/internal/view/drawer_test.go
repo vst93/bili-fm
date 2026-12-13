@@ -502,7 +502,7 @@ func TestCardTitleBadge(t *testing.T) {
 	b := NewApp(func() {})
 	b.ListFor("feed").Cards = []Card{{Bvid: "BV2", Title: "普通视频", Up: "UP主"}}
 	b.Drawer = "feed"
-	tst2 := ui.NewTester(func() { b.Shell() }, 980, 720)
+	tst2 := perFrameTester(func() { b.Shell() }, 980, 720)
 	tst2.Frame()
 	if tst2.HasText("充电专属") {
 		t.Fatal("没有 Badge 的卡片不该画出胶囊")

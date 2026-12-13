@@ -836,7 +836,7 @@ func TestDanmakuTimeTotalLineHeight(t *testing.T) {
 		DanmakuAutoScroll: false,
 	}
 	a.Theme = ThemeFor(PeriodAt(12))
-	tt := ui.NewTester(func() { a.danmakuBody() }, 500, 400)
+	tt := perFrameTester(func() { a.danmakuBody() }, 500, 400)
 	tt.Frame()
 	r, ok := tt.Find("2 条")
 	if !ok {
@@ -874,7 +874,7 @@ func danmakuOverflowApp() *App {
 //     `overflow-y:auto`。
 func TestDanmakuMessageListInnerScroll(t *testing.T) {
 	a := danmakuOverflowApp()
-	tt := ui.NewTester(func() { a.danmakuBody() }, 500, 400)
+	tt := perFrameTester(func() { a.danmakuBody() }, 500, 400)
 	tt.Frame()
 
 	second, ok := tt.Find("第二组")
@@ -965,7 +965,7 @@ func danmakuFollowProbe(t *testing.T, mode string, on bool) *ui.Tester {
 		a.SetAppearance(mode, 0)
 	}
 	a.DanmakuAutoScroll = on
-	return settleTester(ui.NewTester(func() {
+	return settleTester(perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
 		c.Root().Style(s.Background(s.RGB(96, 96, 96)))

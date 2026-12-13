@@ -38,19 +38,48 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Sig
 	return s
 }
 
+// beginFrame 清掉本帧的元素→key 注册（元素每帧重建）。
+func (a *App) beginFrame() {
+	a.bridgeMu.Lock()
+	a.hoverKeys = nil
+	a.pressKeys = nil
+	a.bridgeMu.Unlock()
+}
+
+// keyFor 返回元素 el 本帧应读的 key：同一元素只有一个 OnHover/OnPress 槽，
+// 后挂的会覆盖先挂的；这里让第一个 key 拥有 handler，其余 key 读同一个信号。
+func (a *App) keyFor(m *map[ui.Element]string, el ui.Element, key string) (string, bool) {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if *m == nil {
+		*m = map[ui.Element]string{}
+	}
+	if k, ok := (*m)[el]; ok {
+		return k, false
+	}
+	(*m)[el] = key
+	return key, true
+}
+
 // hovered 读元素 el 的悬停态（原 el.Hovered()）。首次调用时把 OnHover
 // 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
 func (a *App) hovered(el ui.Element, key string) bool {
+	key, first := a.keyFor(&a.hoverKeys, el, key)
 	s := a.interactionSig(&a.hovers, "h:"+key)
-	el.OnHover(func(in bool) { s.Set(in) })
+	if first {
+		el.OnHover(func(in bool) { s.Set(in) })
+	}
 	// Peek：每帧重建体不做订阅（订阅会让重建体随悬停信号自我唤醒）。
 	return s.Peek()
 }
 
 // pressed 读元素 el 的按下态（原 el.Pressed()）。
 func (a *App) pressed(el ui.Element, key string) bool {
+	key, first := a.keyFor(&a.pressKeys, el, key)
 	s := a.interactionSig(&a.presses, "p:"+key)
-	el.OnPress(func(down bool) { s.Set(down) })
+	if first {
+		el.OnPress(func(down bool) { s.Set(down) })
+	}
 	return s.Peek()
 }
 
@@ -88,6 +117,9 @@ func PerFrameBody(body func()) {
 	// 拖动、抽屉下滑）的释放事件就落空了。引擎自身的按压/悬停样式不依赖
 	// 重建，视觉照常。
 	ui.OnFrame(func(ui.Frame) bool {
+		// 每帧重建的元素会丢掉上一帧的悬停链：帧前按指针位置重算一次，
+		// 悬停/按下信号在 body 构建前就是新的。
+		ui.RefreshHover()
 		if !down.Peek() && !app10().anyHeld() {
 			tick.Update(func(v uint64) uint64 { return v + 1 })
 		}
@@ -98,6 +130,7 @@ func PerFrameBody(body func()) {
 		// untrack：body 里读到的引擎状态（FocusVisible、Size 等）不订阅到
 		// 重建体上 —— 否则按下按钮→焦点变化会在输入派发中途同步触发重挂载，
 		// 释放事件落空，click 丢失。
+		app10().beginFrame()
 		untrack(body)
 	})
 }
@@ -462,7 +495,11 @@ func (a *App) animColorValue(key string, target style.Color, anim ui.Animation) 
 		a.animsColor[key] = v
 	}
 	a.bridgeMu.Unlock()
-	v.Set(target)
+	// 目标没变就不要重新 Set：每帧重定向会把同一段缓动反复从半路重启，
+	// 渐隐/渐显的时长被拉长（卡片光晕实测慢约一倍）。
+	if v.Target() != target {
+		v.Set(target)
+	}
 	return v.Peek()
 }
 

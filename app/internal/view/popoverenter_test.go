@@ -26,7 +26,7 @@ func popoverEnterOf(t *testing.T, prefs *ui.Preferences) (*ui.Transition, bool) 
 		tr *ui.Transition
 		ok bool
 	)
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		tr, ok = volumePopoverEnter()
 	}, 100, 100)
 	if prefs != nil {
@@ -102,7 +102,7 @@ func TestVolumePopoverEnterWired(t *testing.T) {
 		a.Pos = 100
 		a.SeekValue = 100
 		a.Volume = 0.5
-		return a, ui.NewTester(func() { a.playerBar() }, 500, 120)
+		return a, perFrameTester(func() { a.playerBar() }, 500, 120)
 	}
 	// 打开弹层后连续两帧的像素差。
 	openDiff := func(a *App, tst *ui.Tester) int {

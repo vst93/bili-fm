@@ -81,7 +81,7 @@ func TestNavIconColorFadeWired(t *testing.T) {
 	curBg, curOp := bgA, opA
 	var bgSamples []s.Color
 	var opSamples []float32
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		bgSamples = append(bgSamples, navIconBgColor(b, curBg))
 		opSamples = append(opSamples, navIconFadeValue(b, curOp))

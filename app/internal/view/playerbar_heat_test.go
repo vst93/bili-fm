@@ -53,7 +53,7 @@ func chapterProbe(t *testing.T, chapters bool) *image.RGBA {
 	if chapters {
 		a.Chapters = []Chapter{{From: 40}, {From: 120}}
 	}
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
 		c.Root().Style(s.Background(s.Hex("#1e293b")))
@@ -159,7 +159,7 @@ func heatGeomProbe(t *testing.T, w, h int) (*App, *ui.Context, *ui.Tester) {
 		{At: 150, Value: 0.9}, {At: 200, Value: 0.3},
 	}
 	var ctx *ui.Context
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		ctx = c
 		a.Shell()

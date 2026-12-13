@@ -175,7 +175,7 @@ func listBodyProbe(drawer string) *ui.Tester {
 	l := a.ListFor(drawer)
 	l.Loading, l.Cards = true, nil
 	a.Drawer = drawer
-	return ui.NewTester(func() {
+	return perFrameTester(func() {
 		c := ui.Current()
 		c.Root().Style(s.Background(s.Hex("#ffffff")))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 24)).Children(func() { a.listBody() })

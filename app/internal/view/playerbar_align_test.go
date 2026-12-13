@@ -209,7 +209,7 @@ func TestPlayerBarHoverTurnsIconBlue(t *testing.T) {
 	a.Queue = []Track{{Bvid: "BV1", Cid: 1, Title: "t"}, {Bvid: "BV2", Cid: 2, Title: "t2"}}
 	a.Index = 0
 	a.Track = &a.Queue[0]
-	tst := ui.NewTester(func() { a.playerBar() }, 800, 200)
+	tst := perFrameTester(func() { a.playerBar() }, 800, 200)
 	tst.Frame()
 	r, ok := tst.Find("下一个视频")
 	if !ok {

@@ -159,7 +159,7 @@ func playerBarOnlyProbe(t *testing.T, mutate func(a *App)) *ui.Tester {
 	if mutate != nil {
 		mutate(a)
 	}
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme()) // 生产里播放栏画在 Shell 里，字体/主题都由 Shell 给
 		a.playerBar()

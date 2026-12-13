@@ -45,7 +45,7 @@ func TestTopToolColorFadeWired(t *testing.T) {
 	curBg, curOp := bgA, opA
 	var bgSamples []s.Color
 	var opSamples []float32
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		bgSamples = append(bgSamples, topToolBgColor(b, curBg))
 		opSamples = append(opSamples, topToolFadeValue(b, curOp))
@@ -149,7 +149,7 @@ func TestTopToolInkFadeWired(t *testing.T) {
 	inkA, inkB := s.Hex("#64748b"), s.Hex("#0284c7")
 	cur := inkA
 	var samples []s.Color
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		samples = append(samples, topToolInkColor(b, cur))
 	}, 60, 60)

@@ -19,7 +19,7 @@ type hfRec struct {
 func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 	t.Helper()
 	var recs []hfRec
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		a.hoverChannels.Store(0)
 		a.Shell()
 		recs = append(recs, hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()})

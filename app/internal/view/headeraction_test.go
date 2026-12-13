@@ -27,7 +27,7 @@ import (
 // headerProbe 起一个打开着当前抽屉的无头窗口。
 func headerProbe(t *testing.T, a *App) *ui.Tester {
 	t.Helper()
-	return settleTester(ui.NewTester(func() {
+	return settleTester(perFrameTester(func() {
 		// 与生产一致：Shell 跑在设过主题的上下文里，深色场景才真的画深色。
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
@@ -266,7 +266,7 @@ func TestHeaderActionReducedMotionSnaps(t *testing.T) {
 		if reduce {
 			o.Preferences = ui.Preferences{ReduceMotion: true}
 		}
-		return settleTester(ui.NewTesterWith(func() {
+		return settleTester(perFrameTesterWith(func() {
 			c := ui.Current()
 			c.SetTheme(a.Theme.uiTheme())
 			a.Shell()

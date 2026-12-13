@@ -45,7 +45,7 @@ func TestPlayerFadeColorTransitions(t *testing.T) {
 	colA, colB := s.Hex("#334155"), s.Hex("#0284c7")
 	cur := colA
 	var samples []s.Color
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		samples = append(samples, playerFadeColor(b, "probe", cur))
 	}, 60, 60)

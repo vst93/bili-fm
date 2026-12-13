@@ -52,7 +52,7 @@ func playerShapeMain(t *testing.T, th Theme) *ui.Tester {
 	a.Index = 0
 	a.Playing = true
 	a.PlayerSettings.Ensure()
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
 		c.Root().Style(style.Background(style.Hex("#000000")))

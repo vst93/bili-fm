@@ -36,7 +36,7 @@ func TestLoginSheenStops(t *testing.T) {
 // （~225），白 .2 叠上去只剩几个亮度，方向性会被噪声淹没。深底上光泽的
 // 相对形状一目了然。
 func TestLoginSheenRendered(t *testing.T) {
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Box().Style(style.Width(320), style.Height(300), style.Background(style.Hex("#404040"))).Children(func() {
 			loginSheen()
 		})
@@ -153,7 +153,7 @@ func TestLoginSheenMatchesCSS(t *testing.T) {
 // 采样（gradAt + cssLinearT）」的最大逐通道差。
 func loginSheenWorstDiff(t *testing.T, w, h int) int {
 	t.Helper()
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h)), style.Background(style.Hex("#404040"))).Children(func() {
 			loginSheen()
 		})

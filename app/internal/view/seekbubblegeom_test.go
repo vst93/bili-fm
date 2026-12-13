@@ -89,7 +89,7 @@ func TestSeekBubbleWidthMeasured(t *testing.T) {
 	a, bar, lbl, _ := seekBubbleProbe2(t)
 
 	var tw float32
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		// 量宽必须与气泡实际渲染同一套字体：气泡画在设过主题的播放栏里
 		// （Shell 会给 ui.Theme.Font = fontStack），而 MeasureText 的默认族
 		// 取自**当前帧主题**。不设主题时，量的是本机默认无衬线字体 ——

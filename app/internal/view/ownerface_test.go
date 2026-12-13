@@ -26,7 +26,7 @@ func ownerProbeOn(t *testing.T, back style.Color) (*App, *ui.Tester) {
 	// 头像恒为一张深色纯色图（见 solidImageStore 的注释）：玻璃罩白 .22 压在
 	// 深色上才量得出 opacity 1 → .7 的差，且与「默认头像有没有解码好」无关。
 	a.Images = solidImageStore{bmp: solidBitmap(style.RGB(24, 32, 44))}
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		bg := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20))
 		if back.A != 0 {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state

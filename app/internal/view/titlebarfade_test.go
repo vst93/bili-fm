@@ -70,7 +70,7 @@ func TestTitleBarRevealFades(t *testing.T) {
 func TestTitleBarFadeTransitions(t *testing.T) {
 	target := float32(0.32)
 	var samples []float32
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		samples = append(samples, titleBarFade(b, "probe", target))
 	}, 60, 60)
@@ -110,7 +110,7 @@ func TestTitleBarBtnFadeTransitions(t *testing.T) {
 	run := func(reduce bool) []sample {
 		bg, ink, op := bgA, colA, float32(0.72)
 		var samples []sample
-		tt := ui.NewTester(func() {
+		tt := perFrameTester(func() {
 			b := ui.Box()
 			gotBG, gotInk, gotOp := titleBarBtnFade(b, bg, ink, op, reduce)
 			samples = append(samples, sample{gotBG, gotInk, gotOp})
@@ -151,7 +151,7 @@ func TestTitleBarBtnFadeTransitions(t *testing.T) {
 func TestTitleBarBtnHighlightFadeTransitions(t *testing.T) {
 	target := float32(0)
 	var samples []float32
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		samples = append(samples, titleBarBtnHighlightFade(b, target))
 	}, 60, 60)

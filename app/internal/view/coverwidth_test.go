@@ -3,9 +3,9 @@ package view
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/vst93/bili-fm/app/internal/imagecache"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // 这些测试钉住「每个调用点按展示尺寸传对下采样宽度」——对齐 Tauri 原版

@@ -17,7 +17,7 @@ import (
 func TestNumericTextTabularFigures(t *testing.T) {
 	const fam = "Adwaita Sans"
 	var plain1, plain8, feat1, feat8 float32
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		plain1 = ui.ShapeText("1111", style.Of(style.FontSize(20), style.Font(fam)), 1000).Width
 		plain8 = ui.ShapeText("8888", style.Of(style.FontSize(20), style.Font(fam)), 1000).Width
 		feat1 = ui.ShapeText("1111", style.Of(style.FontSize(20), style.Font(fam), style.FontFeatures("tnum")), 1000).Width

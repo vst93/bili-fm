@@ -42,7 +42,7 @@ func TestTooltipDelayReachesFrameTheme(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	got := time.Duration(0)
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		a.Shell()
 		got = c.Theme().TooltipDelay
@@ -58,7 +58,7 @@ func TestTooltipDelayReachesFrameTheme(t *testing.T) {
 // （tester 的 SetWindowActive(false)），框架画的强调色仍要是主题蓝。
 func TestUIPageKeepsAccentInBackground(t *testing.T) {
 	th := ThemeFor(PeriodAt(12)).uiTheme()
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		c := ui.Current()
 		c.SetTheme(th)
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff")))

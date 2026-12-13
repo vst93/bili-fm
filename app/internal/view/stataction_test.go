@@ -128,7 +128,7 @@ func TestStatButtonNoActiveBackground(t *testing.T) {
 	// 三个按钮的矩形按已知布局几何定位：34 宽、圆角 8、间距 4，行首是「点赞」。
 	// 标签（aria-label）随激活态切换（点赞↔取消点赞），Find 靠不住，所以用
 	// 未激活态的「点赞」定锚、再按 gap 推出后两个。
-	anchor := ui.NewTester(func() { descApp().Shell() }, 1000, 700)
+	anchor := perFrameTester(func() { descApp().Shell() }, 1000, 700)
 	anchor.Frame()
 	like, ok := anchor.Find("点赞")
 	if !ok {

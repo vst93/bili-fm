@@ -178,7 +178,7 @@ func TestPlayerFadeColorInstantUnderReduceMotion(t *testing.T) {
 	colA, colB := s.Hex("#334155"), s.Hex("#0284c7")
 	cur := colA
 	var samples []s.Color
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		samples = append(samples, playerFadeColor(b, "probe", cur))
 	}, 60, 60)
@@ -211,7 +211,7 @@ func TestDrawerFadeColorInstantUnderReduceMotion(t *testing.T) {
 	colA, colB := s.Hex("#ffffff").Alpha(0.32), s.Hex("#0ea5e9").Alpha(0.22)
 	cur := colA
 	var samples []s.Color
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		samples = append(samples, drawerFadeColor(b, "probe", cur, drawerFadeAnim))
 	}, 60, 60)

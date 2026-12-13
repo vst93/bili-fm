@@ -85,7 +85,7 @@ func TestPartSearchFadeWired(t *testing.T) {
 	rimTarget := float32(0.5)
 	var cols []style.Color
 	var rims []float32
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		cols = append(cols, partSearchFade(b, "probe", cur))
 		rims = append(rims, partSearchRimOpacity(b, rimTarget))
@@ -125,7 +125,7 @@ func TestPartSearchIconFadeWired(t *testing.T) {
 	colA, colB := style.Hex("#475569"), style.Hex("#0284c7")
 	cur := colA
 	var cols []style.Color
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		cols = append(cols, partSearchIconFade(b, "probe", cur))
 	}, 60, 60)
@@ -191,7 +191,7 @@ func TestPartSearchShadowInflightWired(t *testing.T) {
 	next := shadowSpec{0, 16, 38, 0, shadowInk.Alpha(0.11)}
 	cur := start
 	var got []shadowSpec
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		got = append(got, partSearchShadow(b, "probe", cur))
 	}, 60, 60)
@@ -220,7 +220,7 @@ func TestPartSearchShadowInflightWired(t *testing.T) {
 func TestPartSearchShadowGrowsFromNone(t *testing.T) {
 	cur := shadowSpec{}
 	var got []shadowSpec
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		got = append(got, partSearchShadow(b, "probe", cur))
 	}, 60, 60)

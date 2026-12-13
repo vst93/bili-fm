@@ -184,7 +184,7 @@ func TestHeaderFadeWired(t *testing.T) {
 	var cols []style.Color
 	var rims []float32
 	rimTarget := float32(0.65)
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		cols = append(cols, headerFade(b, "probe", cur, drawerTabAnim))
 		rims = append(rims, headerRimFade(b, rimTarget, drawerTabAnim))
@@ -222,7 +222,7 @@ func TestHeaderFadeWired(t *testing.T) {
 func TestHeaderLiftGrowsFromNone(t *testing.T) {
 	cur := shadowSpec{}
 	var got []shadowSpec
-	tt := ui.NewTester(func() {
+	tt := perFrameTester(func() {
 		b := ui.Box()
 		got = append(got, headerLift(b, "probe", cur, drawerTabAnim))
 	}, 60, 60)

@@ -248,7 +248,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	b.Theme = ThemeFor(PeriodAt(12))
 	bare := 0
 	b.Act.TogglePlay = func() { bare++ }
-	tt2 := settleTester(ui.NewTester(func() { b.playerBar() }, 800, 600))
+	tt2 := settleTester(perFrameTester(func() { b.playerBar() }, 800, 600))
 	if err := tt2.Click("播放"); err != nil {
 		t.Fatalf("播放栏的播放键应仍能被命中测试找到（禁用不等于消失）：%v", err)
 	}
@@ -263,7 +263,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	withList.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	withPlays := 0
 	withList.Act.TogglePlay = func() { withPlays++ }
-	tt3 := settleTester(ui.NewTester(func() { withList.playerBar() }, 800, 600))
+	tt3 := settleTester(perFrameTester(func() { withList.playerBar() }, 800, 600))
 	if err := tt3.Click("播放"); err != nil {
 		t.Fatalf("播放列表有条目时点不到播放栏的播放键：%v", err)
 	}
@@ -318,7 +318,7 @@ func TestPartPillNeverWiderThanItsColumn(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
 		a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题", Part: "P1"}
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			ui.Column().Style(s.Padding(20)).Children(func() { a.partPill() })
 		}, float32(w), 200)
 		tst.Frame()

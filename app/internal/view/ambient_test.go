@@ -165,7 +165,7 @@ func ambientSample(t *testing.T, w, h int, premium bool) *image.RGBA {
 // ambientSampleAmbient 是 ambientSample 的「封面背景开关」可调版本。
 func ambientSampleAmbient(t *testing.T, w, h int, premium, ambient bool) *image.RGBA {
 	t.Helper()
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Premium = premium
@@ -323,7 +323,7 @@ func TestAmbientFadeToOffIsAnimated(t *testing.T) {
 	base := [3]float32{128, 128, 128}
 	cover := [3]float32{51, 102, 153}
 	on := true
-	tst := ui.NewTester(func() {
+	tst := perFrameTester(func() {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Premium = true

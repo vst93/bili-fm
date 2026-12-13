@@ -115,7 +115,7 @@ func TestTitleBarBtnLight(t *testing.T) {
 // 回到底色；按下那条则正中亮、四角淡。
 func TestBtnLightRendered(t *testing.T) {
 	probe := func(l btnLight) *image.RGBA {
-		tst := ui.NewTester(func() {
+		tst := perFrameTester(func() {
 			box := ui.Box().Style(style.Width(64), style.Height(64), style.Radius(8), style.Background(style.Hex("#404040")), style.Overflow(style.Clip))
 			l.draw(box, 8)
 		}, 80, 80)

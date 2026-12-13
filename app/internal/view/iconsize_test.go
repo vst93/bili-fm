@@ -64,7 +64,7 @@ func TestPlayerBarButtonSizes(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Cid: 1, Title: "t"}
-	tst := ui.NewTester(func() { a.playerBar() }, 800, 200)
+	tst := perFrameTester(func() { a.playerBar() }, 800, 200)
 
 	cases := []struct {
 		label string
