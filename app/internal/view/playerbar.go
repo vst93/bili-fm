@@ -676,7 +676,7 @@ func volumeIconFor(muted bool) *ui.SVG {
 var playerMuteSurface = func(t Theme, b ui.Element, muted bool) ui.Element {
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		return t.darkControl(b, muted, hovered(b, "playerbar.go:685"))
+		return t.darkControl(b, muted, elHovered(b, "playerbar.go:685"))
 	}
 	// 描边走 playerMuteBorder（它自己处理高对比 / 烟熏玻璃的覆写）。
 	border := playerMuteBorder(t, muted)
@@ -768,7 +768,7 @@ func playerButtonPressPose(pressed bool) style.Transform {
 func playerPressPose(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	animatePose(b, "playerbar.go:786", playerButtonPressPose(pressed(b, "playerbar.go:786")), playerButtonPressAnim)
+	animatePose(b, "playerbar.go:786", playerButtonPressPose(elPressed(b, "playerbar.go:786")), playerButtonPressAnim)
 }
 
 // playerPressFill 是 `#player .player-button:active::before` 的底色
@@ -2489,7 +2489,7 @@ func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale fl
 		Segs:         a.SponsorSegments,
 		Dur:          a.Dur,
 		ChapterMarks: marks,
-		Hovered:      hovered(s, "playerbar.go:2517"),
+		Hovered:      elHovered(s, "playerbar.go:2517"),
 		Held:         held,
 		Dark:         a.Theme.Dark,
 		Colors:       rangeColorsFor(a.Theme),
@@ -2942,7 +2942,7 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			paintRangeBar(p, r, rangePaint{
 				Frac:    float32(v),
-				Hovered: hovered(sl, "playerbar.go:2966"),
+				Hovered: elHovered(sl, "playerbar.go:2966"),
 				Held:    held,
 				Dark:    a.Theme.Dark,
 				Colors:  rangeColorsFor(a.Theme),
@@ -3045,7 +3045,7 @@ func (a *App) miniProgress() {
 
 	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	targetScale := rangeThumbScale(hovered(s, "playerbar.go:3069"), held)
+	targetScale := rangeThumbScale(elHovered(s, "playerbar.go:3069"), held)
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	thumbScale := animValue("mini-progress-thumb-scale", targetScale, thumbScaleAnim)
 
@@ -3128,7 +3128,7 @@ func (a *App) seekBubble(s ui.Element, dur float64) {
 	// PointerPosition 仍要调：它置 flagTrackPointer，框架才会在指针移动时
 	// 重画（胶囊要跟着指针走）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	over := hovered(s, "playerbar.go:3152")
+	over := elHovered(s, "playerbar.go:3152")
 	show := over && dur > 0
 	w := s.Bounds().W
 	span := w - 2*timelineInset

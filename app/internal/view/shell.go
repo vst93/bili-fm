@@ -164,13 +164,13 @@ func (a *App) titleBar() {
 	c := ui.Current()
 	t := a.Theme
 	// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
-	tb := c.TitleBar()
+	tb := c.TitleBar().Get()
 	bar := ui.Row().Style(style.Width(style.Fill), style.Height(TitleBarHeight), style.NoShrink(true), style.Padding(0, 16), style.Align(style.Center)).DragWindow()
 	// hover-to-reveal（原版 .app-title-bar 的 :hover / :focus-within）：鼠标落在
 	// 标题栏上、或里面的控件拿到焦点，整条才从 .32/.7 亮到 .82/1，并浮出顶沿投影
 	// 与一层白玻璃。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	child, brand, edge, wash := titleBarReveal(hovered(bar, "shell.go:171") || bar.FocusWithin())
+	child, brand, edge, wash := titleBarReveal(elHovered(bar, "shell.go:171") || bar.FocusWithin())
 	// 品牌在窄窗隐藏（原版 titleBar.tsx：windowWidth <= 600 时 display:none）。
 	// 元素本身仍建出来（只不填子节点）——mygo 的元素 id 由「父 id + 已建子元素
 	// 个数」决定，少建一个兄弟会让后面的迷你入口换 id、丢掉悬停/焦点状态。
@@ -387,7 +387,7 @@ func (a *App) settingsButton() {
 	// ExpandCollapsePattern、macOS 读 AXExpanded）。
 	b.Role(ui.RoleMenuButton).Expanded(a.ShowSettings)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(b, "shell.go:388") || a.ShowSettings {
+	if elHovered(b, "shell.go:388") || a.ShowSettings {
 		// `.app-title-bar button` 的 `background-color 0.18s ease`：悬停底色淡入，
 		// 不再「啪」地跳出来（设置键自己不设 opacity，它跟着品牌那层 0.24s 走）。
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -400,12 +400,12 @@ func (a *App) settingsButton() {
 	// #settings-entry 也是 `.app-title-bar button`，同样有 ::after 那层三条
 	// 阴影（悬停 0.18s 淡入 / 移开淡出）。此前原生版只换了底色、漏了这层高光。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, hovered(b, "shell.go:401"))
+	titleBarBtnHighlight(b, false, elHovered(b, "shell.go:401"))
 	// 原版 .app-title-bar button:hover 的左上角径向聚光（.settings-entry 也是
 	// .app-title-bar 里的 button，按下换居中光）。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(pressed(b, "shell.go:406"), hovered(b, "shell.go:406")); ok {
+	if l, ok := titleBarBtnLight(elPressed(b, "shell.go:406"), elHovered(b, "shell.go:406")); ok {
 		l.draw(b, 4)
 	}
 	b.Children(func() {
@@ -473,12 +473,12 @@ func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool
 	// titleBarButtonStyle + 下面两条覆写处理。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, hovered(b, "shell.go:478"), pressed(b, "shell.go:478"), false)
+	bg, ink, opacity, _ := titleBarButtonStyle(t, false, elHovered(b, "shell.go:478"), elPressed(b, "shell.go:478"), false)
 	focus := b.FocusVisible()
 	if focus {
 		ink, opacity = t.Blue, 1
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if !hovered(b, "shell.go:483") {
+		if !elHovered(b, "shell.go:483") {
 			bg = style.Transparent
 		}
 	}
@@ -486,7 +486,7 @@ func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool
 	// 图标 #e11d48、底色 rgba(225,29,72,.10)。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if close && (hovered(b, "shell.go:491") || pressed(b, "shell.go:491")) {
+	if close && (elHovered(b, "shell.go:491") || elPressed(b, "shell.go:491")) {
 		ink = style.Hex("#e11d48")
 		bg = style.Hex("#e11d48").Alpha(0.10)
 	}
@@ -498,10 +498,10 @@ func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool
 		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, hovered(b, "shell.go:503"))
+	titleBarBtnHighlight(b, false, elHovered(b, "shell.go:503"))
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(pressed(b, "shell.go:506"), hovered(b, "shell.go:506")); ok {
+	if l, ok := titleBarBtnLight(elPressed(b, "shell.go:506"), elHovered(b, "shell.go:506")); ok {
 		l.draw(b, RadiusSmall)
 	}
 	pressScale(b)
@@ -528,12 +528,12 @@ func (a *App) miniEntryButton() {
 	b := titleBarIconButton("switch-mode", "切换到迷你模式")
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, hovered(b, "shell.go:533"), pressed(b, "shell.go:533"), false)
+	bg, ink, opacity, _ := titleBarButtonStyle(t, false, elHovered(b, "shell.go:533"), elPressed(b, "shell.go:533"), false)
 	focus := b.FocusVisible()
 	if focus {
 		ink, opacity = t.Blue, 1
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if !hovered(b, "shell.go:538") {
+		if !elHovered(b, "shell.go:538") {
 			bg = style.Transparent
 		}
 	}
@@ -545,10 +545,10 @@ func (a *App) miniEntryButton() {
 		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, hovered(b, "shell.go:550"))
+	titleBarBtnHighlight(b, false, elHovered(b, "shell.go:550"))
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(pressed(b, "shell.go:553"), hovered(b, "shell.go:553")); ok {
+	if l, ok := titleBarBtnLight(elPressed(b, "shell.go:553"), elHovered(b, "shell.go:553")); ok {
 		l.draw(b, RadiusSmall)
 	}
 	pressScale(b)

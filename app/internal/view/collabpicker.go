@@ -182,17 +182,17 @@ func (a *App) collabPicker() {
 		Label("选择合作 UP 主").Tooltip(fmt.Sprintf("选择合作 UP 主 (%d)", n))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	st := collabTriggerStyleFor(t, a.CollabOpen, hovered(b, "collabpicker.go:185"), pressed(b, "collabpicker.go:185"))
+	st := collabTriggerStyleFor(t, a.CollabOpen, elHovered(b, "collabpicker.go:185"), elPressed(b, "collabpicker.go:185"))
 	// 底色 0.18s 淡入（与三族 .nav-icon-btn 同一过渡）。
 	navIconBgTo(b, st.Bg)
 	// 原版 `.nav-icon-btn` 基础 opacity .92；这个键没被 content/dock 两族的
 	// 覆盖规则命中，但 `.nav-icon-btn:hover` / `[aria-expanded=true]` 会回到 1，
 	// 走 0.16s 过渡。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, hovered(b, "collabpicker.go:192")))
+	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, elHovered(b, "collabpicker.go:192")))
 	// 悬停/展开的内高光；按下时 ::after 归零、换成 :active 的内压阴影。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if pressed(b, "collabpicker.go:195") {
+	if elPressed(b, "collabpicker.go:195") {
 		navPressShadow(b)
 	} else if st.InsetInk.A != 0 {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -270,7 +270,7 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 	it.Tooltip(st.Name)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	stl := collabItemStyleFor(t, checked, hovered(it, "collabpicker.go:280"), pressed(it, "collabpicker.go:280"))
+	stl := collabItemStyleFor(t, checked, elHovered(it, "collabpicker.go:280"), elPressed(it, "collabpicker.go:280"))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	it.Style(style.Background(stl.Bg))
 	if stl.InsetInk.A != 0 {

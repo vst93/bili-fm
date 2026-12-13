@@ -57,8 +57,8 @@ func (a *App) pressed(el ui.Element, key string) bool {
 var bridgeApp *App
 
 // 包级形态：视图代码统一走这些（bridgeApp 由 Shell 每帧设好）。
-func hovered(el ui.Element, key string) bool { return bridgeApp.hovered(el, key) }
-func pressed(el ui.Element, key string) bool { return bridgeApp.pressed(el, key) }
+func elHovered(el ui.Element, key string) bool { return bridgeApp.hovered(el, key) }
+func elPressed(el ui.Element, key string) bool { return bridgeApp.pressed(el, key) }
 
 func animValue(key string, target float32, anim ui.Animation) float32 {
 	return bridgeApp.animValue(key, target, anim)

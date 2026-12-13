@@ -67,7 +67,7 @@ func headerStateOf(b ui.Element, selected bool) headerState {
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	st.Hovered, st.Pressed = hovered(b, "headeraction.go:70"), pressed(b, "headeraction.go:70")
+	st.Hovered, st.Pressed = elHovered(b, "headeraction.go:70"), elPressed(b, "headeraction.go:70")
 	return st
 }
 

@@ -225,7 +225,7 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 						b.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)))
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-						if hovered(b, "lyrics.go:228") || pressed(b, "lyrics.go:228") {
+						if elHovered(b, "lyrics.go:228") || elPressed(b, "lyrics.go:228") {
 							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 							b.Style(style.Background(style.Hex("#ffffff").Alpha(0.30)))
 						}
@@ -368,7 +368,7 @@ func (a *App) lyricsConfigPanel() {
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					reset.Style(style.Background(style.Hex("#ffffff").Alpha(0.08)))
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					if hovered(reset, "lyrics.go:367") {
+					if elHovered(reset, "lyrics.go:367") {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						reset.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)))
 					}
@@ -389,7 +389,7 @@ func (a *App) lyricsConfigPanel() {
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					done.Style(style.Background(style.Hex("#ffffff").Alpha(0.12)))
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					if hovered(done, "lyrics.go:383") {
+					if elHovered(done, "lyrics.go:383") {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						done.Style(style.Background(style.Hex("#ffffff").Alpha(0.24)))
 					}
@@ -443,7 +443,7 @@ func (a *App) lyricsColorRow(label, def string, current *string, colors []string
 			if selected {
 				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				sw.Style(style.BorderColor(style.Hex("#0ea5e9")))
-			} else if hovered(sw, "lyrics.go:432") {
+			} else if elHovered(sw, "lyrics.go:432") {
 				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				sw.Style(style.BorderColor(style.Hex("#ffffff").Alpha(0.72)))
 			}
@@ -533,7 +533,7 @@ func (a *App) lyricsRememberRow() {
 	b := ui.ButtonBase().Key("lyrics-offset-remember").Style(style.Width(style.Fill), style.Height(30), style.Radius(6)).Role(ui.RoleSwitch).Label("记住微调").Tooltip("记住微调").
 		Checked(a.LyricsOffsetRemember)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(b, "lyrics.go:522") {
+	if elHovered(b, "lyrics.go:522") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(style.Hex("#ffffff").Alpha(0.10)))
 	}
@@ -565,7 +565,7 @@ func (a *App) lyricsClickThroughRow() {
 	b := ui.ButtonBase().Key("lyrics-click-through").Style(style.Width(style.Fill), style.Height(30), style.Radius(6)).Role(ui.RoleSwitch).Label("鼠标穿透").Tooltip("鼠标穿透").
 		Checked(a.LyricsClickThrough)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(b, "lyrics.go:554") {
+	if elHovered(b, "lyrics.go:554") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(style.Hex("#ffffff").Alpha(0.10)))
 	}

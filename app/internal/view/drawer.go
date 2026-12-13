@@ -311,9 +311,8 @@ func (a *App) drawer() {
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	overlay.Style(style.Background(style.Hex("#0f172a").Alpha(0.12 * drawerFade(dragY, h))))
 	// 点覆盖层空白处关闭（面板在它上面，点面板不会关）。退场中不再响应。
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if !a.drawerClosing && overlay.Clicked() {
-		a.closeDrawer()
+	if !a.drawerClosing {
+		overlay.OnClick(func() { a.closeDrawer() })
 	}
 }
 
@@ -950,7 +949,7 @@ func (a *App) tab(group string, it tabItem, active bool, onSelect func(string)) 
 	// 原版 tab 的文字色带 `transition: color 0.2s ease`：选中 #0369a1，
 	// 悬停（未选中）#334155，常态 #475569。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	ink := headerFade(b, "tab-ink", drawerTabInk(active, hovered(b, "drawer.go:939")), drawerTabAnim)
+	ink := headerFade(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:939")), drawerTabAnim)
 	b.Children(func() {
 		if it.Icon != nil {
 			// 原版是 flex items-center gap-1（4px）+ 14px 图标。
@@ -990,7 +989,7 @@ func (a *App) folderTab(f Folder) ui.Element {
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, hovered(b, "drawer.go:974")), drawerTabAnim))))
+		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:974")), drawerTabAnim))))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
@@ -1281,7 +1280,7 @@ func (a *App) seriesChip(s Series) {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(style.Hex("#006FEE").Alpha(0.18)), style.BorderWidth(2), style.BorderColor(style.Hex("#006FEE")))
-	case hovered(b, "drawer.go:1261"):
+	case elHovered(b, "drawer.go:1261"):
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -1542,7 +1541,7 @@ func (a *App) loadMoreRetry(l *List) {
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.06)), style.BorderWidth(1), style.BorderColor(style.Hex("#f43f5e").Alpha(0.20)))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(b, "drawer.go:1525") {
+	if elHovered(b, "drawer.go:1525") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.12)))
 	}
@@ -1904,19 +1903,19 @@ func (a *App) card(index int) {
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			b.Style(style.Background(wlRemoveFill(hovered(b, "drawer.go:1883") && !pending)), style.BorderWidth(1), style.BorderColor(wlRemoveBorder()))
+			b.Style(style.Background(wlRemoveFill(elHovered(b, "drawer.go:1883") && !pending)), style.BorderWidth(1), style.BorderColor(wlRemoveBorder()))
 			// 原版 `.watchlater-remove-btn:focus-visible`：`outline: 2px solid
 			// rgba(14,165,233,.62); outline-offset: 2px`。
 			focusOutline(b, wlRemoveRadius, focusSky62)
 			// 悬停放大 1.04（原版 :hover transform: scale(1.04)）；禁用时不放大。
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			animatePose(b, "drawer.go:1891", style.Transform{Scale: wlRemoveScale(hovered(b, "drawer.go:1891") && !pending)},
+			animatePose(b, "drawer.go:1891", style.Transform{Scale: wlRemoveScale(elHovered(b, "drawer.go:1891") && !pending)},
 				ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 			b.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(wlRemoveInk(b.Hovered()))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				ui.Icon(iconClose).Style(style.Width(wlRemoveIconSize), style.Height(wlRemoveIconSize), style.TextColor(a.Theme.text(wlRemoveInk(hovered(b, "drawer.go:1896")))))
+				ui.Icon(iconClose).Style(style.Width(wlRemoveIconSize), style.Height(wlRemoveIconSize), style.TextColor(a.Theme.text(wlRemoveInk(elHovered(b, "drawer.go:1896")))))
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			b.OnClick(func() {
@@ -2081,7 +2080,7 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 // 坐标，未悬停的卡仍只看 Hovered()，不会让整网格都挂 PointerPosition。
 func (a *App) cardHovered(box ui.Element, key string) bool {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(box, "drawer.go:2056") {
+	if elHovered(box, "drawer.go:2056") {
 		a.cardHoverKey = key
 		return true
 	}
@@ -2164,7 +2163,7 @@ func (a *App) renderCard(spec cardSpec) {
 	// 悬停的底/影；描边不动（保留悬停那条蓝边；在播卡片的 2px 蓝边也保留）。
 	// 原版按下时整卡 translateY(0) + scale(.985)：上浮归零、按进去半毫米。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	pressed := pressed(box, "drawer.go:2139") && !locked
+	pressed := elPressed(box, "drawer.go:2139") && !locked
 	switch {
 	case t.Mode == "dark" && pressed:
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -2623,7 +2622,7 @@ func (a *App) partsHeader() {
 	// ::before 的 --glass-sheen-static 与 ::after 的 --liquid-rim 见 partSearchGlass。
 	box := ui.Row().Style(style.Width(180), style.MaxWidth(180), style.Shrink(1), style.Height(32), style.Radius(Radius), style.Gap(6), style.Padding(0, 10), style.Align(style.Center))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	paint := partSearchPaintFor(hovered(box, "drawer.go:2604"), box.FocusWithin())
+	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), box.FocusWithin())
 	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
 	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
 	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。
@@ -2657,7 +2656,7 @@ func (a *App) partsHeader() {
 	// ::before 的光泽。
 	if a.Theme.Mode == "dark" {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		box = a.Theme.darkControl(box, box.FocusWithin(), hovered(box, "drawer.go:2639"))
+		box = a.Theme.darkControl(box, box.FocusWithin(), elHovered(box, "drawer.go:2639"))
 	} else {
 		box = partSearchGlass(box, partSearchRimOpacity(box, paint.Rim))
 	}
@@ -2999,7 +2998,7 @@ func (a *App) partCard(index int, p Part) {
 			// 压在封面上：纯黑半透明填充、无边框（bg-black/30 + border-0）。
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			add.Style(style.Background(partAddFill(hovered(add, "drawer.go:2973"))))
+			add.Style(style.Background(partAddFill(elHovered(add, "drawer.go:2973"))))
 			add.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(partAddInk(inList))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(pick(inList, iconCheck, iconAdd)).
@@ -3251,7 +3250,7 @@ func (a *App) chaptersBody() {
 					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.14)), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.35)))
-				} else if hovered(b, "drawer.go:3211") {
+				} else if elHovered(b, "drawer.go:3211") {
 					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.28), "#1b2c43", .8)), style.BorderColor(style.Hex("#64748b").Alpha(0.18)))
@@ -3391,7 +3390,7 @@ func (a *App) subtitlesBody() {
 		if active {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.13)))
-		} else if hovered(b, "drawer.go:3344") {
+		} else if elHovered(b, "drawer.go:3344") {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.26), "#1b2c43", .8)))
 		}
@@ -3710,7 +3709,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 	switch {
 	case isCur:
 		sepTarget = curSep
-	case hovered(box, "drawer.go:3652"):
+	case elHovered(box, "drawer.go:3652"):
 		sepTarget = hoverSep
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -3759,7 +3758,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.AlignContent(style.Center)).Children(func() {
 				for _, e := range g.Entries {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					paint := danmakuChipPaint(isCur, hovered(box, "drawer.go:3704"), linux)
+					paint := danmakuChipPaint(isCur, elHovered(box, "drawer.go:3704"), linux)
 					if a.Theme.Mode == "dark" {
 						paint.BG, paint.Border, paint.Inset = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Highlight
 					}
@@ -3977,7 +3976,7 @@ func (a *App) repliesBody() {
 		// 清空（刷新 / 换视频）时把虚拟列表也复位，下一批评论从顶部开始，
 		// 不沿用上一批的行锚点。
 		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-		a.repliesList = ui.ListState{}
+		a.repliesList = &listState{}
 		a.repliesSrc = nil
 		l := a.ListFor(a.Drawer)
 		a.holdScrollBody(l)
@@ -4008,7 +4007,7 @@ func (a *App) repliesBody() {
 	// 行锚点，否则新一集会沿用上一条的锚点。来源以 ReplyOid（已加载评论属于
 	// 谁）为准，不再看正在播放的 Track。
 	if a.ReplyOid != 0 && a.ReplyOid != a.repliesCid {
-		a.repliesList = ui.ListState{}
+		a.repliesList = &listState{}
 		a.repliesCid = a.ReplyOid
 		a.repliesSrc = nil
 	}
@@ -4125,7 +4124,7 @@ func (a *App) commentCard(cm Comment) {
 	targetBorder := style.Hex("#ffffff").Alpha(0.32)
 	inset := style.Hex("#ffffff").Alpha(0.42)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := hovered(row, "drawer.go:4066")
+	hovered := elHovered(row, "drawer.go:4066")
 	if hovered {
 		// :hover 底更实、边转蓝，抬起一层淡投影。
 		targetBG = style.Hex("#ffffff").Alpha(0.58)
@@ -4222,7 +4221,7 @@ func (a *App) commentCard(cm Comment) {
 						// TODO(mygo 1.0): .Padding(metaShift) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						more := ui.Text("查看更多回复...").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex(replyInkMeta))), style.Height(metaH), style.Padding(metaShift, 0, 0, 0))
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						if hovered(more, "drawer.go:4165") {
+						if elHovered(more, "drawer.go:4165") {
 							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 							more.Style(style.TextColor(a.Theme.text(style.Hex(replyInkPrim))))
 						}
@@ -4366,7 +4365,7 @@ func (a *App) collectScrollBtn(key, label string, delta float32) {
 	b.Children(func() {
 		ic := pick(delta < 0, iconLeft, iconRight)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		lit := hovered(b, "drawer.go:4309") || b.FocusVisible()
+		lit := elHovered(b, "drawer.go:4309") || b.FocusVisible()
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(collectScrollIconSize), style.Height(collectScrollIconSize), style.TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569")))))
 	})

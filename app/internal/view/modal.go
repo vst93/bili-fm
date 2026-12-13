@@ -207,10 +207,10 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 	close.Style(style.Position(style.Absolute), style.Right(loginCloseInset), style.Top(loginCloseInset))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	p := loginClosePaintFor(hovered(close, "modal.go:222"), pressed(close, "modal.go:222"))
+	p := loginClosePaintFor(elHovered(close, "modal.go:222"), elPressed(close, "modal.go:222"))
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		p.BG, p.Border = pick(hovered(close, "modal.go:225"), t.GlassHover, t.Glass), t.GlassBorder
+		p.BG, p.Border = pick(elHovered(close, "modal.go:225"), t.GlassHover, t.Glass), t.GlassBorder
 		p.Inset = nil
 	}
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -439,7 +439,7 @@ func (a *App) modalButton(btn ModalButton, fn func()) {
 	label := btn.Label
 	b := ui.ButtonBase().Key("modal-"+label).Style(style.Height(34), style.Padding(0, 22), style.Radius(10), style.Align(style.Center), style.Justify(style.Center)).Label(label)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := hovered(b, "modal.go:454")
+	hovered := elHovered(b, "modal.go:454")
 	if btn.Primary {
 		// 原版主按钮是纯 135° 蓝渐变（没有任何 backdrop-filter）——用渐变填充
 		// 既贴合原版，也少一层 backdrop（这里不需要玻璃）。
@@ -592,7 +592,7 @@ func (a *App) dialogLink(label, url string) {
 	link := ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer), style.BorderWidth(0, 0, 1, 0)).Focusable()
 	// 悬停或键盘聚焦（:focus-visible）都算激活态，给键盘用户同样的提示。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	active := hovered(link, "modal.go:611") || link.FocusVisible()
+	active := elHovered(link, "modal.go:611") || link.FocusVisible()
 	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	link.Style(style.BorderColor(dialogLinkEdge(active)))
 	link.Children(func() {

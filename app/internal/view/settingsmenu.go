@@ -148,7 +148,7 @@ func settingsMenuBody(a *App) {
 				Style(s.Width(s.Fill), s.Height(settingsItemH), s.Padding(0, settingsItemPadX), s.Justify(s.Start), s.Radius(0)).Label(label)
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-			bg, inset, scale := settingsItemPaint(a.Theme, hovered(item, "settingsmenu.go:157"), pressed(item, "settingsmenu.go:157"))
+			bg, inset, scale := settingsItemPaint(a.Theme, elHovered(item, "settingsmenu.go:157"), elPressed(item, "settingsmenu.go:157"))
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			item.Style(s.Background(bg))
 			if inset {
@@ -240,7 +240,7 @@ func (a *App) incognitoToggle() {
 	// 完全一致），开启状态只改图标墨色（incognitoInk(true)）与图标 filled。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, hovered(b, "settingsmenu.go:249"), pressed(b, "settingsmenu.go:249"), false)
+	bg, ink, opacity, _ := titleBarButtonStyle(t, false, elHovered(b, "settingsmenu.go:249"), elPressed(b, "settingsmenu.go:249"), false)
 	// 隐身开启时用主题青（incognitoInk）取代标题栏通用的 --studio-blue，
 	// 与历史抽屉/设置菜单两颗开关的墨色一致（同一事实源）。
 	if a.Incognito {
@@ -253,10 +253,10 @@ func (a *App) incognitoToggle() {
 	// 三条土阴影（::after）与悬停聚光（::before）同标题栏小键；active 同样传
 	// false，避免开启态常驻一层高光（只保留悬停时的聚光）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, hovered(b, "settingsmenu.go:262"))
+	titleBarBtnHighlight(b, false, elHovered(b, "settingsmenu.go:262"))
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(pressed(b, "settingsmenu.go:265"), hovered(b, "settingsmenu.go:265")); ok {
+	if l, ok := titleBarBtnLight(elPressed(b, "settingsmenu.go:265"), elHovered(b, "settingsmenu.go:265")); ok {
 		l.draw(b, RadiusSmall)
 	}
 	pressScale(b)
@@ -285,7 +285,7 @@ func (a *App) settingsToggle(label string, on bool, toggle func()) {
 		Role(ui.RoleSwitch).Checked(on)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, inset, scale := settingsItemPaint(a.Theme, hovered(item, "settingsmenu.go:289"), pressed(item, "settingsmenu.go:289"))
+	bg, inset, scale := settingsItemPaint(a.Theme, elHovered(item, "settingsmenu.go:289"), elPressed(item, "settingsmenu.go:289"))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	item.Style(s.Background(bg))
 	if inset {

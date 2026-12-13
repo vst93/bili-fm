@@ -97,7 +97,7 @@ func (a *App) MiniShell() {
 		// hover .78、`::after` 白玻璃洗层 0 → hover 1（`transition: opacity .24s`）。
 		bar := ui.Row().Style(s.Width(s.Fill), s.Height(miniTitleBar), s.NoShrink(true), s.Padding(0, miniTitleBarPadX), s.Justify(s.End)).DragWindow()
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		_, _, edge, wash := titleBarReveal(hovered(bar, "mini.go:100") || bar.FocusWithin())
+		_, _, edge, wash := titleBarReveal(elHovered(bar, "mini.go:100") || bar.FocusWithin())
 		bar.Children(func() {
 			// 两层**无条件**建出来（静息时白玻璃那层 opacity 0、整棵子树不绘制）：
 			// mygo 的元素 id 由「父 id + 已在建的子元素个数」决定，少建一个兄弟会让
@@ -323,7 +323,7 @@ func (a *App) miniPlayerBar() ui.Element {
 					// 底色/描边/墨色走与主窗同一条 140ms ease 过渡（原版 mini 的
 					// transition 没有覆盖 #player .player-button 的那条）。
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					playFillRaw, playBorderRaw, playInkRaw := miniPlayStyle(t, a.Playing, hovered(play, "mini.go:326"))
+					playFillRaw, playBorderRaw, playInkRaw := miniPlayStyle(t, a.Playing, elHovered(play, "mini.go:326"))
 					playFill := playerFadeColor(play, "mini-play-bg", playFillRaw)
 					playBorder := playerFadeColor(play, "mini-play-border", playBorderRaw)
 					playInk := playerFadeColor(play, "mini-play-ink", playInkRaw)
@@ -334,13 +334,13 @@ func (a *App) miniPlayerBar() ui.Element {
 					play.Background(playFill).Border(1, playBorder)
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-					miniPlayShadow(t, play, a.Playing, hovered(play, "mini.go:337"), pressed(play, "mini.go:337"))
+					miniPlayShadow(t, play, a.Playing, elHovered(play, "mini.go:337"), elPressed(play, "mini.go:337"))
 					playerPressPose(play)
 					// mini 也是 .player-button：补聚光描边（播放键 1.0）+ 图标压印。
 					// ::before 光泽：浅色走 mini 专属渐变（悬停转主窗 hover 渐变），
 					// 深色统一 --player-sheen（见 playerSheenFor）。
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					playerRim(t, play, RadiusPill, false, sheenKindMiniPlay, a.Playing, hovered(play, "mini.go:343"))
+					playerRim(t, play, RadiusPill, false, sheenKindMiniPlay, a.Playing, elHovered(play, "mini.go:343"))
 					play.Children(func() {
 						if busy != PlayerIdle {
 							// 与主窗/视频窗同一颗细圆环，只按 28px 键收到 16/2。
@@ -372,7 +372,7 @@ func (a *App) miniPlayerBar() ui.Element {
 					// 工具键材质与主窗同一套（mini 只把 32→28、圆角改 50%）。
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-					playerToolSurface(t, toolNext, next, false, hovered(next, "mini.go:370"), pressed(next, "mini.go:370"))
+					playerToolSurface(t, toolNext, next, false, elHovered(next, "mini.go:370"), elPressed(next, "mini.go:370"))
 					playerPressPose(next)
 					playerRim(t, next, RadiusPill, true, sheenKindStatic, false, false)
 					next.Children(func() {
@@ -380,7 +380,7 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.canNavigate())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						icon := ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(a.Theme.text(playerFadeColor(next, "mini-next-ink",
-							playerButtonInk(t, hovered(next, "mini.go:378"))))), s.Opacity(playerDisabledIconOpacityFor(!a.canNavigate())))
+							playerButtonInk(t, elHovered(next, "mini.go:378"))))), s.Opacity(playerDisabledIconOpacityFor(!a.canNavigate())))
 						playerIconShadowFn(icon, iconNext, 0, 1, playerIconShadowInk)
 					})
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
@@ -412,7 +412,7 @@ func (a *App) miniPlayerBar() ui.Element {
 					disablePlayerButton(vol, !a.hasSource())
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-					playerToolSurface(t, toolVolume, vol, false, hovered(vol, "mini.go:405"), pressed(vol, "mini.go:405"))
+					playerToolSurface(t, toolVolume, vol, false, elHovered(vol, "mini.go:405"), elPressed(vol, "mini.go:405"))
 					playerPressPose(vol)
 					playerRim(t, vol, RadiusPill, true, sheenKindStatic, false, false)
 					vol.Children(func() {
@@ -423,7 +423,7 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(playerFadeColor(vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, vol.Hovered())))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.hasSource())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						icon := ui.Icon(ic).Style(s.Width(18), s.Height(18), s.TextColor(a.Theme.text(playerFadeColor(vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, hovered(vol, "mini.go:416"))))), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource())))
+						icon := ui.Icon(ic).Style(s.Width(18), s.Height(18), s.TextColor(a.Theme.text(playerFadeColor(vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, elHovered(vol, "mini.go:416"))))), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource())))
 						playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 					})
 					// TODO(mygo 1.0): this handler changes a.ShowVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -586,7 +586,7 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled
-	bg, ink, opacity, _ := titleBarButtonStyle(t, active, hovered(b, "mini.go:579"), pressed(b, "mini.go:579"), b.IsDisabled())
+	bg, ink, opacity, _ := titleBarButtonStyle(t, active, elHovered(b, "mini.go:579"), elPressed(b, "mini.go:579"), b.IsDisabled())
 	// 原版 `.mini-window-controls button:disabled { opacity: 0.34 }` 的 .34 是
 	// **绝对值**：`DimDisabled(false)` 关掉框架对禁用节点的减半，直接写 .34。
 	if b.IsDisabled() {
@@ -601,7 +601,7 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	if focus {
 		ink, opacity = t.Blue, 1
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if !hovered(b, "mini.go:594") {
+		if !elHovered(b, "mini.go:594") {
 			bg = s.Transparent
 		}
 	}
@@ -619,11 +619,11 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	// 否则移开鼠标那一帧不透明度会直接跳到 0（没有淡出）。置顶且不在悬停/按下/
 	// 聚焦时的单层内高光也在这里铺（当帧到位）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, active, hovered(b, "mini.go:612"))
+	titleBarBtnHighlight(b, active, elHovered(b, "mini.go:612"))
 	// 原版 .mini-window-controls button:hover 的左上角径向聚光（按下换居中光）。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(pressed(b, "mini.go:616"), hovered(b, "mini.go:616")); ok {
+	if l, ok := titleBarBtnLight(elPressed(b, "mini.go:616"), elHovered(b, "mini.go:616")); ok {
 		l.draw(b, RadiusSmall)
 	}
 	pressScale(b)

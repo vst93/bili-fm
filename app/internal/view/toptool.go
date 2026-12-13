@@ -81,7 +81,7 @@ func topToolPose(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	animatePose(b, "toptool.go:84", topToolPoseFor(pressed(b, "toptool.go:84"), hovered(b, "toptool.go:84")), navIconAnim)
+	animatePose(b, "toptool.go:84", topToolPoseFor(elPressed(b, "toptool.go:84"), elHovered(b, "toptool.go:84")), navIconAnim)
 }
 
 // topToolBgColor / topToolFadeValue / topToolBgTo / topToolFade 是
@@ -256,7 +256,7 @@ var navPressShadow = func(b ui.Element) ui.Element {
 // mygo 的投影是累加的，所以两态必须二选一（不能用「先铺常态再叠悬停」）。
 func avatarShadow(b ui.Element) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(b, "toptool.go:259") {
+	if elHovered(b, "toptool.go:259") {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.20)}))
 		return
@@ -270,7 +270,7 @@ func avatarShadow(b ui.Element) {
 // 头像键没有 :active 缩放，所以只上浮。
 func avatarLift(b ui.Element) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if !hovered(b, "toptool.go:273") {
+	if !elHovered(b, "toptool.go:273") {
 		return
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did

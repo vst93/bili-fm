@@ -200,10 +200,10 @@ func videoSettingsToggle(t Theme, key, label, tip string, on bool, toggle func()
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case pressed(row, "videosettings.go:211"):
+	case elPressed(row, "videosettings.go:211"):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(t.Ink.Alpha(0.08)))
-	case hovered(row, "videosettings.go:214"):
+	case elHovered(row, "videosettings.go:214"):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(t.Ink.Alpha(0.04)))
 	}
@@ -249,16 +249,16 @@ func settingsChoices(t Theme, key, title string, choices []settingsChoice) {
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 				switch {
-				case ch.On && hovered(b, "videosettings.go:260"):
+				case ch.On && elHovered(b, "videosettings.go:260"):
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(t.Blue.Alpha(0.22)))
 				case ch.On:
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(t.Blue.Alpha(0.14)))
-				case pressed(b, "videosettings.go:266"):
+				case elPressed(b, "videosettings.go:266"):
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(t.Ink.Alpha(0.10)))
-				case hovered(b, "videosettings.go:269"):
+				case elHovered(b, "videosettings.go:269"):
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(t.Ink.Alpha(0.06)))
 				}

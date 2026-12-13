@@ -778,7 +778,7 @@ func scaleHighlight(h hoverHighlight, op float32) hoverHighlight {
 // var 便于无头测试换成 no-op 做反证（同 navPressShadow）。
 var titleBarBtnHighlight = func(b ui.Element, active, hovered bool) ui.Element {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	pressed, focus := pressed(b, "theme.go:789"), b.FocusVisible()
+	pressed, focus := elPressed(b, "theme.go:789"), b.FocusVisible()
 	// 置顶那条 `:not(:hover):not(:active):not(:focus-visible)` 例外：直接阴影。
 	if active && !hovered && !pressed && !focus {
 		b = applyHighlight(b, titleBarBtnPinSpecs())
@@ -949,7 +949,7 @@ var (
 // 缩到 0.94，悬停不上浮（与 .nav-icon-btn 的 pressPose 不同，后者悬停会上浮 1px）。
 func pressScale(b ui.Element) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if pressed(b, "theme.go:960") {
+	if elPressed(b, "theme.go:960") {
 		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 		animatePose(b, "theme.go:962", style.Transform{Scale: 0.94}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 	}
@@ -970,9 +970,9 @@ func pressPoseScale(b ui.Element, scale float32) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case pressed(b, "theme.go:981"):
+	case elPressed(b, "theme.go:981"):
 		pose = style.Transform{Scale: scale}
-	case hovered(b, "theme.go:983"):
+	case elHovered(b, "theme.go:983"):
 		pose = style.Transform{Y: -1}
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
@@ -1061,5 +1061,5 @@ var navIconPose = func(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	animatePose(b, "theme.go:1072", navIconPoseFor(pressed(b, "theme.go:1072"), hovered(b, "theme.go:1072")), navIconAnim)
+	animatePose(b, "theme.go:1072", navIconPoseFor(elPressed(b, "theme.go:1072"), elHovered(b, "theme.go:1072")), navIconAnim)
 }

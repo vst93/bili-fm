@@ -571,7 +571,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	row.Style(ui.LiveOpacity(playlistRowOpacity(selfDragging)))
 
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	rowHovered := !locked && hovered(row, "playlist.go:568")
+	rowHovered := !locked && elHovered(row, "playlist.go:568")
 	if rowHovered {
 		a.hoverChannels.Add(1)
 	}
@@ -581,9 +581,9 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 第一次悬停会瞬亮（见 cardglow.go 里同一处坑）。渐隐结束后把通道钉回 0，
 	// 下一次悬停才是从 0 起跳。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	rest := playlistRowPaint(current, false, dragOver, pressed(row, "playlist.go:578"))
+	rest := playlistRowPaint(current, false, dragOver, elPressed(row, "playlist.go:578"))
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	hover := playlistRowPaint(current, true, dragOver, pressed(row, "playlist.go:580"))
+	hover := playlistRowPaint(current, true, dragOver, elPressed(row, "playlist.go:580"))
 	target := float32(0)
 	if rowHovered {
 		target = 1
@@ -604,7 +604,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 			p.From, p.Border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
 		}
 		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		if pressed(row, "playlist.go:601") {
+		if elPressed(row, "playlist.go:601") {
 			p.From = t.GlassActive
 		}
 	}
@@ -640,7 +640,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 原版 .group:active / .playlist-current:active 的按压缩放（松开回位）。
 	pose := style.Transform{}
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if pressed(row, "playlist.go:637") {
+	if elPressed(row, "playlist.go:637") {
 		pose = style.Transform{Scale: 0.985}
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
@@ -764,7 +764,7 @@ func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opac
 	b := ui.ButtonBase().Key(key).Style(style.Width(26), style.Height(26), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if hovered(b, "playlist.go:756") {
+	if elHovered(b, "playlist.go:756") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(t.GlassActive))
 	} else {

@@ -2087,7 +2087,7 @@ func (a *App) Seeking() bool { return a.wasHeld || a.SeekBusy }
 // 退而求其次：按住时底色加深一档，给出「按下了」的反馈。
 func pressable(e ui.Element, rest, pressed style.Color) ui.Element {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if pressed(e, "state.go:2089") {
+	if elPressed(e, "state.go:2089") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return e.Style(style.Background(pressed))
 	}
@@ -2101,9 +2101,9 @@ func pressFeedback(e ui.Element, rest, hover, pressed style.Color) style.Color {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case pressed(e, "state.go:2103"):
+	case elPressed(e, "state.go:2103"):
 		return pressed
-	case hovered(e, "state.go:2105"):
+	case elHovered(e, "state.go:2105"):
 		return hover
 	}
 	return rest
