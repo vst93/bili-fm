@@ -28,6 +28,5 @@ TestScrollHoldLocksLiftWhileScrolling
 TestSectionButtonHoverTurnsBlue
 TestSettingsMenuShortWindowScrolls
 TestToastFadesIn
-TestVideoChromeClickArbitration
 TestVideoSettingsOpenClose
 TestVideoSettingsSmallWindow
