@@ -477,6 +477,9 @@ type sliderBridge struct {
 	// ptr 记录「上次消费以来有指针按/拖」：点击在同一个事件批里按下又
 	// 松开，held 已回落，靠它区分指针改动（要吸附）与键盘改动（不吸附）。
 	ptr bool
+	// w 是上一帧 Draw 拿到的轨道宽度：构建期 Bounds() 恒 0，时间气泡的
+	// 定位/比例只能靠它（同主窗 seekBubbleState 的做法）。
+	w float32
 }
 
 // slider 按 key 返回跨帧存活的滑块桥。

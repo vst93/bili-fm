@@ -52,11 +52,11 @@ func TestMiniPlayerBarIsInFlow(t *testing.T) {
 	}
 	src := strings.Join(strings.Fields(string(body)), "")
 	// miniPlayerBar 的调用点：不在任何 Absolute 链上（Shell 里是直接一行调用）。
-	if !strings.Contains(src, "volAnchor:=a.miniPlayerBar(c)") {
+	if !strings.Contains(src, "a.miniPlayerBar()") {
 		t.Error("找不到 miniPlayerBar 的调用点 —— 本测试需要同步更新")
 	}
 	// 栏体自身是普通流的 Column（带 FillWidth/Height/Shrink），不是 Absolute。
-	if !strings.Contains(src, "ui.Column(c).FillWidth().Height(miniPlayerH).Shrink(0)") {
+	if !strings.Contains(src, "ui.Column().Style(s.Width(s.Fill),s.Height(miniPlayerH),s.NoShrink(true))") {
 		t.Error("miniPlayerBar 的栏体不再是普通流 Column（换了定位方式需要重核裁剪）：找不到链")
 	}
 }

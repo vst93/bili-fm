@@ -38,16 +38,16 @@ func miniSource(t *testing.T, name string) string {
 func TestMiniInfoRowIsDeepDragRegion(t *testing.T) {
 	src := miniSource(t, "mini.go")
 	// 信息行：Height(miniInfoH) … DragWindow() … Children（DragWindow 在 Children 之前）。
-	row := "ui.Row(c).FillWidth().Height(miniInfoH).Shrink(0).Padding(6,miniInfoPadH)." +
-		"Gap(miniInfoGap).AlignItems(ui.Center).DragWindow().Children(func(){"
+	row := "ui.Row().Style(s.Width(s.Fill),s.Height(miniInfoH),s.NoShrink(true),s.Padding(6,miniInfoPadH)," +
+		"s.Gap(miniInfoGap),s.Align(s.Center)).DragWindow().Children(func(){"
 	if !strings.Contains(src, row) {
 		t.Errorf("信息行不再带 DragWindow（原版是 data-tauri-drag-region=deep）：找不到 %q", row)
 	}
 	// 标题栏整条也是拖动区（迷你标题栏同时装了自绘的最小化/关闭键，
 	// 原版 mini 下 `#wds-handle-group` 保持可见；键本身是交互元素，
 	// 命中链会选它而不是拖动，空白处仍归标题栏）。
-	if !strings.Contains(src, "ui.Row(c).FillWidth().Height(miniTitleBar).Shrink(0)."+
-		"Padding(0,miniTitleBarPadX).DragWindow()") {
+	if !strings.Contains(src, "ui.Row().Style(s.Width(s.Fill),s.Height(miniTitleBar),s.NoShrink(true),"+
+		"s.Padding(0,miniTitleBarPadX),s.Justify(s.End)).DragWindow()") {
 		t.Error("迷你标题栏不再带 DragWindow")
 	}
 }
@@ -61,11 +61,12 @@ func TestMiniInfoRowIsDeepDragRegion(t *testing.T) {
 // 这就是原版 `data-tauri-drag-region="deep"` 的语义。
 func TestMiniInfoRowDisplayChildrenAreNotInteractive(t *testing.T) {
 	src := miniSource(t, "mini.go")
-	if !strings.Contains(src, "ui.Box(c).Size(miniCover,miniCover).Shrink(0).Radius(10)."+
-		"Background(ui.Hex(\"#ffffff\").Alpha(0.58)).") {
+	if !strings.Contains(src, "ui.Box().Style(s.Width(miniCover),s.Height(miniCover),s.NoShrink(true),s.Radius(10),"+
+		"s.Background(s.Hex(\"#ffffff\").Alpha(0.58))") {
 		t.Error("封面底不再是普通 ui.Box（换了会吃指针的容器就要重核 deep 拖动语义）")
 	}
-	if !strings.Contains(src, "ui.Box(c).Absolute().Fill().PassThrough().LinearGradient(miniCoverShine())") {
+	if !strings.Contains(src, "ui.Box().Style(s.Position(s.Absolute),s.Width(s.Fill),s.Height(s.Fill),"+
+		"ui.GradientFill(miniCoverShine())).PassThrough(true)") {
 		t.Error("封面高光层不再 PassThrough —— 它会吃掉封面上的指针，拖动区缺一块")
 	}
 }

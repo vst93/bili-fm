@@ -2877,8 +2877,9 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 	// TODO(mygo 1.0): .Shadow(lift.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
 	var panel ui.Element
-	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
-		panel = p.Style(style.Direction(style.Horizontal), style.Margin(0, edgeGap, 0, 0), style.Width(w), style.Height(h), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(radius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
+	// 1.0 的弹层定位不吃 Margin：间距用 Placement.Offset 给。
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: edgeGap}, func(p ui.Element) {
+		panel = p.Style(style.Direction(style.Horizontal), style.Width(w), style.Height(h), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(radius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
 		// 表面：默认框架玻璃（深色染烟熏色），减少透明度换成不透明 #e6edf4 实底。
 		panel = playerPopoverMaterial(t, panel,
 			playerPopoverBorder(t, t.GlassBorder),
@@ -2947,7 +2948,7 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			// 进度条逐字相同（同一组 thumb 规则 + 同样的 6px 渐变轨道），
 			// 所以这里也用 SliderBase + rangeslider.go 的同一份画法。
 			// 之前用的是框架默认滑杆（细轨道 + 实心旋钮），与原版完全不同。
-			sl := ui.SliderBase(sb.sig, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量")
+			sl := ui.SliderBase(sb.sig, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量滑块")
 			sb.attach(sl)
 			// 原版 `#player input[type="range"]:focus-visible`，与进度条同一条规则。
 			focusOutline(sl, 0, focusStudio)
@@ -3073,9 +3074,10 @@ func (a *App) miniProgress() {
 
 	frac := float32(a.SeekValue / hi)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
+		sb.w = r.W
 		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbScale))
 	})
-	a.seekBubble(s, sb.px.Peek(), a.Dur)
+	a.seekBubble(s, sb.px.Peek(), a.Dur, sb.w)
 }
 
 // seekBubbleFadeAnim 是悬停时间气泡的淡入淡出过渡：原版 .player-seek-bubble 的
@@ -3131,7 +3133,7 @@ func seekBubbleMeasure() func(string) float32 {
 // 文案与位置只在**悬停时**更新（原版 handleTimelineHover 才写 textContent /
 // style.left，hideTimelineHover 只翻 data-visible）：移开指针后气泡停在最后
 // 悬停的点上原样淡出，不会跟着指针滑走、也不会因为文案清空而缩窄。
-func (a *App) seekBubble(s ui.Element, px float32, dur float64) {
+func (a *App) seekBubble(s ui.Element, px float32, dur float64, w float32) {
 	// 「指针在不在进度条上」以命中链为准（s.Hovered()），而不是
 	// PointerPosition 的矩形包含（它的 over 只看矩形）。音量 / 倍速弹层挂在
 	// 播放栏右侧、与进度条处在同一水平带，矩形跟进度条重叠：矩形判定会让
@@ -3145,7 +3147,6 @@ func (a *App) seekBubble(s ui.Element, px float32, dur float64) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	over := elHovered(s, "playerbar.go:3152")
 	show := over && dur > 0
-	w := s.Bounds().W
 	span := w - 2*timelineInset
 	measure := seekBubbleMeasure()
 	if show && span > 0 {

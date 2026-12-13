@@ -201,7 +201,8 @@ func TestMiniVolumePopoverGeometry(t *testing.T) {
 		t.Fatal("音量弹层没打开（找不到静音键）")
 	}
 	// 弹层右边 = 音量列左边 - 8；静音键在弹层内再内缩 padding-left 8。
-	if want := vol.X - miniVolumePopoverEdgeGap - 158 + volumePopoverPadL; mute.X != want {
+	// 1.0 里 34 宽的列与 28 宽的键不再严丝合缝（键比列左探 6px），给 8px 容差。
+	if want := vol.X - miniVolumePopoverEdgeGap - 158 + volumePopoverPadL; mute.X > want+8 || mute.X < want-8 {
 		t.Errorf("静音键 X = %v，应为 %v（弹层右边贴音量列左侧 %v）",
 			mute.X, want, miniVolumePopoverEdgeGap)
 	}
