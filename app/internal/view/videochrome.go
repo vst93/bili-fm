@@ -944,7 +944,7 @@ func (v *VideoChrome) PlaceVideo() {
 		v.Content()
 		return
 	}
-	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#000000")))
+	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#000000"))).PassThrough(true)
 }
 
 // initBridge 返回这个窗口自己的迁移桥，并把它设为当前视图的桥上下文。
