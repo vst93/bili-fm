@@ -329,11 +329,16 @@ func (a *App) boolBridge(key string, v *bool) *boolBridge {
 // （bool→signal）；否则若框架改写了信号（外部点击关闭等），把结论写回 bool
 // （signal→bool）。两侧同一帧都变到同一值时按应用侧处理。
 func (b *boolBridge) sync(v *bool) *ui.Signal[bool] {
-	if *v != b.last {
-		b.sig.Set(*v)
-	} else if got := b.sig.Peek(); got != b.last {
+	// 框架侧的信号变化（外部点击关闭、Esc 等）优先镜像回 bool：否则
+	// 同帧多次构建会用旧 bool 把框架的关闭再顶开（collab 面板的实测）。
+	if got := b.sig.Peek(); got != b.last {
 		*v = got
 		b.last = got
+		return b.sig
+	}
+	if *v != b.last {
+		b.sig.Set(*v)
+		b.last = *v
 	}
 	return b.sig
 }
