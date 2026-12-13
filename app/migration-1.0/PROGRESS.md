@@ -26,11 +26,11 @@
     Caret 返回三元组）、headeraction（无接收者辅助走包级 bridgeApp）。
   - 编译错误：3914 行 → 174 行。
 
-## 剩余编译错误（174 行，按族）
+## 剩余编译错误（144 行，按族；2026-12-13 第二轮）
 
 | 族 | 数量 | 处理要点 |
 | --- | ---: | --- |
-| `ui.ListState` | 23 | List 改为 items+key+row 函数签名；drawer.go 的滚动锚点/预取/评论/弹幕列表要改写（最大块） |
+| `ui.ListState` | 已清零 | 已用 `listRows`/`listState` 桥改写（行号式 items + key + ListRow.Index 回调；可见范围 observe/apply；ScrollTo 队列），4 个 ui.List 站点与播放列表全部改完 |
 | `Changed/Dragged/PressCanceled/PointerPosition` | 22 | 用 `slider` 桥（已备好 `App.slider(key)`：sig/held/canceled/changed + attach）与 `OnPointerMove` 信号 |
 | `ui.Handle` | 5 | `.Ref(&el)` + `el.Bounds()` |
 | `ui.ElementTransition/ui.Motion` | 4 | `ui.Animate(&ui.Transition{...})` + `s.Enter/s.Exit`（toast 已改，余下 3 处） |
@@ -46,9 +46,21 @@
 但需逐个修编译（Tester API 近似）+ 断言语义。`./check.sh fast` 是门禁
 （GOPROXY=off，view 包约 785s）。
 
+## 第二轮完成项
+
+- `listState`/`listRows` 桥（bridge10.go）：行号式 1.0 List、ScrollTo 队列、Visible 跨帧记录
+- 4 个 ui.List 站点（选集网格/字幕/弹幕/评论）+ 播放列表行改写
+- ScrollState → `*ui.ScrollState`（NewScrollState/TrackScroll）
+- `c.Size()`/`c.WindowHidden()`/`c.TitleBar()` → Reader.Get()
+- `hovered/pressed` 桥函数改名 `elHovered/elPressed`（消除与形参重名）
+- 进度 178 → 144 行
+
 ## 下一步
 
-1. 继续修编译：先 ListState（drawer.go），再滑块/指针族，再杂项。
+1. playerbar_shared.go 播放进度条/音量条改用 slider 桥；AttachTo/PressedOutside/Transition 改写
+2. videochrome.go（PointerPosition/DoubleClicked/Clicked/After/Size）
+3. ui.Handle → .Ref(&el)；MeasureText；Loop；IsDisabled；ElementTransition
+4. 继续修编译：先 ListState（drawer.go），再滑块/指针族，再杂项。
 2. `go build ./...` 全绿后跑 `go vet`、`migrate-ui` 复查。
 3. 测试文件编译与断言修复；`./check.sh fast` 全绿。
 4. task-4：补丁分支重建（Windows Buffering→Ready；macOS fast-rate 重实现或决策）。
