@@ -253,6 +253,18 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   均未命中或引入回归，已回滚。
 - 现状：view 仅剩上述 2 个失败，其余全绿。
 
+## 2026-12-13 第十八轮：剩余两个失败的进一步诊断
+
+- 统一滚动状态 apply 里的「用精确偏移还是行对齐」：行对齐在底部会丢行内偏移，
+  但改用 place 偏移分支会把滚轮/跟随滚动吃掉（place 在 rebuild 下由 rebound
+  跳过写入，本身滞后），两个方向都试过并回滚。
+- 禁用键悬停：确认悬停信号确实是禁用的「播放全部」按钮自身被 hover 到；
+  fork 的 `disabledIn` 在其上返回 false（`.Disabled(true)` 已调用但 hover 时
+  flagDisabled 未生效，疑似 bindBool 对静态 bool 的时序），修好前不改状态机。
+- 按元素拆分表头 hover 通道会让 `TestDrawerCloseButtonSharesHeaderMaterial`
+  的动画相位不再同步（-8.30 vs -14.59），已回滚；共享通道保留。
+- 结论：view 稳定在 2 个失败（评论分页锚点、禁用键悬停），其余全绿。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
