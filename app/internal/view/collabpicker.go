@@ -233,7 +233,7 @@ func (a *App) collabMenu(anchor ui.Element) {
 		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-		panel.Style(style.Width(collabMenuWidthFor(windowWidth())), style.Padding(collabMenuPad), style.Radius(collabMenuRadius), style.Margin(collabMenuGap, 0, 0, 0)).
+		panel.Style(style.Width(collabMenuWidthFor(windowWidth())), style.Padding(collabMenuPad), style.Radius(collabMenuRadius)).
 			// 材质：原版 .video-owner-picker-menu 是 `background: var(--glass-bg)`
 			// （白 .24）+ `backdrop-filter: var(--liquid-blur)`，与设置下拉同一族，
 			// 同样用「只模糊 + 自铺白 .24」（Regular 玻璃会把面板提亮一档）。
@@ -257,7 +257,7 @@ func (a *App) collabMenu(anchor ui.Element) {
 				})
 			})
 		})
-	})
+	}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: collabMenuGap})
 }
 
 // collabItem 是面板里的一位参与者（原版 DropdownItem：title=名字、description=角色）。
