@@ -168,6 +168,21 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   抽屉会话、搜索抽屉、弹幕内滚动等；剩余集中在：评论/回复锚点跨数据替换、
   弹幕跟随居中、表头材质悬停/按下、抽屉拖拽跨重建、若干 1.0 材质采样用例。
 
+## 2026-12-13 第十一轮：表头材质排查记录
+
+- 表头动作键的悬停/按下像素采样为 0 差异（TestHeaderActionStatesDiffer…、
+  TestCollectScrollBtn…、TestHeaderLift…、TestSettingsMenuSheen 等）。已确认：
+  - 悬停状态（`elHovered`）在构建时读到 true；
+  - `headerPaintFor` 给出的悬停填充 alpha 正确（白 .38）；
+  - 同元素自定义 Background 在最小用例里能画出来（ButtonBase + Background 红
+    可见）；
+  - 但在真实抽屉表头里，按钮矩形内除图标外的像素两种状态完全相同 ——
+    说明按钮的填充没有落到画布，疑似被表头/玻璃层的绘制顺序或 1.0 的
+    Background 覆盖顺序挡住。下一步：对比表头 Row 的 Background 与子元素
+    绘制顺序，或在 1.0 里改用 s.Background 的顺序保证（先底后子）。
+- 其余失败：评论/回复锚点跨数据替换、弹幕跟随居中、抽屉头部拖拽跨重建、
+  自动续页闩锁、卡片网格裁头滚动、歌词齿轮显隐、焦点圈像素（2）。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
