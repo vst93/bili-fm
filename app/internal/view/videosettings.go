@@ -62,11 +62,11 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 	if !v.showSettings || !anchor.Valid() {
 		return
 	}
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	panelW := minF(videoPanelW, maxFloat32(w-2*videoPanelEdge, 200))
-	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep v.showSettings in a *ui.Signal and pass it
-	ui.PopoverBase(anchor, &v.showSettings, func(panel ui.Element) {
+	vsb := bridgeApp.boolBridge("video-settings", &v.showSettings)
+	ui.PopoverBase(anchor, vsb.sync(&v.showSettings), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state

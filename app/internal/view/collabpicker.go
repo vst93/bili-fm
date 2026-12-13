@@ -222,8 +222,8 @@ func (a *App) collabPicker() {
 // Esc 关与焦点归还，面板本身照原版 `.video-owner-picker-menu` 上材质。
 func (a *App) collabMenu(anchor ui.Element) {
 	t := a.Theme
-	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep a.CollabOpen in a *ui.Signal and pass it
-	ui.PopoverBase(anchor, &a.CollabOpen, func(panel ui.Element) {
+	cb := bridgeApp.boolBridge("collab-menu", &a.CollabOpen)
+	ui.PopoverBase(anchor, cb.sync(&a.CollabOpen), func(panel ui.Element) {
 		// 原版面板：width min(240,100vw-24)、max-height 220 + 纵向滚动、
 		// padding 4、圆角 8、玻璃底 + 白边 + --liquid-shadow（两层）。
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order

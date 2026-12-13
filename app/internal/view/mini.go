@@ -331,7 +331,7 @@ func (a *App) miniPlayerBar() ui.Element {
 					// 基态，悬停与按下仍由主窗那几条 (1,3,x) 规则胜出，见 miniPlayShadow）。
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					play.Background(playFill).Border(1, playBorder)
+					play.Style(s.Background(playFill), s.BorderWidth(1), s.BorderColor(playBorder))
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 					miniPlayShadow(t, play, a.Playing, elHovered(play, "mini.go:337"), elPressed(play, "mini.go:337"))
@@ -352,8 +352,7 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(playInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.hasSource())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-						icon := ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(a.Theme.text(playInk)), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource()))).
-							Translate(0.5, 0)
+						icon := ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(a.Theme.text(playInk)), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource())), s.Translate(0.5, 0))
 						playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk)
 					})
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
@@ -586,10 +585,10 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled
-	bg, ink, opacity, _ := titleBarButtonStyle(t, active, elHovered(b, "mini.go:579"), elPressed(b, "mini.go:579"), b.IsDisabled())
+	bg, ink, opacity, _ := titleBarButtonStyle(t, active, elHovered(b, "mini.go:579"), elPressed(b, "mini.go:579"), pending)
 	// 原版 `.mini-window-controls button:disabled { opacity: 0.34 }` 的 .34 是
 	// **绝对值**：`DimDisabled(false)` 关掉框架对禁用节点的减半，直接写 .34。
-	if b.IsDisabled() {
+	if pending {
 		b.DimDisabled(false)
 		opacity = miniControlDisabledOpacity
 	}

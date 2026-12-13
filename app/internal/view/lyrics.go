@@ -162,8 +162,8 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 	// 显示模式的根铺满窗口；设置页的预览固定 100px。根可拖动，面板也
 	// 可拖动（面板铺满窗口时根本身没有剩余命中区）。
 	draw := func(root ui.Element) {
-		// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-		_, _, over := root.PointerPosition()
+		pp := attachPointer(root, "lyrics-root")
+		over := pp.over.Get()
 		root.Children(func() {
 			// TODO(mygo 1.0): .Background(bgColor.Alpha(bgOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			panel := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(14), style.Background(bgColor.Alpha(bgOpacity)), style.Padding(lyricsPanelPadY, lyricsPanelPadX), style.Align(style.Center), style.Justify(style.Center)).DragWindow()
@@ -245,8 +245,10 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 						// 松手那一帧两者同时为真，要先把「这次按下是拖动」记下来，
 						// 才吞得掉那一次点击（否则拖完窗口还会弹设置页，用户
 						// 2026-11-11 明确要求不要）。
-						// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-						dx, dy, held := b.Dragged()
+						pp := attachPointer(b, "lyrics-drag")
+						dx, dy := pp.x.Get()-a.lyricsDragX, pp.y.Get()-a.lyricsDragY
+						a.lyricsDragX, a.lyricsDragY = pp.x.Get(), pp.y.Get()
+						held := pp.down.Get()
 						if held {
 							a.lyricsDragIdle = 0
 							if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {
@@ -312,7 +314,7 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 			// TODO(mygo 1.0): .Width(actual) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			root := ui.Box().Style(style.Position(style.Absolute), style.Left(left), style.Top(top), style.Width(actual), style.Height(height), style.Scale(scale, scale)).TransformOrigin(0, 0).DragWindow()
+			root := ui.Box().Style(style.Position(style.Absolute), style.Left(left), style.Top(top), style.Width(actual), style.Height(height), style.Scale(scale), style.Origin(0, 0)).DragWindow()
 			draw(root)
 		})
 		return
@@ -478,10 +480,8 @@ func (a *App) lyricsWidthRow() {
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("宽度 · "+fmt.Sprintf("%.0f%%", DefaultLyricsWidthRatio*100)).
 			Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
-		// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep percent in a *ui.Signal and pass it
-		s := ui.Slider(&percent, 20, 80).Style(style.Width(style.Fill), style.Grow(1)).Step(1)
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if s.Changed() {
+		_, ch := bridgeApp.valueSlider("lyrics-width", &percent, 20, 80, 1)
+		if ch {
 			changed = true
 		}
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -502,10 +502,8 @@ func (a *App) lyricsOffsetRow() {
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("微调 · "+lyricsOffsetLabel(DefaultLyricsOffset)).
 			Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
-		// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep a.LyricsOffset in a *ui.Signal and pass it
-		s := ui.Slider(&a.LyricsOffset, -10, 10).Style(style.Width(style.Fill), style.Grow(1)).Step(0.1)
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if s.Changed() {
+		_, ch := bridgeApp.valueSlider("lyrics-offset", &a.LyricsOffset, -10, 10, 0.1)
+		if ch {
 			changed = true
 		}
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -597,9 +595,8 @@ func (a *App) lyricsSliderRow(label, def string, value *float64, lo, hi, step fl
 		ui.Text(label+" · "+def).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
 		// SliderBase 没有外观（只有拖动行为），设置页看起来像不能配置；
 		// 用带主题外观的原生 Slider。
-		s := ui.Slider(value, lo, hi).Style(style.Width(style.Fill), style.Grow(1)).Step(step)
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if s.Changed() {
+		_, ch := bridgeApp.valueSlider("lyrics:"+label, value, lo, hi, step)
+		if ch {
 			changed = true
 		}
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

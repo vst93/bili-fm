@@ -137,8 +137,6 @@ func (a *App) shortcuts(root ui.Element) {
 // 文本框不受影响：编辑器在按键路由之前就吃掉了可打印字符（input.go 的
 // editor.wants 分支直接 return），所以在搜索框里按空格仍然只是打一个空格。
 func bindSpace(root ui.Element, fn func()) {
-	c := ui.Current()
-	// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 	ui.Shortcut(0, ui.KeySpace, fn)
 	root.OnShortcut(0, ui.KeySpace, fn)
 }

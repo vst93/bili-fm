@@ -1,6 +1,9 @@
 package view
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // tabularNums 是数字文本要打开的 OpenType 特性，对应原版 CSS 的
 // `font-variant-numeric: tabular-nums`：数字等宽，数值变化时文本宽度不跳。
@@ -25,6 +28,5 @@ var tabularNums = []string{"tnum"}
 //
 // 做成 var 是为了让测试换桩统计调用点（同 playerTimeInk / drawerFadeColor）。
 var numericText = func(s string) ui.Element {
-	// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
-	return ui.Text(s).FontFeatures(tabularNums...)
+	return ui.Text(s).Style(style.FontFeatures(tabularNums[0]))
 }

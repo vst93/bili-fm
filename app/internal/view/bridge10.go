@@ -176,6 +176,7 @@ func (st *listState) Visible() (int, int) {
 type pointerPos struct {
 	x, y *ui.Signal[float32]
 	over *ui.Signal[bool]
+	down *ui.Signal[bool]
 }
 
 func (a *App) pointer(key string) *pointerPos {
@@ -186,7 +187,7 @@ func (a *App) pointer(key string) *pointerPos {
 	}
 	p := a.pointers[key]
 	if p == nil {
-		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(false)}
+		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(false), down: ui.NewSignal(false)}
 		a.pointers[key] = p
 	}
 	return p
@@ -198,8 +199,72 @@ func attachPointer(el ui.Element, key string) *pointerPos {
 	el.OnPointerMove(func(x, y float32) {
 		p.x.Set(x)
 		p.y.Set(y)
-	}).OnHover(func(in bool) { p.over.Set(in) })
+	}).OnHover(func(in bool) { p.over.Set(in) }).OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			p.down.Set(true)
+		case ui.PointerRelease, ui.PointerCancel:
+			p.down.Set(false)
+		}
+	})
 	return p
+}
+
+// boolBridge 是「应用侧 bool 字段 → 1.0 *Signal[bool]」的迁移桥（弹层/
+// 对话框的 open）。框架只写信号，应用只写 bool；每帧两边同步一次。
+type boolBridge struct {
+	sig  *ui.Signal[bool]
+	last bool
+}
+
+func (a *App) boolBridge(key string, v *bool) *boolBridge {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if a.bools == nil {
+		a.bools = map[string]*boolBridge{}
+	}
+	b := a.bools[key]
+	if b == nil {
+		b = &boolBridge{sig: ui.NewSignal(*v), last: *v}
+		a.bools[key] = b
+	}
+	return b
+}
+
+// sync 读信号前调用：应用在帧外改写了 bool 时以 bool 为准（框架的关闭
+// 只写信号，不改 bool，所以不会被这里的同步顶回去）。
+func (b *boolBridge) sync(v *bool) *ui.Signal[bool] {
+	if *v != b.last {
+		b.sig.Set(*v)
+	}
+	return b.sig
+}
+
+// mirror 在帧末把框架的结论写回 bool。
+func (b *boolBridge) mirror(v *bool) {
+	*v = b.sig.Get()
+	b.last = *v
+}
+
+// dragState 是原 ui.DragOver/ui.Drop/el.Dragging 的迁移桥：按行 key 跨帧
+// 记录拖拽悬停与自身被拖。
+type dragState struct {
+	over *ui.Signal[bool]
+	self *ui.Signal[bool]
+}
+
+func (a *App) rowDrag(key string) *dragState {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if a.drags == nil {
+		a.drags = map[string]*dragState{}
+	}
+	d := a.drags[key]
+	if d == nil {
+		d = &dragState{over: ui.NewSignal(false), self: ui.NewSignal(false)}
+		a.drags[key] = d
+	}
+	return d
 }
 
 // sliderBridge 管理一条滑块/进度条的 1.0 交互状态：
@@ -248,6 +313,30 @@ func (b *sliderBridge) attach(el ui.Element) {
 	})
 	el.OnChange(func() { b.changed.Set(true) })
 	el.OnPointerMove(func(x, y float32) { b.px.Set(x) })
+}
+
+// valueSlider 是 1.0 原生 Slider（外观版）的迁移桥：值在 *float64（应用
+// 状态）与信号之间同步，返回元素与「本帧用户改动了值」。
+func (a *App) valueSlider(key string, v *float64, lo, hi, step float64) (ui.Element, bool) {
+	sb := a.slider(key)
+	if !sb.held.Get() {
+		sb.sig.Set(*v)
+	}
+	sl := ui.Slider(sb.sig, lo, hi)
+	if step > 0 {
+		sl = sl.Step(step)
+	}
+	el := sl.Style(style.Width(style.Fill), style.Grow(1))
+	sb.attach(el)
+	changed := sb.changed.Get()
+	sb.changed.Set(false)
+	if changed {
+		*v = sb.sig.Get()
+	}
+	if !sb.held.Get() {
+		sb.sig.Set(*v)
+	}
+	return el, changed
 }
 
 // animValue 是原 el.AnimateTo(key, target, anim) 的跨帧等价：

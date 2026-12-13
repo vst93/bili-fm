@@ -235,8 +235,7 @@ func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []
 			a.Images.Bitmap(playlistCoverURL(items[i]), imagecache.WidthPlaylist)
 		}
 	} else if c != nil {
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame() // 让稳定窗口的下一帧一定到来（同 prefetchWindowCovers）
+		// 每帧重建桥保证下一帧一定到来（同 prefetchWindowCovers）。
 	}
 	// 窗口为空（n==0）时视为「没有请求过」，不取消 —— 与 cancelOffscreen
 	// 同一条约定，避免空列表把上一帧的请求全退掉。
@@ -368,8 +367,7 @@ const (
 var playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink style.Color) ui.Element {
 	return b.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, 0, func() {
-			// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-			p.TextLayout(ui.ShapeText(s, font, r.W), r.X, r.Y+playlistPartShadowY, ink)
+			p.Text(p.ShapeText(s, fontAttrs(font), r.W), r.X, r.Y+playlistPartShadowY, ink)
 		})
 	})
 }
@@ -554,17 +552,31 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	if editable {
 		row.Drag(item.ID)
 	}
-	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
-	_, dragOver := ui.DragOver[string](row)
-	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
-	droppedID, dropped := ui.Drop[string](row)
+	rb := bridgeApp.rowDrag(item.ID)
+	row.OnDragOver(func(v string, over bool) { rb.over.Set(over) })
+	row.OnDragging(func(d bool) { rb.self.Set(d) })
+	row.OnDrop(func(v string, at ui.Point) {
+		if !editable || a.Act.ReorderPlaylist == nil {
+			return
+		}
+		from := -1
+		for i, it := range a.Playlist {
+			if it.ID == v {
+				from = i
+				break
+			}
+		}
+		if from >= 0 && from != index {
+			a.Act.ReorderPlaylist(ListUser, from, index)
+		}
+	})
 
 	// 原版把「拖拽悬停」与「自身正在被拖」分开：`isDragOver` 只在
 	// dragIndex !== index 时置位，所以被拖的那一行即使指针回到自己身上也
 	// 不会切成 bg-blue-50；它只带 `opacity-40`。mygo 的 DragOver 不排除
 	// 源行，这里显式压掉。
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	selfDragging := editable && row.Dragging()
+	selfDragging := editable && rb.self.Get()
+	dragOver := rb.over.Get()
 	dragOver = playlistDragOver(selfDragging, dragOver)
 	// 原版 `${isDragging ? "opacity-40" : ""}`：被拖的整行瞬时变 40% 不透明。
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
@@ -591,8 +603,8 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	k := animValue("pl-row-hover", target, playlistRowHoverAnim)
 	if target == 0 && k < 0.01 {
-		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-		k = jumpAnim("pl-row-hover", 0)
+		jumpAnim("pl-row-hover", 0)
+		k = 0
 	}
 	p := playlistRowPaintAt(rest, hover, k)
 	if a.Theme.Mode == "dark" {
@@ -741,19 +753,6 @@ func (a *App) playlistRow(index int, item PlayItem) {
 		}
 
 	})
-	// 放下：把被拖的记录插到这一行的位置。
-	if dropped && editable && a.Act.ReorderPlaylist != nil {
-		from := -1
-		for i, it := range a.Playlist {
-			if it.ID == droppedID {
-				from = i
-				break
-			}
-		}
-		if from >= 0 && from != index {
-			a.Act.ReorderPlaylist(ListUser, from, index)
-		}
-	}
 }
 
 // rowIconButton 是记录行右侧的小图标键（row 的子元素，不冒泡触发播放）。

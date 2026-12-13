@@ -154,9 +154,7 @@ type seekBubbleState struct {
 
 // draw 在进度条上方画 / 淡出时间气泡。语义见原 seekBubble：
 // 文案与位置只在悬停时更新，移开后停在最后位置淡出。
-func (st *seekBubbleState) draw(s ui.Element, dur float64) {
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	px, _, _ := s.PointerPosition()
+func (st *seekBubbleState) draw(s ui.Element, px float32, dur float64) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	over := elHovered(s, "playerbar_shared.go:153")
 	show := over && dur > 0
@@ -402,7 +400,7 @@ type PlayerHeatBind struct {
 
 // playerTimeText 画一枚播放栏时间标签（主窗与视频窗同一份字号/字重/颜色）。
 func playerTimeText(t Theme, sec float64, size, width float32) {
-	numericText(fmtTime(sec)).Style(style.FontSize(size), style.FontWeight(playerTimeWeight), style.TextColor(playerTimeInk(t)), style.Width(width), style.Shrink(0)).LineHeight(18 / size).TextAlign(style.Center).Center()
+	numericText(fmtTime(sec)).Style(style.FontSize(size), style.FontWeight(playerTimeWeight), style.TextColor(playerTimeInk(t)), style.Width(width), style.Shrink(0), style.LineHeight(18/size), style.TextAlign(style.Center), style.Align(style.Center), style.Justify(style.Center))
 }
 
 // playerTransportItems 画传输键：播放 + 下一集。视频窗的下一集没有目标
@@ -744,7 +742,7 @@ func playerSponsorKey(b PlayerBarBind) {
 		dot := ui.Box().Style(style.Width(6), style.Height(6), style.Radius(RadiusPill), style.Position(style.Absolute), style.Right(3), style.Top(3), style.Background(sponsorDotColor(set.SponsorStatus)), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.75))).
 			Tooltip(sponsorStatusTitle(set.SponsorStatus,
 				pick(set.Sponsor, set.SponsorCount, 0), set.SponsorReason))
-		dot.PassThrough()
+		dot.PassThrough(true)
 	})
 	btn.OnClick(func() {
 		set.SetSponsor(!set.Sponsor)

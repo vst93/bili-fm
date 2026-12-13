@@ -360,8 +360,8 @@ func (a *App) persistAppearance() {
 func (a *App) appearancePopover(anchor ui.Element) {
 	t := a.Theme
 	wasOpen := a.ShowAppearance
-	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep a.ShowAppearance in a *ui.Signal and pass it
-	ui.PopoverBase(anchor, &a.ShowAppearance, func(panel ui.Element) {
+	ab := bridgeApp.boolBridge("appearance", &a.ShowAppearance)
+	ui.PopoverBase(anchor, ab.sync(&a.ShowAppearance), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -490,14 +490,17 @@ func (a *App) transparencySlider() {
 	//
 	// 调了之后**画面暂时不变**（主题里 backgroundOpacity 仍返回 1），所以滑块
 	// 旁边那句提示必须说清「系统已关闭透明效果」+「去哪儿开」。
-	// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep value in a *ui.Signal and pass it
-	s := ui.SliderBase(&value, 0, appearanceTransparencyMax).Key("appearance-transparency").
+	asb := bridgeApp.slider("appearance-transparency")
+	if !asb.held.Get() {
+		asb.sig.Set(value)
+	}
+	s := ui.SliderBase(asb.sig, 0, appearanceTransparencyMax).Key("appearance-transparency").
 		Style(style.Width(style.Fill), style.Height(24), style.Padding(0, 8, 0, 8)).Label("调整背景透明度")
-	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-	_, _, held := s.Dragged()
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	if s.Changed() {
-		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	asb.attach(s)
+	held := asb.held.Get()
+	if asb.changed.Get() {
+		asb.changed.Set(false)
+		value = asb.sig.Get()
 		if held || elPressed(s, "appearance.go:505") {
 			value = snapTransparency(value)
 		}

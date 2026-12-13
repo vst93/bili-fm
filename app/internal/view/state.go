@@ -731,6 +731,8 @@ type App struct {
 	sliders    map[string]*sliderBridge
 	loops      map[string]*ui.Animated
 	pointers   map[string]*pointerPos
+	drags      map[string]*dragState
+	bools      map[string]*boolBridge
 
 	// Appearance is the user preference: "light", "dark", "auto" or "system".
 	// Theme.Mode is always the resolved light/dark that is painted; with
@@ -950,6 +952,8 @@ type App struct {
 	// 一次普通点击（进设置页）。mygo 的 Dragged() 是**每帧**增量，所以这里
 	// 只存一个标志，位移由 app 按指针绝对坐标算。
 	lyricsDragging bool
+	lyricsDragX    float32
+	lyricsDragY    float32
 	// lyricsDragMoved 表示「这次按下拖动过」：松手那一帧 `Clicked()` 也会为真，
 	// 用它把那次点击吞掉 —— 拖完窗口不该再弹设置页（用户 2026-11-11 的要求）。
 	// lyricsDragIdle 数松手后已经过了几帧，到 2 就清掉标记（见 lyrics.go）。
@@ -1065,6 +1069,7 @@ type App struct {
 	// PartSearch 是选集搜索框的输入（原版 .part-search-input）。
 	PartSearch    string
 	partSearchSig *ui.Signal[string]
+	querySig      *ui.Signal[string]
 	// PartSearchCursor 是选集搜索的游标（连续回车跳下一个）。
 	PartSearchCursor int
 	// locatePartIndex 是选集搜索要跳到的分集下标（-1 表示无）。

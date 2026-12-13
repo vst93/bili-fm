@@ -70,8 +70,10 @@ func (a *App) modal() {
 		a.modalOpenedAt = time.Now()
 	}
 
-	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+	ob := bridgeApp.boolBridge("modal", &open)
+	openSig := ob.sync(&open)
+	openSig.Set(true)
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
 		switch m.Kind {
 		case "login":
 			// 原版 .login-glass：320 宽（w-80）、圆角 16（rounded-2xl）。
@@ -139,7 +141,7 @@ func (a *App) modal() {
 		// drawer.go 的卡片 lift），一张 460×? 的面板遮罩会一直留到 32MB 预算里。
 		if math.Abs(float64(sc)-1) > 0.002 {
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			panel.Style(style.Scale(sc, sc))
+			panel.Style(style.Scale(sc))
 		}
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		panel.Style(ui.LiveOpacity(animValue("modal-fade", prog,
@@ -156,20 +158,19 @@ func (a *App) modal() {
 				}
 			}
 		})
-
-		// Esc / 点外部关闭由框架报告；登录框要停轮询（CloseLogin 换代）。
-		// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-		if panel.Dismissed() {
-			a.modalOpenedAt = time.Time{}
-			if m.Kind == "login" {
-				if a.Act.CloseLogin != nil {
-					a.Act.CloseLogin()
-				}
-			} else if a.Act.CloseModal != nil {
-				a.Act.CloseModal()
-			}
-		}
 	})
+	// Esc / 点外部关闭由框架写 open 信号；登录框要停轮询（CloseLogin 换代）。
+	if !openSig.Get() {
+		ob.mirror(&open)
+		a.modalOpenedAt = time.Time{}
+		if m.Kind == "login" {
+			if a.Act.CloseLogin != nil {
+				a.Act.CloseLogin()
+			}
+		} else if a.Act.CloseModal != nil {
+			a.Act.CloseModal()
+		}
+	}
 }
 
 // modalScrimInk 是模态遮罩的压暗层底色（原版对话框/登录面板铺满全窗的那层）：
@@ -221,8 +222,7 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 		close.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}))
 	}
 	applyShadows(close, p.Outer)
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	close.AnimatePose(style.Transform{Scale: p.Scale}, ui.Snappy)
+	animatePose(close, "modal-close", style.Transform{Scale: p.Scale}, ui.Snappy)
 	close.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#475569"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(iconCloseSmall).Style(style.Width(loginCloseIconSize), style.Height(loginCloseIconSize), style.TextColor(a.Theme.text(style.Hex("#475569"))))
@@ -390,8 +390,7 @@ func ringSpinner(ink style.Color, size, ring float32, key string,
 		el.Style(style.Margin(marginTop, marginRight, marginBottom, marginLeft))
 	}
 	// 原版 dialog-spin 0.7s linear infinite：Loop 给 0→1 的线性进度，逐帧算角度。
-	// TODO(mygo 1.0): animations keyed on an element are gone: ui.Loop(period, ease), made once (see docs/ui/migration.md#animation)
-	ph := float64(el.Loop(key, 700*time.Millisecond, ui.Linear))
+	ph := float64(loop("dialog-spin", 700*time.Millisecond, ui.Linear).Get())
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		// border 在盒内：圆环中心线半径 = (边长 − 描边) / 2。

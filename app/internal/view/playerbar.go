@@ -3102,7 +3102,6 @@ func seekBubbleWidth(measure func(string) float32, label string) float32 {
 // seekBubbleMeasure 返回在当前字体下量一段气泡文案宽度的函数（与气泡里
 // numericText 的实际字体一致：10px / 650 / tabular-nums）。
 func seekBubbleMeasure() func(string) float32 {
-	c := ui.Current()
 	return func(s string) float32 {
 		return ui.ShapeText(s, style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])), 0).Width
 	}

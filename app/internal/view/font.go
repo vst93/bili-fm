@@ -45,6 +45,6 @@ func fontOf(size float32, weight int) ui.Font {
 
 // fontAttrs 返回统一字体栈下某个 ui.Font 对应的 1.0 样式属性束：
 // ui.ShapeText / Painter.ShapeText 在 1.0 收 style.Attr，不再收 ui.Font。
-func fontAttrs(f ui.Font) style.Attr {
+func fontAttrs(f ui.Font) s.Attr {
 	return s.Of(s.Font(f.Family), s.FontSize(f.Size), s.FontWeight(f.Weight))
 }

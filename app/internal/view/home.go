@@ -128,15 +128,18 @@ func (a *App) searchField() {
 	}
 	var in ui.Element
 	slot.Children(func() {
-		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.Query in a *ui.Signal and pass it
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		in = ui.TextInputBase(&a.Query).
-			Placeholder("B站 / 关键词 / 视频链接").Style(style.Grow(1), style.FontSize(14), style.TextColor(a.Theme.text(style.Hex("#334155")))).
-			Label("搜索")
-		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-		if in.Submitted() && !searching {
-			a.runSearch()
+		if a.querySig == nil {
+			a.querySig = ui.NewSignal("")
 		}
+		in = ui.TextInputBase(a.querySig).
+			Placeholder("B站 / 关键词 / 视频链接").
+			OnSubmit(func() {
+				if !searching {
+					a.runSearch()
+				}
+			}).Style(style.Grow(1), style.FontSize(14), style.TextColor(a.Theme.text(style.Hex("#334155")))).
+			Label("搜索")
+		a.Query = a.querySig.Get()
 		// 原版 .search-submit-btn：32×32、圆角 6、默认透明 + opacity .82、
 		// 图标 #64748b；悬停 opacity 1、图标转 #0284c7、底白 50%、上浮 1px；
 		// 按下缩到 .92。底色/图标色 0.18s、不透明度 0.16s 淡入
@@ -1367,15 +1370,17 @@ func (a *App) contentActions() {
 			}
 		}).ContextMenu(func(m *ui.Menu) {
 			// 右键还能复制链接（原版分享按钮的等价物）。
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if m.Item("复制链接").Chosen() && a.Act.CopyLink != nil {
-				a.Act.CopyLink()
-			}
+			m.Item("复制链接").OnClick(func() {
+				if a.Act.CopyLink != nil {
+					a.Act.CopyLink()
+				}
+			})
 			m.Separator()
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if m.Item("浏览器打开").Chosen() && a.Act.OpenBrowser != nil {
-				a.Act.OpenBrowser()
-			}
+			m.Item("浏览器打开").OnClick(func() {
+				if a.Act.OpenBrowser != nil {
+					a.Act.OpenBrowser()
+				}
+			})
 		})
 		// 视频窗开着时这颗键高亮（与「顺着听」同一个高亮范式：GlassActive 底
 		// + 蓝色图标 + Checked），关掉窗口自动恢复灰色 —— 用户一眼能看出
@@ -1484,7 +1489,7 @@ func (a *App) playlistBadge() {
 	// TODO(mygo 1.0): .Shadow(a.Theme.Rose.Alpha(0.20)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	badge := ui.Text(a.playlistBadgeText()).Style(style.FontSize(9), style.FontWeight(style.Bold), style.TextColor(style.Hex("#ffffff")), style.Position(style.Absolute), style.Right(-4), style.Top(-4), style.Height(14), style.MinWidth(14), style.Padding(0, 3), style.Radius(RadiusPill), style.Background(a.playlistBadgeInk()), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.55)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.50), Inset: true}, style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.08), Inset: true}, style.BoxShadow{X: 0, Y: 2, Blur: 6, Spread: 0, Color: a.Theme.Rose.Alpha(0.20)}))
 	badge.Label("播放列表数量")
-	badge.PassThrough()
+	badge.PassThrough(true)
 }
 
 // playlistBadgeCount 是播放列表按钮角标要显示的条数（当前播放的来源）。
@@ -1686,7 +1691,7 @@ func (a *App) statButton(spec statSpec) {
 				valueInk = style.Hex("#475569")
 			}
 			valueInk = a.Theme.text(valueInk)
-			numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift), style.Top(1)).SingleLine().Attach(style.AnchorBottom, style.AnchorTop)
+			numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift), style.Top(1), style.SingleLine(true))
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })

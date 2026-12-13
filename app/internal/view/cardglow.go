@@ -247,8 +247,9 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 	if locked && a.cardGlowKey != key {
 		return
 	}
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	px, py, over := box.PointerPosition()
+	cpp := attachPointer(box, "cardglow:"+key)
+	px, py := cpp.x.Get(), cpp.y.Get()
+	over := cpp.over.Get()
 	entered := over && !locked && a.cardGlowKey != key
 	if over && !locked {
 		a.cardGlowKey, a.cardGlowX, a.cardGlowY = key, px, py

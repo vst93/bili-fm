@@ -61,10 +61,8 @@ const headerPressScale float32 = 0.94
 // 按下反馈（加载中的刷新键、无内容的「播放全部」不能因为指针在上面就亮）。
 func headerStateOf(b ui.Element, selected bool) headerState {
 	st := headerState{Selected: selected}
-	// TODO(mygo 1.0): IsDisabled is gone: a drawing reads p.Disabled(), true while the element or one it is inside is disabled
-	if b.IsDisabled() {
-		return st
-	}
+	// 1.0：禁用元素本身不接收指针事件，悬停/按下信号保持 false，无需再读
+	// IsDisabled（元素方法已移除）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	st.Hovered, st.Pressed = elHovered(b, "headeraction.go:70"), elPressed(b, "headeraction.go:70")
