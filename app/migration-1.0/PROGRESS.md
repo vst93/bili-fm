@@ -1,0 +1,54 @@
+# mygo 1.0 迁移进度（task-3 进行中）
+
+更新：2026-12-13
+
+## 已完成
+
+- task-1：`vst93/mygo:bili-fm-patches-1.0`（基线 v1.0.0-beta.12，72c2188）已建并推送；
+  旧 `bili-fm-patches`（1b858dc）保留；应用分支 `feat/mygo-1.0-migration` 基线全绿。
+- task-2：`go.mod` 切官方 v1.0.0-beta.12（无 replace）；`mygo migrate-ui -write`
+  改写 179 文件、1232 TODO；原始输出归档 `app/migration-1.0/`；提交 d913858。
+- task-3 进行中：
+  - **架构桥**（`internal/view/bridge10.go` + `shell.go`）：1.0 保留式引擎上，
+    用 `ui.OnFrame` 每帧递增 tick 信号 + `ui.Dynamic` 驱动 `shellBody` 每帧重建，
+    保持 0.11 即时模式语义；App 级 `hovers/presses/anims/animsColor/sliders`
+    跨帧状态。
+  - **样式属性机械化**：脚本 `/tmp/migrate_styles.py` 把链式样式方法（Background/
+    Border/Shadow/InsetShadow/FontSize/Width/Height/Padding/Translate/Right/
+    Gradient/LinearGradient 等）批量转为 `.Style(s.X(...))`，多轮迭代共 ~450 处。
+  - **交互/动画机械化**：脚本 `/tmp/convert_interactions.py` 把
+    `el.Hovered()/Pressed()/Clicked()/AnimateTo/AnimateColor/AnimatePose/Jump/
+    AnimationFrame` 转为桥接调用（hovered/pressed/OnClick/animValue/
+    animColorValue/animatePose/jumpAnim），共 ~240 处。
+  - 手工重写：toast（ToastParts API）、shortcuts（ui.Shortcut）、eqbars
+    （ui.Loop/ScaleY/Origin）、ownerface（AnimateTo/GradientFill/signals）、
+    linebox+multilinetext（ShapeText 收 style.Attr、Layout.Width/Height 字段、
+    Caret 返回三元组）、headeraction（无接收者辅助走包级 bridgeApp）。
+  - 编译错误：3914 行 → 174 行。
+
+## 剩余编译错误（174 行，按族）
+
+| 族 | 数量 | 处理要点 |
+| --- | ---: | --- |
+| `ui.ListState` | 23 | List 改为 items+key+row 函数签名；drawer.go 的滚动锚点/预取/评论/弹幕列表要改写（最大块） |
+| `Changed/Dragged/PressCanceled/PointerPosition` | 22 | 用 `slider` 桥（已备好 `App.slider(key)`：sig/held/canceled/changed + attach）与 `OnPointerMove` 信号 |
+| `ui.Handle` | 5 | `.Ref(&el)` + `el.Bounds()` |
+| `ui.ElementTransition/ui.Motion` | 4 | `ui.Animate(&ui.Transition{...})` + `s.Enter/s.Exit`（toast 已改，余下 3 处） |
+| `MeasureText` | 3 | `ui.ShapeText`/`p.ShapeText` + Layout.Width |
+| `IsDisabled` | 3 | 改为 App 侧状态判断或 `p.Disabled()` |
+| `AttachTo` | 3 | `ui.AttachTo(target, ui.Placement{...}, self)` |
+| `Loop` | 3 | `ui.Loop(period, ease)` 一次创建，`.Get()` 读相位 |
+| `Right/Left`、`Chosen` 等 | 少量 | 检查为何脚本未覆盖（多为函数字面量链内） |
+
+## 测试迁移（未开始）
+
+`internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
+但需逐个修编译（Tester API 近似）+ 断言语义。`./check.sh fast` 是门禁
+（GOPROXY=off，view 包约 785s）。
+
+## 下一步
+
+1. 继续修编译：先 ListState（drawer.go），再滑块/指针族，再杂项。
+2. `go build ./...` 全绿后跑 `go vet`、`migrate-ui` 复查。
+3. 测试文件编译与断言修复；`./check.sh fast` 全绿。
+4. task-4：补丁分支重建（Windows Buffering→Ready；macOS fast-rate 重实现或决策）。
