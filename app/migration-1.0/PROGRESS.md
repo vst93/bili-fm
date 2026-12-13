@@ -441,6 +441,14 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 - 修 `samePressTarget` 对 noCount 的越界 panic（一度让整包中途崩溃、看起来只剩 1 红）。
 - 视频窗单击/双击改在**按下**判双击 → TestVideoChromeClickArbitration 绿。
 
+## 2026-12-13 第三十五轮：32 → 30
+
+- 播放列表行的强调条断言改比颜色通道（零值 Color 与 s.Transparent 的 set
+  标记不同，accentW=0 也会误报）。
+- 其余播放列表行用例（拖拽变淡、删除当帧滑动）是真行为差：行拖拽的
+  OnDragging 状态与行的 Move 过渡在每帧重建下需要框架级支持，留待后续。
+- 全量 32 → 30。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
