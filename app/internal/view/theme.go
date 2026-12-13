@@ -1064,6 +1064,7 @@ var navIconPose = func(b ui.Element) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hov := elHovered(b, "theme.go:1072")
+
 	animatePose(b, "theme.go:1072", navIconPoseFor(elPressed(b, "theme.go:1072"), hov), navIconAnim)
 
 }

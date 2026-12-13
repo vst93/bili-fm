@@ -11,6 +11,7 @@ package view
 // 这些状态与 App 同寿命（窗口级），不进 Dynamic 的所有权。
 
 import (
+	"strings"
 	"sync"
 
 	"time"
@@ -160,6 +161,10 @@ func PerFrameBody(body func()) {
 		// untrack：body 里读到的引擎状态（FocusVisible、Size 等）不订阅到
 		// 重建体上 —— 否则按下按钮→焦点变化会在输入派发中途同步触发重挂载，
 		// 释放事件落空，click 丢失。
+		// 每帧先把「当前 App」清空：Shell 会在 body 里重新设好，直接跑视图的
+		// 无头测试则走按窗口分配的回退 App —— 不能沿用上一个窗口留下的指针
+		// （它的动画通道绑在已死的窗口上，值永远不步进）。
+		bridgeApp = nil
 		app10().beginFrame()
 		untrack(body)
 	})
@@ -173,11 +178,33 @@ var bridgeApp *App
 // app10 返回当前视图的桥上下文；直接跑视图（无头测试 / 不经过 Shell 的
 // 窗口）时退回一个包级单例（只有桥状态，不碰窗口字段）。
 func app10() *App {
-	if bridgeApp == nil {
-		bridgeApp = &App{}
+	if bridgeApp != nil {
+		return bridgeApp
 	}
-	return bridgeApp
+	// 没有 Shell 指定 App 时（直接跑视图的无头测试），回退 App 按**窗口**分：
+	// 动画值/信号创建的帧循环绑在创建它的窗口上，全局共用一个回退 App 会把
+	// 上一个测试窗口的通道带进来 —— 循环在死窗口里永不步进（值冻结）。
+	if k := ui.WindowKey(); k != nil {
+		if bridgeFallbacks == nil {
+			bridgeFallbacks = map[any]*App{}
+		}
+		if a := bridgeFallbacks[k]; a != nil {
+			return a
+		}
+		a := &App{Theme: ThemeAt(time.Now())}
+		bridgeFallbacks[k] = a
+		return a
+	}
+	if bridgeFallback == nil {
+		bridgeFallback = &App{Theme: ThemeAt(time.Now())}
+	}
+	return bridgeFallback
 }
+
+var (
+	bridgeFallbacks map[any]*App
+	bridgeFallback  *App
+)
 
 // 包级形态：视图代码统一走这些（bridgeApp 由 Shell 每帧设好）。
 func elHovered(el ui.Element, key string) bool { return app10().hovered(el, key) }
@@ -539,11 +566,25 @@ func (a *App) animValue(key string, target float32, anim ui.Animation) float32 {
 		a.animTargets = map[string]float32{}
 	}
 	v := a.anims[key]
+	if strings.Contains(key, "theme.go:1072|y") {
+		println("TEMP animval enter", key, "target", int(target*100), "cur", func() int {
+			if v == nil {
+				return -999
+			}
+			return int(v.Peek() * 100)
+		}())
+	}
 	if v == nil {
 		v = ui.NewAnimatedDetached(target, anim)
 		a.anims[key] = v
 		a.animTargets[key] = target
+		if strings.Contains(key, "theme.go:1072") {
+			println("TEMP anim create", key, int(target*100))
+		}
 	} else if a.animTargets[key] != target {
+		if strings.Contains(key, "theme.go:1072") {
+			println("TEMP anim set", key, int(target*100), "cur", int(v.Peek()*100), "at", int(v.Target()*100), "settled", v.Settled())
+		}
 		// 每帧重建都调 Set 会把动画每帧重头播一遍（渐隐永远走不完）：只在
 		// 目标真的变了才重新瞄准。
 		a.animTargets[key] = target
@@ -635,6 +676,9 @@ func (a *App) animatePose(el ui.Element, key string, target style.Transform, ani
 		OriginX:     target.OriginX,
 		OriginY:     target.OriginY,
 		Perspective: target.Perspective,
+	}
+	if strings.Contains(key, "theme.go:1072") {
+		println("TEMP pose2 y", int(t.Y*100), "x", int(t.X*100))
 	}
 	// 纯平移时用 s.Translate：Pose 的其他零值字段在 1.0 里不是「未设置」，
 	// 全量 Pose 会把纯位移吃掉（导航键悬停上浮实测不动）。
