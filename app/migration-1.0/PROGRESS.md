@@ -206,6 +206,19 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   中心返回一个 1000×32 的可悬停盒（父级是整窗层），压住了标题栏里的设置键；
   需要导出该盒的父链/来源（下一步：转储前台列的子节点矩形）。
 
+## 2026-12-13 第十四轮：空 toast 层挡住标题栏点击
+
+- 根因：`ToastViewportBase` 每帧重建时 `popLayer + pushLayer`，层的 flags 回到
+  `layerFill|layerTop`（没有 `layerNoInput`）——空 toast 视口（整窗 fill 层）
+  在命中测试里压住标题栏，设置键的点击永远落到视口上。框架的 pressOutside
+  会放过 noInput 层，但物理命中在 `pointerDown` 之前就把 target 判成 0。
+- fork：toaster 在列表为空时给层加 `layerNoInput`，在 add/remove 与每次
+  `ToastViewportBase` 重建时同步 → 设置菜单可点，TestSettingsMenuSheen 绿；
+  view 失败 9 → 8。
+- 抽屉头部拖拽（CannotDragUp / DragDown）仍是跨重建问题：Draggable 的手势
+  状态挂在元素上，重建后手势丢；按位置收养会把目标判给表头里的 tab。下一轮
+  考虑在 fork 里做「按指针记拖动」的跨重建手势表。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
