@@ -933,8 +933,8 @@ func TestPlayerChromaticFringe(t *testing.T) {
 	if strings.Contains(flat, "ui.RGBA(255,250,240,128)") || strings.Contains(flat, "ui.RGBA(200,220,240,51)") {
 		t.Error("色散边仍在用 ui.RGBA 传字节 alpha（会被 alphaByte 钳成 255）")
 	}
-	if !strings.Contains(flat, "ui.Hex(\"#fffaf0\").Alpha(0.5)") ||
-		!strings.Contains(flat, "ui.Hex(\"#c8dcf0\").Alpha(0.2)") {
+	if !strings.Contains(flat, "style.Hex(\"#fffaf0\").Alpha(0.5)") ||
+		!strings.Contains(flat, "style.Hex(\"#c8dcf0\").Alpha(0.2)") {
 		t.Error("色散边没有按 CSS 的 rgba(...，.5 / .2) 取小数 alpha")
 	}
 	// 源码链：paintPlayerRim 在 clip 之前调用色散边（画在描边之外）。

@@ -785,11 +785,12 @@ func playerSpeedPopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Elem
 			dir = style.Vertical
 		}
 		panel = p.Style(style.Direction(dir), style.Margin(0, speedPopoverEdgeGap, 0, 0), style.Padding(4), style.Gap(2), style.Radius(speedPopoverRadius), style.Shadow(style.BoxShadow{X: 0, Y: pick[float32](t.Dark, 10, 8), Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))}), style.Align(style.Center))
+		border := playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72))
 		panel = playerPopoverMaterial(t, panel,
-			playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72)),
+			border,
 			playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.82)), speedPopoverBlur)
 		panel = applyInsetShadows(panel, playerPopoverInsets(t))
-		panel = popoverGlass(panel, speedPopoverRadius, speedPopoverSheen(t))
+		panel = popoverRing(panel, speedPopoverRadius, speedPopoverSheen(t), border)
 		// 打开它的那一次点击会落在弹层之外（弹层这一帧才建出来），不能当成
 		// 「点外面关闭」，否则一开就关（justOpened 由调用方按点击前的状态给）。
 		if !justOpened {
@@ -862,11 +863,12 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 	var panel ui.Element
 	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
 		panel = p.Style(style.Direction(style.Horizontal), style.Origin(1, 0.5), style.Margin(0, volumePopoverEdgeGap, 0, 0), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
+		border := playerPopoverBorder(t, t.GlassBorder)
 		panel = playerPopoverMaterial(t, panel,
-			playerPopoverBorder(t, t.GlassBorder),
+			border,
 			playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
 		panel = applyInsetShadows(panel, playerPopoverInsets(t))
-		panel = popoverGlass(panel, volumePopoverRadius, volumePopoverSheen(t))
+		panel = popoverRing(panel, volumePopoverRadius, volumePopoverSheen(t), border)
 		if _, ok := volumePopoverEnter(); ok {
 			// 视图每帧重建，Enter 会让面板每帧重新入场（停在 opacity 0）：
 			// 入场进度改由跨帧动画值驱动（justOpened 起 0 → 1）。

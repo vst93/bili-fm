@@ -48,17 +48,17 @@ func (a *App) playerBar() {
 	// 见 homeStage 的高度说明）。单独渲染时（无头测试）它就从 y=0 开始。
 	// 热力与顶边共用同一个 Draw：Draw 只能存一个 paintFn，先画热力再画
 	// 1px 顶边，顶边才不会被热力层覆盖（覆盖后热力看起来像溢出了播放栏）。
-	bar := playerBarPaint(t, applyShadows(
-		applyInsetShadows(
-			playerBarMaterial(t,
-				ui.Column().Style(style.Width(style.Fill), style.Height(PlayerBarHeight), style.NoShrink(true))),
-			// 原版 --player-shadow 的前两层 inset 内影（顶缘内高光 + 下缘内
-			// 暗线），逐值见 playerBarShadowInsets。框架玻璃的边缘 1px 描光
-			// 是不论上下缘的折光，顶不到这些值、也没有那条下缘暗线。
-			playerBarShadowInsets(t, false)),
+	bar := playerBarPaint(t, applyShadowsIn(
+		playerBarMaterial(t,
+			ui.Column().Style(style.Width(style.Fill), style.Height(PlayerBarHeight), style.NoShrink(true))),
+		// 原版 --player-shadow 的前两层 inset 内影（顶缘内高光 + 下缘内
+		// 暗线），逐值见 playerBarShadowInsets。框架玻璃的边缘 1px 描光
+		// 是不论上下缘的折光，顶不到这些值、也没有那条下缘暗线。
+		playerBarShadowInsets(t, false),
 		// 原版 --player-shadow 的第三层：向**上**投到内容区的一道淡影，
 		// 随时段变化（深色更淡）。见 playerBarShadowSpec。
-		[]shadowSpec{playerBarShadowSpec(t, false)}), t.PlayerBorder, playerHeatPainter(b.Heat))
+		[]shadowSpec{playerBarShadowSpec(t, false)}),
+		t.PlayerBorder, playerHeatPainter(b.Heat))
 	// `background-image` 的整面洗光 + 顶边 1px（原版 border-top）都由
 	// playerBarPaint 的 Draw 画：Draw 在元素自身的背景/材质之后、**所有子
 	// 元素之前**；Absolute 子盒却在本元素的所有流式子元素之后绘制。进度条
@@ -2740,7 +2740,9 @@ var playerPopoverMaterial = func(t Theme, b ui.Element, border style.Color, veil
 	// 1px 描边两时段都画（浅色各用各的玻璃边、深色白 .2）；用不占布局的
 	// 内描环，倍速弹层高度由内容决定（加 .Border 会从 32 撑到 34）。
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	return b.Material(cssGlassLayer(blur, veil, nil, 1)).Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: border, Inset: true}))
+	// 1px 描环交给 popoverGlass 的 Draw 一起画（1.0 的 Draw 也是单赋值，
+	// 这里再挂一个会被洗光那次覆盖；内影则会被 Material 的玻璃盖掉）。
+	return b.Material(cssGlassLayer(blur, veil, nil, 1))
 }
 
 // 音量 / 倍速弹层的**整面洗光**（原版弹层自己的 `background-image`）。两层弹层
@@ -2783,6 +2785,23 @@ var popoverGlass = func(b ui.Element, radius float32, sheen *sheenBaked) ui.Elem
 	}
 	return b.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintBakedSheen(p, r, radius, sheen)
+	})
+}
+
+// popoverRing 把弹层的 1px 描环与洗光合成**一次** Draw（1.0 的 Draw 是单
+// 赋值，分两次挂只留最后一次）。描环画在玻璃之上、子控件之下。
+var popoverRing = func(b ui.Element, radius float32, sheen *sheenBaked, border style.Color) ui.Element {
+	return b.Draw(func(p *ui.Painter, r ui.Rect) {
+		if sheen != nil {
+			paintBakedSheen(p, r, radius, sheen)
+		}
+		println("TEMP ring rect", int(r.X), int(r.Y), int(r.W), int(r.H))
+		// 1px 内描环：Painter.Border 画在盒子边缘、会被元素自身的圆角裁切
+		// 吃掉一半，改用四条内缩 1px 的细带（圆角段由左右两条贴边近似）。
+		p.Fill(ui.Rect{X: r.X, Y: r.Y + radius, W: 1, H: r.H - 2*radius}, border, 0)
+		p.Fill(ui.Rect{X: r.X + r.W - 1, Y: r.Y + radius, W: 1, H: r.H - 2*radius}, border, 0)
+		p.Fill(ui.Rect{X: r.X + radius, Y: r.Y, W: r.W - 2*radius, H: 1}, border, 0)
+		p.Fill(ui.Rect{X: r.X + radius, Y: r.Y + r.H - 1, W: r.W - 2*radius, H: 1}, border, 0)
 	})
 }
 
@@ -2888,7 +2907,7 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 		// --glass-specular 由玻璃折光近似），补在玻璃之上。
 		panel = applyInsetShadows(panel, playerPopoverInsets(t))
 		// 原版音量弹层浅色铺 --glass-sheen-static、深色换成 --player-sheen。
-		panel = popoverGlass(panel, radius, volumePopoverSheen(t))
+		panel = popoverRing(panel, radius, volumePopoverSheen(t), playerPopoverBorder(t, t.GlassBorder))
 		// 入场过渡（原版 .player-volume-popover 的 @starting-style）：
 		//
 		//	transition: opacity 140ms ease, transform 160ms cubic-bezier(.23,1,.32,1);

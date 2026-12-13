@@ -155,11 +155,16 @@ func searchPillShadows(hovered bool) []shadowSpec {
 
 // applyShadows 按顺序把一串**外投影** box-shadow 落到元素上。
 func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
-	for _, s := range ss {
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		e.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}))
+	if len(ss) == 0 {
+		return e
 	}
-	return e
+	// 1.0 的阴影是**一个**属性：分多次 Style(Shadow) 会互相覆盖（只剩最后一条）。
+	// 一次 s.Shadow(first, more…) 铺完。
+	shadows := make([]style.BoxShadow, len(ss))
+	for i, s := range ss {
+		shadows[i] = style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}
+	}
+	return e.Style(style.Shadow(shadows[0], shadows[1:]...))
 }
 
 // applyInsetShadows 同 applyShadows，但落的是**内影**（原版 CSS 的 `inset`）。
@@ -167,14 +172,23 @@ func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 // `.nav-icon-btn::after` 的前两条 `inset` 误当外投影铺了，按钮周围多出一圈原版
 // 没有的光晕，而按钮内部的顶/底缘高光反而没画。这里按原版拆成两组。
 func applyInsetShadows(e ui.Element, ss []shadowSpec) ui.Element {
-	if len(ss) == 0 {
+	return applyShadowsIn(e, ss, nil)
+}
+
+// applyShadowsIn 把内影与外投影在**同一次** Style(Shadow) 里铺上（1.0 的阴影
+// 是单属性，分多次调用会互相覆盖）。内影在前、外投影在后。
+func applyShadowsIn(e ui.Element, insets, outers []shadowSpec) ui.Element {
+	if len(insets) == 0 && len(outers) == 0 {
 		return e
 	}
 	// 1.0 的阴影是**一个**属性：分多次 Style(Shadow) 会互相覆盖（只剩最后一条）。
 	// 全部塞进同一次 s.Shadow(first, more…)。
-	shadows := make([]style.BoxShadow, len(ss))
-	for i, s := range ss {
-		shadows[i] = style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}
+	shadows := make([]style.BoxShadow, 0, len(insets)+len(outers))
+	for _, s := range insets {
+		shadows = append(shadows, style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true})
+	}
+	for _, s := range outers {
+		shadows = append(shadows, style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C})
 	}
 	return e.Style(style.Shadow(shadows[0], shadows[1:]...))
 }

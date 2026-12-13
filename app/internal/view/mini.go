@@ -291,14 +291,13 @@ var miniPlayerEdgeFade = func(t Theme) s.Color {
 func (a *App) miniPlayerBar() ui.Element {
 	t := a.Theme
 	var volSlot ui.Element
-	playerBarPaint(t, applyShadows(
-		applyInsetShadows(
-			playerBarMaterial(t,
-				ui.Column().Style(s.Width(s.Fill), s.Height(miniPlayerH), s.NoShrink(true))),
-			// 原版 body.mini-mode --player-shadow 的前两层 inset（浅色是 mini
-			// 专属的白 .9 顶 + 墨 .04 底，深色吃 --player-shadow 那条），
-			// 见 playerBarShadowInsets。
-			playerBarShadowInsets(t, true)),
+	playerBarPaint(t, applyShadowsIn(
+		playerBarMaterial(t,
+			ui.Column().Style(s.Width(s.Fill), s.Height(miniPlayerH), s.NoShrink(true))),
+		// 原版 body.mini-mode --player-shadow 的前两层 inset（浅色是 mini
+		// 专属的白 .9 顶 + 墨 .04 底，深色吃 --player-shadow 那条），
+		// 见 playerBarShadowInsets。
+		playerBarShadowInsets(t, true),
 		// 向上投影与主窗同一套令牌，但 mini 浅色的兜底更紧（22px，
 		// 见 playerBarShadowSpec）。
 		[]shadowSpec{playerBarShadowSpec(t, true)}), s.Transparent, nil).

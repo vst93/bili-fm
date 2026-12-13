@@ -86,16 +86,18 @@ func TestPlayerPopoverDarkBorderWired(t *testing.T) {
 	// 弹层左缘中点那一条（避开圆角）：描环落在这 1~2px 上。
 	edgeLuma := func() int {
 		_, tst := playerBarProbeAt(t, PeriodAt(0), func(a *App) { a.ShowVolume = true })
-		anchor, ok := tst.Find("音量")
+		// 以弹层里的静音键为参照取左缘：弹层左缘 = 静音键左 - padding-left，
+		// 竖直方向取静音键上下各 4px（避开圆角）。
+		mute, ok := tst.Find("静音")
 		if !ok {
-			t.Fatal("播放栏里找不到音量键")
+			t.Fatal("音量弹层里找不到静音键")
 		}
-		r := volumePopoverRect(anchor, volumePopoverW, volumePopoverH, volumePopoverEdgeGap)
 		img := tst.Image()
+		x := int(mute.X) - volumePopoverPadL
 		sum := 0
-		for y := int(r.Y) + 6; y < int(r.Y+r.H)-6; y++ {
+		for y := int(mute.Y) - 4; y < int(mute.Y+mute.H)+4; y++ {
 			for dx := 0; dx < 2; dx++ {
-				c := rgbAt(img, int(r.X)+dx, y)
+				c := rgbAt(img, x+dx, y)
 				sum += c[0] + c[1] + c[2]
 			}
 		}
@@ -104,16 +106,12 @@ func TestPlayerPopoverDarkBorderWired(t *testing.T) {
 
 	with := edgeLuma()
 
-	// 换成「深色也不铺描环」的桩（保留 Tint），其余材质不变。
-	orig := playerPopoverMaterial
-	defer func() { playerPopoverMaterial = orig }()
-	playerPopoverMaterial = func(t Theme, b ui.Element, border, veil s.Color, blur float32) ui.Element {
-		if t.ReducedTransparency {
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			return b.Style(s.Background(s.Hex(rtPopoverSurface)), s.BorderWidth(1), s.BorderColor(border))
-		}
-		return b.Material(cssGlassLayer(blur, veil, nil, 1))
+	// 换成「深色也不铺描环」的桩：1.0 里描环由 popoverRing 与洗光合成一次
+	// Draw，桩把整块 Draw 摘掉即可（其余材质不变）。
+	orig := popoverRing
+	defer func() { popoverRing = orig }()
+	popoverRing = func(b ui.Element, radius float32, sheen *sheenBaked, border s.Color) ui.Element {
+		return b
 	}
 	without := edgeLuma()
 
