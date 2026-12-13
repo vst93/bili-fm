@@ -75,7 +75,8 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 		if p.Border != style.Hex("#0284c7").Alpha(0.46) {
 			t.Errorf("当前项边 = %v, want 2,132,199 .46", p.Border)
 		}
-		if p.AccentW != 0 || p.Accent != style.Transparent {
+		// 颜色只比通道：零值 Color 与 s.Transparent 的 set 标记不同。
+		if p.AccentW != 0 || p.Accent.A != 0 {
 			t.Errorf("当前项不该再有左缘强调条：accentW=%v accent=%v", p.AccentW, p.Accent)
 		}
 		if p.InsetTop != style.Hex(white).Alpha(0.64) || p.InsetBot != style.Hex("#0284c7").Alpha(0.16) {
@@ -123,7 +124,8 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 		if !p.Gradient || p.From != style.Hex("#0ea5e9").Alpha(0.24) || p.To != style.Hex(white).Alpha(0.56) {
 			t.Errorf("拖拽渐变 = %v→%v, want 天蓝 .24→白 .56", p.From, p.To)
 		}
-		if p.AccentW != 0 || p.Accent != style.Transparent {
+		// 颜色只比通道：零值 Color 与 s.Transparent 的 set 标记不同。
+		if p.AccentW != 0 || p.Accent.A != 0 {
 			t.Errorf("拖拽不该有左缘强调条：accentW=%v accent=%v", p.AccentW, p.Accent)
 		}
 		if p.InsetTop != style.Hex(white).Alpha(0.60) {
@@ -419,7 +421,8 @@ func TestPlaylistNoAccentBar(t *testing.T) {
 		{"常态", false, false, false},
 	} {
 		p := playlistRowPaint(tc.current, tc.hover, tc.drag, false)
-		if p.AccentW != 0 || p.Accent != style.Transparent {
+		// 颜色只比通道：零值 Color 与 s.Transparent 的 set 标记不同。
+		if p.AccentW != 0 || p.Accent.A != 0 {
 			t.Errorf("%s仍有左缘强调条：accentW=%v accent=%v", tc.name, p.AccentW, p.Accent)
 		}
 	}
