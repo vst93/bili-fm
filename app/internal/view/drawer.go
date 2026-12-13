@@ -4079,9 +4079,27 @@ func (a *App) repliesBody() {
 		a.repliesCid = a.ReplyOid
 		a.repliesSrc = nil
 	}
-	if !sameSlice(a.repliesSrc, comments) {
+	repliesChanged := !sameSlice(a.repliesSrc, comments)
+	if repliesChanged {
+		// 数据整批变化（翻页前插 / 封顶裁头）：按行键把视口钉回原来首行那条。
+		if a.repliesAnchor != nil && a.repliesAnchorIdx >= 0 {
+			for i := range comments {
+				if keyEqual(a.repliesAnchor, commentKeyFor(comments[i])) {
+					if i != a.repliesAnchorIdx {
+						a.repliesList.ScrollToRowAt(i)
+					}
+					break
+				}
+			}
+		}
 		a.repliesSrc, a.repliesChangedAt = comments, c.Now()
 	}
+	if !repliesChanged {
+		if first, _ := a.repliesList.Visible(); first >= 0 && first < len(comments) {
+			a.repliesAnchor, a.repliesAnchorIdx = commentKeyFor(comments[first]), first
+		}
+	}
+
 	// Visible 在布局后才更新。封顶裁头时行数不变，本帧读到的仍是旧底部，
 	// 不能据此立即再翻页；同一帧的额外 build pass 也要等下一帧。
 	layoutPending := a.repliesChangedAt.Equal(c.Now())
@@ -4154,6 +4172,14 @@ type commentKey struct {
 	user     string
 	sendTime int64
 	content  string
+}
+
+// keyEqual 比较两个行键（commentKey 是结构体，可直接比较）。
+func keyEqual(a, b any) bool { return a == b }
+
+// commentKeyFor 是评论行的稳定键（用户 + 发布时间 + 内容）。
+func commentKeyFor(cm Comment) commentKey {
+	return commentKey{user: cm.User, sendTime: cm.SendTime, content: cm.Content}
 }
 
 // canLoadMoreComments 在末行可见时续页，短列表不够一屏也继续填屏。

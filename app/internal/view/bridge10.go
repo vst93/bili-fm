@@ -309,6 +309,19 @@ func (st *listState) observe(list listElement) {
 	st.prev = list
 }
 
+// ScrollToRowAt 把视口钉到第 i 行，保留当前行内偏移（数据整批变化后按行键
+// 重新定位时用：不能把首行半露的那点偏移抹掉）。
+func (st *listState) ScrollToRowAt(i int) {
+	if st == nil || st.sc == nil {
+		return
+	}
+	_, off, ok, _ := st.sc.DebugRow()
+	if !ok {
+		off = 0
+	}
+	st.sc.ScrollToRowAt(i, off)
+}
+
 // Visible 返回列表的可见行范围（含末行）。列表每帧重建，范围读自上一帧的
 // 元素：它在上一帧已经完成布局，此刻读到的是最新值（没有一帧滞后）。
 func (st *listState) Visible() (int, int) {

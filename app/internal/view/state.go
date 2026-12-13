@@ -1306,7 +1306,11 @@ type App struct {
 	repliesScroll *ui.ScrollState
 	repliesCid    int64
 	// 新页先完成锚点布局，下一帧才允许再次判断是否到底。
-	repliesSrc       []Comment
+	repliesSrc []Comment
+	// repliesAnchor 是评论列表上一帧首行的键（数据整批变化时把视口钉回原处）。
+	repliesAnchor any
+	// repliesAnchorIdx 是上一帧首行的下标（下标没变就不用动视口）。
+	repliesAnchorIdx int
 	repliesChangedAt time.Time
 }
 
