@@ -12,6 +12,12 @@ import (
 // `duration = 2000`（框架默认是 4s，所以这里显式覆盖）。
 const toastDuration = 2 * time.Second
 
+// toastEnterAttr / toastExitAttr 是 1.0 的入场/退场起点（原 Enter/Exit
+// Motion 的 Y:-8、Opacity:0）。声明成 var 便于测试换桩做反证（空的 Enter
+// 等于不再淡入，首帧即显形）。
+var toastEnterAttr = func() s.Attr { return s.Enter(s.Opacity(0), s.Y(-8)) }
+var toastExitAttr = func() s.Attr { return s.Exit(s.Opacity(0), s.Y(-8)) }
+
 // toastEnterDuration 是 toast 入场过渡的时长（原版 `duration-300`）。声明成
 // var 便于无头测试把它放长：无头测试拿不到 mygo 的测试时钟，固定 300ms 会在
 // 一次 settle（最多 20 帧）里被墙钟跑完，导致「首帧仍透明」的采样偶发假红
@@ -76,7 +82,7 @@ func (a *App) toastViewport() {
 			tint, ic := toastAccent(t.Type)
 			from, to := toastFillStops(tint)
 			// 入场/退场：原版是 CSS transition（上方 8px、300ms）。
-			p.Root.Style(ui.Animate(toastTransition()), s.Enter(s.Opacity(0), s.Y(-8)), s.Exit(s.Opacity(0), s.Y(-8)))
+			p.Root.Style(ui.Animate(toastTransition()), toastEnterAttr(), toastExitAttr())
 			// 浅色材质用「只模糊不染色」的 glass.Blur 打底（原版 .toast-glass 的
 			// `backdrop-filter: blur(20px) saturate(1.45)`；saturate 框架没有对应
 			// 项）。**不能**用 glass.Glass{}：原版 Toast.tsx 的内联 background

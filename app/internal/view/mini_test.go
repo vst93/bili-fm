@@ -108,7 +108,7 @@ func miniProbe(t *testing.T, pinned bool) *ui.Tester {
 	a.Pinned = pinned
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }
@@ -189,7 +189,7 @@ func TestMiniVolumePopoverGeometry(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.ShowVolume = true
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	vol, ok := tst.Find("音量") // 音量键贴在音量列左侧，可当锚点
@@ -247,7 +247,7 @@ func TestMiniCoverFillsBox(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP", Cover: "cover"}
 	a.Images = &miniCoverCache{bmp: ui.NewBitmap(img)}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	out := tst.Image()
 

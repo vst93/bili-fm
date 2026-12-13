@@ -161,7 +161,7 @@ func TestIssue42LoadingKeepsSettings(t *testing.T) {
 	tt := shellTesterSize(t, a, 800, 600)
 	issue42Access(t, tt, "加载中…", playerBarKeyMetrics.Play)
 	for _, name := range []string{"音量", "播放速度 1.5 倍"} {
-		if _, ok := tt.Access(name); !ok {
+		if _, ok := tt.AccessNamed(name); !ok {
 			t.Errorf("加载中缺少设置键 %q（现有：%v）", name, tt.Texts())
 		}
 	}
@@ -197,7 +197,7 @@ func TestIssue42VideoBusyStates(t *testing.T) {
 	if pl.playing || pl.pauses != 1 {
 		t.Fatalf("缓冲中点击应暂停：playing=%v pauses=%d", pl.playing, pl.pauses)
 	}
-	if _, ok := tt.Access("播放"); !ok {
+	if _, ok := tt.AccessNamed("播放"); !ok {
 		t.Fatalf("暂停后应恢复普通「播放」文案：%v", tt.Texts())
 	}
 
@@ -206,14 +206,14 @@ func TestIssue42VideoBusyStates(t *testing.T) {
 	tt.Frame()
 	tt.Advance(videoBusyRelease + 20*time.Millisecond)
 	tt.Frame()
-	if info, ok := tt.Access("缓冲中 · 点击暂停"); ok && info.Busy {
+	if info, ok := tt.AccessNamed("缓冲中 · 点击暂停"); ok && info.Busy {
 		t.Fatal("暂停时不该显示缓冲圆环")
 	}
 
 	// 片尾：即使缓冲位残留也不转圈。
 	pl.ended, pl.playing, pl.buffering = true, false, true
 	tt.Frame()
-	if info, ok := tt.Access("播放"); ok && info.Busy {
+	if info, ok := tt.AccessNamed("播放"); ok && info.Busy {
 		t.Fatal("片尾不该显示忙态")
 	}
 	if ch.playerBusy() != PlayerIdle {
@@ -272,7 +272,7 @@ func TestIssue42HiddenVideoKeepsContentButOmitsChrome(t *testing.T) {
 			t.Fatalf("隐藏时仍画了忙态控件：%q", info.Name)
 		}
 	}
-	if _, ok := tt.Access("缓冲中 · 点击暂停"); ok {
+	if _, ok := tt.AccessNamed("缓冲中 · 点击暂停"); ok {
 		t.Fatal("隐藏时仍画了播放键忙态文案")
 	}
 }
@@ -290,7 +290,7 @@ func TestIssue42BusyRingHonorsExistingSpinnerPolicy(t *testing.T) {
 	if !info.Busy {
 		t.Fatal("ReduceMotion 下忙态文案丢了")
 	}
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("ReduceMotion 下忙态圆环停了 —— ringSpinner 的既有策略是 Loop 照常转")
 	}
 }

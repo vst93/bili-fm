@@ -109,7 +109,7 @@ func TestCardGridLazyLoadsVisibleCovers(t *testing.T) {
 
 	// 滚到底：远处的卡片这时才请求。v0.5.5 冻结时钟，逐帧推时间让虚拟列表重排
 	// 触发新可见行的预取；预取后的真实抓取走墙钟 goroutine，所以要等它落库。
-	tst.Scroll(700, 700, 0, 100000)
+	tst.Scroll(ui.Point{X: 700, Y: 700}, 0, 100000)
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tst.Advance(20 * time.Millisecond)
@@ -137,14 +137,13 @@ func TestCardGridPrefetchWindow(t *testing.T) {
 	asked := newRecordingCache()
 	a.Images = asked
 
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	var st ui.ListState
+	st := &listState{}
 	a.ListFor("feed").Cards = cards
 
 	// 未布局（Visible 返回 0,-1）：只预取初始行（含 overscan 余量）。
 	const cols = 3
 	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
-	a.prefetchCardCovers(&st, nil, cards, cols)
+	a.prefetchCardCovers(st, nil, cards, cols)
 	got := asked.unique()
 	want := (initialCardRows + 1) * cols
 	if got != want {
@@ -346,7 +345,7 @@ func TestScrollCancelsOffscreenPrefetch(t *testing.T) {
 	}
 	// 滚到列表远处（远超预取窗口）。
 	for i := 0; i < 3; i++ {
-		tst.Scroll(700, 400, 0, 720)
+		tst.Scroll(ui.Point{X: 700, Y: 400}, 0, 720)
 		tst.Frame()
 	}
 	if !asked.canceledURL("cover0") {

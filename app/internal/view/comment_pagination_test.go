@@ -46,7 +46,7 @@ func TestCommentLoadingFooterKeepsViewport(t *testing.T) {
 	tst := commentsPaginationTester(t, a)
 	a.RepliesLoading = true
 	tst.Frame()
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	first, _ := a.repliesList.Visible()
 	text := a.Comments[first+1].Content
@@ -87,13 +87,13 @@ func TestCommentPageArrivalKeepsAnchorAndWaitsForScroll(t *testing.T) {
 			calls := 0
 			a.Act.LoadComments = func(page int) { calls++; a.RepliesLoading = true }
 			tst := commentsPaginationTester(t, a)
-			tst.Scroll(490, 400, 0, 100000)
+			tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 			tst.Frame()
 			if calls != 1 {
 				t.Fatalf("expected first request, calls=%d", calls)
 			}
 			// 请求在途仍可继续滚到底。
-			tst.Scroll(490, 400, 0, 100000)
+			tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 			tst.Frame()
 			first, _ := a.repliesList.Visible()
 			text := a.Comments[first+1].Content
@@ -121,7 +121,7 @@ func TestCommentPageArrivalKeepsAnchorAndWaitsForScroll(t *testing.T) {
 					t.Fatalf("未滚动就自动连翻，frame=%d calls=%d", frame, calls)
 				}
 			}
-			tst.Scroll(490, 400, 0, 100000)
+			tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 			tst.Frame()
 			if calls != 2 {
 				t.Fatalf("继续下滚应再翻一页，calls=%d", calls)

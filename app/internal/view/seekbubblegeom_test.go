@@ -70,7 +70,7 @@ func seekBubbleProbe2(t *testing.T) (*App, ui.Rect, ui.Rect, *ui.Tester) {
 	if !ok {
 		t.Fatal("播放栏里找不到进度条")
 	}
-	tst.Move(bar.X+bar.W*0.25, bar.Y+bar.H/2)
+	tst.MoveTo(ui.Point{X: bar.X + bar.W*0.25, Y: bar.Y + bar.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	lbl, ok := tst.Find("0:48")
@@ -96,10 +96,7 @@ func TestSeekBubbleWidthMeasured(t *testing.T) {
 		// 本机恰好与 Inter 同宽就绿，CI（DejaVu）上就是 25 vs 21 的假红。
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
-		tw, _ = c.MeasureText(0, ui.Span{
-			Text: a.seekBubbleLabel, Style: style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])),
-		})
+		tw = ui.ShapeText(a.seekBubbleLabel, style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])), 0).Width
 	}, 100, 100)
 	tst.Frame()
 

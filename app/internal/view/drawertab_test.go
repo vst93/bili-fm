@@ -282,14 +282,14 @@ func TestDrawerTabGlassWired(t *testing.T) {
 func TestDrawerTabNoPressScale(t *testing.T) {
 	freezeHeaderFades(t)
 	_, tt := drawerTabProbe(t)
-	tt.Move(-1, -1)
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
 	tt.Frame()
 	rest, ok := tt.Find("综合")
 	if !ok {
 		t.Fatal("找不到「综合」tab")
 	}
 	cx, cy := rest.X+rest.W/2, rest.Y+rest.H/2
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	pressed, ok := tt.Find("综合")
 	if !ok {
 		t.Fatal("按下后找不到「综合」tab")
@@ -297,20 +297,20 @@ func TestDrawerTabNoPressScale(t *testing.T) {
 	if d := pressed.W - rest.W; d > 0.5 || d < -0.5 {
 		t.Errorf("按下应保持原尺寸（原版 :active transform: none）：宽 %v → %v", rest.W, pressed.W)
 	}
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 }
 
 // TestDrawerTabNoHoverLift tab 悬停**不上浮**：原版这条规则没有 `:hover` 位移。
 func TestDrawerTabNoHoverLift(t *testing.T) {
 	freezeHeaderFades(t)
 	_, tt := drawerTabProbe(t)
-	tt.Move(-1, -1)
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
 	tt.Frame()
 	rest, ok := tt.Find("综合")
 	if !ok {
 		t.Fatal("找不到「综合」tab")
 	}
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Frame()
 	hover, ok := tt.Find("综合")
 	if !ok {
@@ -360,7 +360,7 @@ func TestDrawerTabHoverFillWired(t *testing.T) {
 			t.Fatal("找不到「最多播放」tab")
 		}
 		if hover {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Frame()
 			r, ok = tt.Find("最多播放")
 			if !ok {

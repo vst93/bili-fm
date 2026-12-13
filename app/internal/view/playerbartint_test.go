@@ -73,7 +73,7 @@ func TestPlayerBarTintWired(t *testing.T) {
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		r, ok := tst.Find("音量")
 		if !ok {

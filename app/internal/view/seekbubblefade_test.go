@@ -54,7 +54,7 @@ func TestSeekBubbleFreezesOnLeave(t *testing.T) {
 	r, tst := seekBubbleProbe(t)
 	// 指针悬停在轨道 1/4 处：200s × 0.25 ≈ 0:48。
 	hx := r.X + r.W*0.25
-	tst.Move(hx, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: hx, Y: r.Y + r.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	hover, ok := tst.Find("0:48")
@@ -64,7 +64,7 @@ func TestSeekBubbleFreezesOnLeave(t *testing.T) {
 
 	// 挪到另一个 x 离开（y 也离开轨道）：若位置/文案跟着重算，这里会变成
 	// 0:15 附近（0.15 处）且 rect 移走。
-	tst.Move(r.X+r.W*0.15, r.Y+r.H/2+60)
+	tst.MoveTo(ui.Point{X: r.X + r.W*0.15, Y: r.Y + r.H/2 + 60})
 	tst.Frame()
 	frozen, ok := tst.Find("0:48")
 	if !ok {
@@ -92,7 +92,7 @@ func TestSeekBubbleFadesOutOnLeave(t *testing.T) {
 	r, tst := seekBubbleProbe(t)
 	rest := cloneRGBA(tst.Image())
 	hx := r.X + r.W*0.25
-	tst.Move(hx, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: hx, Y: r.Y + r.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	tr, ok := tst.Find("0:48")
@@ -111,7 +111,7 @@ func TestSeekBubbleFadesOutOnLeave(t *testing.T) {
 	seekBubbleFadeAnim = ui.Animation{Duration: 10 * time.Second, Ease: orig.Ease}
 	t.Cleanup(func() { seekBubbleFadeAnim = orig })
 
-	tst.Move(r.X+r.W*0.15, r.Y+r.H/2+60)
+	tst.MoveTo(ui.Point{X: r.X + r.W*0.15, Y: r.Y + r.H/2 + 60})
 	tst.Frame()
 	fade := cloneRGBA(tst.Image())
 	if n := regionDiff(rest, fade, region); n == 0 {
@@ -122,14 +122,14 @@ func TestSeekBubbleFadesOutOnLeave(t *testing.T) {
 	r2, tst2 := seekBubbleProbe(t)
 	tst2.SetPreferences(ui.Preferences{ReduceMotion: true})
 	rest2 := cloneRGBA(tst2.Image())
-	tst2.Move(r2.X+r2.W*0.25, r2.Y+r2.H/2)
+	tst2.MoveTo(ui.Point{X: r2.X + r2.W*0.25, Y: r2.Y + r2.H/2})
 	tst2.Frame()
 	tr2, ok := tst2.Find("0:48")
 	if !ok {
 		t.Fatal("减少动态效果下悬停也该显示气泡")
 	}
 	region2 := image.Rect(int(tr2.X)-8, int(tr2.Y)-4, int(tr2.X+tr2.W)+8, int(tr2.Y+tr2.H)+2)
-	tst2.Move(r2.X+r2.W*0.15, r2.Y+r2.H/2+60)
+	tst2.MoveTo(ui.Point{X: r2.X + r2.W*0.15, Y: r2.Y + r2.H/2 + 60})
 	tst2.Frame()
 	if n := regionDiff(rest2, cloneRGBA(tst2.Image()), region2); n != 0 {
 		t.Errorf("减少动态效果下移开指针仍有 %d 处像素差异：应直接落位（原版 transition: none）", n)

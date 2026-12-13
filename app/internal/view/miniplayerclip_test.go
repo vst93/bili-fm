@@ -72,7 +72,7 @@ func TestMiniPlayerBarFitsWindow(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur = 200
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	inside := func(name string, r ui.Rect) {
@@ -105,13 +105,13 @@ func TestMiniSeekBubbleStaysInsideWindow(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur = 200
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	sl, ok := tst.Find("播放进度")
 	if !ok {
 		t.Fatal("找不到进度条")
 	}
-	tst.Move(sl.X+sl.W/2, sl.Y+sl.H/2)
+	tst.MoveTo(ui.Point{X: sl.X + sl.W/2, Y: sl.Y + sl.H/2})
 	settleTitleBarFade(tst)
 	// 气泡文字（拖到中点 → 1:40）。
 	r, ok := tst.Find("1:40")

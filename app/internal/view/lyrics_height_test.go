@@ -75,7 +75,7 @@ func TestLyricsConfigPanelFitsAtMaxFontSize(t *testing.T) {
 		a.LyricCurrent = "当前字幕"
 		a.LyricNext = "下一句"
 		h := LyricsDisplayHeight(30) + LyricsConfigPanelHeight
-		tt := ui.NewTester(func() { a.LyricsShell() }, 560, h)
+		tt := ui.NewTester(func() { a.LyricsShell() }, 560, float32(h))
 		tt.Frame()
 		hint, ok := tt.Find("正数提前、负数延后；上方预览会实时更新。")
 		if !ok {
@@ -105,7 +105,7 @@ func TestLyricsDisplayHeightFitsActualText(t *testing.T) {
 		a.LyricCurrent = strings.Repeat("很长的字幕内容", 20) // 一定换行
 		a.LyricNext = "下一句字幕"
 		h := LyricsDisplayHeight(size)
-		tt := ui.NewTester(func() { a.LyricsShell() }, 560, h)
+		tt := ui.NewTester(func() { a.LyricsShell() }, 560, float32(h))
 		tt.Frame()
 		cur, ok := tt.Find(a.LyricCurrent)
 		if !ok {
@@ -161,7 +161,7 @@ func TestLyricsConfigPanelFitsRows(t *testing.T) {
 	a.LyricsConfig = true
 	a.LyricCurrent, a.LyricNext = "第一句", "第二句"
 	h := LyricsDisplayHeight(a.LyricsFontSize) + LyricsConfigPanelHeight
-	tt := ui.NewTester(func() { a.LyricsShell() }, 560, h)
+	tt := ui.NewTester(func() { a.LyricsShell() }, 560, float32(h))
 	tt.Frame()
 	panelTop := float32(h - LyricsConfigPanelHeight)
 	// 面板里每一行的底边都必须落在面板内（面板上下各 14px 内边距也算进去）。

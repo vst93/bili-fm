@@ -420,9 +420,9 @@ func TestNativeViewSeek(t *testing.T) {
 		t.Fatalf("找不到进度条（现有：%v）", tt.Texts())
 	}
 	x := rect.X + rect.W*0.6
-	tt.Press(x, rect.Y+rect.H/2)
+	tt.Press(ui.Point{X: x, Y: rect.Y + rect.H/2}, 0)
 	tt.Frame()
-	tt.Release(x, rect.Y+rect.H/2)
+	tt.Release(ui.Point{X: x, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	// 进度条是「松手才生效」，而且松手后要过确认窗口（press 抖一帧不能当
 	// 松手 —— 那会让视频在用户没放开时跳走）。确认窗口按真实时间算。

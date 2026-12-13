@@ -122,7 +122,7 @@ func renderNavPose(t *testing.T, s navPoseSubject, hover bool) (*image.RGBA, ui.
 		t.Fatalf("找不到按钮 %q", s.label)
 	}
 	if hover {
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()

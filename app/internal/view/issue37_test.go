@@ -62,9 +62,9 @@ func TestBackToDrawerKeepsScroll(t *testing.T) {
 	list := a.ListFor("favorite")
 	list.Cards = []Card{{Bvid: "BV1"}, {Bvid: "BV2"}}
 	// 模拟「用户滚到了第 3 行」。
-	list.GridScroll.Y = 320
-	list.GridScroll.X = 0
-	list.Scroll.Y = 320
+	list.GridScroll.ScrollTo(0, 320)
+	list.GridScroll.ScrollTo(0, list.GridScroll.Y())
+	list.Scroll.ScrollTo(0, 320)
 	pageBefore := list.Page
 
 	a.BrowseTo(&Info{Bvid: "BV9"})
@@ -79,10 +79,10 @@ func TestBackToDrawerKeepsScroll(t *testing.T) {
 	if a.DrawerBack != "" {
 		t.Fatalf("返回后 DrawerBack 应清空，得到 %q", a.DrawerBack)
 	}
-	if got := a.ListFor("favorite").GridScroll.Y; got != 320 {
+	if got := a.ListFor("favorite").GridScroll.Y(); got != 320 {
 		t.Fatalf("返回后滚动位置 = %v，应保留 320（重拉第一页会把它清零）", got)
 	}
-	if got := a.ListFor("favorite").Scroll.Y; got != 320 {
+	if got := a.ListFor("favorite").Scroll.Y(); got != 320 {
 		t.Fatalf("返回后 Scroll.Y = %v，应保留 320", got)
 	}
 	if got := a.ListFor("favorite").Page; got != pageBefore {
@@ -320,7 +320,7 @@ func TestPartPillNeverWiderThanItsColumn(t *testing.T) {
 		a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题", Part: "P1"}
 		tst := ui.NewTester(func() {
 			ui.Column().Style(s.Padding(20)).Children(func() { a.partPill() })
-		}, w, 200)
+		}, float32(w), 200)
 		tst.Frame()
 		r, ok := tst.Find("当前选集")
 		if !ok {

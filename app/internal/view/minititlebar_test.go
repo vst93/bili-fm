@@ -31,12 +31,12 @@ func miniTitleBarRevealProbe(t *testing.T, hover bool) *ui.Tester {
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	if hover {
-		tst.Move(miniWidth/2, miniTitleBar/2)
+		tst.MoveTo(ui.Point{X: miniWidth / 2, Y: miniTitleBar / 2})
 	} else {
-		tst.Move(miniWidth/2, miniTitleBar+20)
+		tst.MoveTo(ui.Point{X: miniWidth / 2, Y: miniTitleBar + 20})
 	}
 	settleTitleBarFade(tst)
 	return tst
@@ -61,7 +61,7 @@ func miniTitleBarLayerTargets(t *testing.T) (map[string]float32, map[string]floa
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	// 首帧 = 静息（指针还没进过窗）。
 	rest = map[string]float32{}
 	for k, v := range rec {
@@ -69,7 +69,7 @@ func miniTitleBarLayerTargets(t *testing.T) (map[string]float32, map[string]floa
 	}
 	// 把指针押进标题栏，再出一帧：目标应换成唤出态。
 	rec = map[string]float32{}
-	tst.Move(miniWidth/2, miniTitleBar/2)
+	tst.MoveTo(ui.Point{X: miniWidth / 2, Y: miniTitleBar / 2})
 	tst.Frame()
 	hover = map[string]float32{}
 	for k, v := range rec {
@@ -178,13 +178,13 @@ func TestMiniTitleBarRevealKeepsDragAndFocus(t *testing.T) {
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Act.SetMini = func(bool) { mini++ }
 	a.Act.TogglePin = func() { pin++ }
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	// 先悬停标题栏（两层被唤出、画在信息行之上），再回信息行点两颗键。
-	tst.Move(miniWidth/2, miniTitleBar/2)
+	tst.MoveTo(ui.Point{X: miniWidth / 2, Y: miniTitleBar / 2})
 	settleTitleBarFade(tst)
-	tst.Move(miniWidth/2, miniTitleBar+20)
+	tst.MoveTo(ui.Point{X: miniWidth / 2, Y: miniTitleBar + 20})
 	settleTitleBarFade(tst)
 
 	for _, label := range []string{"切换到窗口模式", "窗口置顶"} {
@@ -192,7 +192,7 @@ func TestMiniTitleBarRevealKeepsDragAndFocus(t *testing.T) {
 		if !ok {
 			t.Fatalf("悬停过标题栏后找不到迷你窗控制键 %q（贴边层按需增删换了 id？）", label)
 		}
-		tst.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tst.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tst.Frame()
 	}
 	if mini != 1 || pin != 1 {

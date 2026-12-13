@@ -196,7 +196,7 @@ func TestMiniPartLineBox(t *testing.T) {
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Part: "P1 分集", Up: "UP"}
-	tt := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tt := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tt.Frame()
 	r, ok := tt.Find("P1 分集")
 	if !ok {

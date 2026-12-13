@@ -168,7 +168,7 @@ func TestOwnerFaceHoverShadow(t *testing.T) {
 	}
 	px, py := int(r.X+r.W/2), int(r.Y+r.H+8)
 	rest := rgbAt(tst.Image(), px, py)
-	tst.Move(r.X+r.W/2, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	hover := rgbAt(tst.Image(), px, py)
@@ -201,7 +201,7 @@ func TestOwnerGlassDimsOnHover(t *testing.T) {
 	// 给头像喂一张确定的深色图，不依赖网络/解码时机。
 	px, py := int(r.X+r.W/2), int(r.Y+3)
 	rest := rgbAt(tst.Image(), px, py)
-	tst.Move(r.X+r.W/2, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	hover := rgbAt(tst.Image(), px, py)
@@ -214,8 +214,8 @@ func TestOwnerGlassDimsOnHover(t *testing.T) {
 }
 
 // legacyOwnerGlassOverlay 是旧的两层画法（上半段 + 下半段），只为反证保留。
-func legacyOwnerGlassOverlay(hovered bool) {
-	op := ownerGlassOpacity(hovered)
+func legacyOwnerGlassOverlay(hovered *ui.Signal[bool]) {
+	op := ownerGlassOpacity(hovered.Get())
 	top := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(ownerGlassSize), style.Height(ownerGlassSize), style.Radius(RadiusPill)).PassThrough(true)
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	top.Style(ui.LiveOpacity(op))
@@ -245,7 +245,7 @@ func legacyOwnerGlassOverlay(hovered bool) {
 // 渐变到蓝 .06 —— 于是底部同时有白 .06 与蓝 .06，比原版多一层 6% 白，在深色
 // 封面上是一层可见的奶雾。压深色底取样，底部亮度应比旧画法低。
 func TestOwnerGlassBottomHasNoExtraWhite(t *testing.T) {
-	measure := func(overlay func(bool)) float32 {
+	measure := func(overlay func(*ui.Signal[bool])) float32 {
 		orig := ownerGlassOverlay
 		defer func() { ownerGlassOverlay = orig }()
 		ownerGlassOverlay = overlay
@@ -318,7 +318,7 @@ func TestOwnerGlassFadeIsAnimated(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到 UP 主名字")
 	}
-	tst.Move(name.X+name.W/2, name.Y+name.H/2)
+	tst.MoveTo(ui.Point{X: name.X + name.W/2, Y: name.Y + name.H/2})
 	tst.Frame()
 	fresh := ringLum()
 	tst.Advance(250 * time.Millisecond)

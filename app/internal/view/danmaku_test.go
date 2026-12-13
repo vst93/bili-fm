@@ -587,7 +587,7 @@ func TestRepliesListAnchorOnWindowSlide(t *testing.T) {
 	a.DanmakuTab = TabReply
 
 	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
-	tst.Scroll(490, 400, 0, 4000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 4000)
 	tst.Frame()
 
 	first, _ := a.repliesList.Visible()
@@ -645,10 +645,10 @@ func TestRepliesListKeyIdentity(t *testing.T) {
 	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 
-	if a.repliesList.Key == nil {
+	if a.repliesList.key == nil {
 		t.Fatal("评论虚拟列表应设置行键（丢头不跳位依赖它）")
 	}
-	if got, want := a.repliesList.Key(1), (commentKey{user: "乙", sendTime: 50, content: "第二条"}); got != want {
+	if got, want := a.repliesList.key(1), (commentKey{user: "乙", sendTime: 50, content: "第二条"}); got != want {
 		t.Fatalf("第 2 行的键 = %#v, want %#v", got, want)
 	}
 }
@@ -670,7 +670,7 @@ func TestDanmakuListResetsOnDataChange(t *testing.T) {
 	a.DanmakuAutoScroll = false // 关掉跟随，免得它把列表滚回当前组
 
 	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
-	tst.Scroll(490, 400, 0, 4000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 4000)
 	tst.Frame()
 
 	if _, last := a.danmakuList.Visible(); last <= 0 {
@@ -894,7 +894,7 @@ func TestDanmakuMessageListInnerScroll(t *testing.T) {
 		t.Fatal("找不到探针弹幕 024")
 	}
 	beforeProbe, beforeSecond := probe.Y, second.Y
-	tt.Scroll(probe.X+probe.W/2, probe.Y+probe.H/2, 0, 80)
+	tt.Scroll(ui.Point{X: probe.X + probe.W/2, Y: probe.Y + probe.H/2}, 0, 80)
 
 	afterProbe, ok := tt.Find("弹幕024")
 	if !ok {
@@ -1019,10 +1019,10 @@ func TestDanmakuFollowButtonActiveGlow(t *testing.T) {
 				t.Errorf("%s：开启 / 关闭的描边没拉开：开 %d，关 %d", mode, onBorder, offBorder)
 			}
 			// 选中语义：toggle 按钮的 Checked 跟着 a.DanmakuAutoScroll。
-			if info, ok := onTst.Access("暂停跟随"); !ok || !info.Checked {
+			if info, ok := onTst.AccessNamed("暂停跟随"); !ok || !info.Checked {
 				t.Errorf("%s：开启态读不到 Checked：%+v ok=%v", mode, info, ok)
 			}
-			if info, ok := offTst.Access("开始跟随"); !ok || info.Checked {
+			if info, ok := offTst.AccessNamed("开始跟随"); !ok || info.Checked {
 				t.Errorf("%s：关闭态不该 Checked：%+v ok=%v", mode, info, ok)
 			}
 			// 两态在键面内有可见差异（不是只换图标墨色）。

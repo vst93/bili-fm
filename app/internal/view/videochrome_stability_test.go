@@ -67,7 +67,7 @@ func TestVideoChromeDragSurvivesDanmakuChanges(t *testing.T) {
 		t.Fatal("missing timeline")
 	}
 	x0, span, y := track.X+timelineInset, track.W-2*timelineInset, track.Y+track.H/2
-	tt.Press(x0+span*0.3, y)
+	tt.Press(ui.Point{X: x0 + span*0.3, Y: y}, 0)
 	if !ch.seek.wasHeld {
 		t.Fatal("timeline was not captured")
 	}
@@ -85,13 +85,13 @@ func TestVideoChromeDragSurvivesDanmakuChanges(t *testing.T) {
 		if ch.DanmakuDrawn() != len(items) {
 			t.Fatalf("fixture: expected %d visible comments, got %d", len(items), ch.DanmakuDrawn())
 		}
-		tt.Move(x0+span*float32(0.4+float64(i)*0.1), y)
+		tt.MoveTo(ui.Point{X: x0 + span*float32(0.4+float64(i)*0.1), Y: y})
 		if !ch.seek.wasHeld || len(pl.seeks) != 0 {
 			t.Fatalf("comment change %d lost pointer capture: held=%v seeks=%v", i, ch.seek.wasHeld, pl.seeks)
 		}
 	}
 	landing := ch.seek.value
-	tt.Release(x0+span*0.6, y)
+	tt.Release(ui.Point{X: x0 + span*0.6, Y: y})
 	if len(pl.seeks) != 1 || math.Abs(pl.seeks[0].Seconds()-landing) > 0.1 {
 		t.Fatalf("release should seek once to %.2f, got %v", landing, pl.seeks)
 	}
@@ -104,10 +104,10 @@ func TestVideoChromeButtonSurvivesDanmakuChanges(t *testing.T) {
 		t.Fatal("missing pause button")
 	}
 	x, y := button.X+button.W/2, button.Y+button.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	overlay.SetItems([]danmaku.Item{{Time: 9, Text: "按住按钮时出现"}})
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if pl.pauses != 1 {
 		t.Fatalf("comment arrival swallowed click: pauses=%d", pl.pauses)
 	}
@@ -135,7 +135,7 @@ func TestVideoChromeHiddenSkipsControlsAndRestoresProgress(t *testing.T) {
 	if contentFrames <= before {
 		t.Fatal("hiding controls stopped media content")
 	}
-	tt.Move(300, 180)
+	tt.MoveTo(ui.Point{X: 300, Y: 180})
 	tt.Advance(videoChromeShowFade + time.Second/60)
 	if _, ok := tt.Find("播放进度"); !ok || ch.seek.value != 65 {
 		t.Fatalf("restored timeline did not follow playback: present=%v value=%v", ok, ch.seek.value)

@@ -383,7 +383,7 @@ func TestPartSearchHoverFillWired(t *testing.T) {
 	meanLum := func(hover bool) float64 {
 		tt, r := partSearchBoxFrame(t)
 		if hover {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Frame()
 		}
 		img := tt.Image()

@@ -58,7 +58,7 @@ func TestWindowHiddenSameInMiniShell(t *testing.T) {
 	a.Mini = true
 	a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题"}
 
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	a.SetBackground(true) // 模拟 OnHide（顺序说明见上一条测试）
 	tst.SetWindowHidden(true)

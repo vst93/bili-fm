@@ -215,7 +215,7 @@ func TestDanmakuRenderCost(t *testing.T) {
 			for i := 0; i < frames; i++ {
 				// SetSize 同尺寸也会标脏，保证这一帧真的重建 + 重绘
 				//（Tester.Frame 在没有任何变化时会跳过绘制）。
-				tt.SetSize(640, 360)
+				tt.Resize(640, 360)
 				tt.Frame()
 			}
 			return time.Since(start) / frames

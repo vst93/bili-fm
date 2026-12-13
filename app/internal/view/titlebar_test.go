@@ -329,7 +329,7 @@ func TestTitleBarRevealOnHover(t *testing.T) {
 	rest := darkestIn(tst.Image(), x0, y0, x1, y1)
 	restTop := grayAt(tst.Image(), 500, 1)
 
-	tst.Move(500, 18) // 落在标题栏的空白处
+	tst.MoveTo(ui.Point{X: 500, Y: 18}) // 落在标题栏的空白处
 	settleTitleBarFade(tst)
 	hover := darkestIn(tst.Image(), x0, y0, x1, y1)
 	hoverTop := grayAt(tst.Image(), 500, 1)
@@ -347,7 +347,7 @@ func TestTitleBarRevealOnHover(t *testing.T) {
 	}
 
 	// 移开指针（落到主区），整条退回静息态。
-	tst.Move(500, 400)
+	tst.MoveTo(ui.Point{X: 500, Y: 400})
 	settleTitleBarFade(tst)
 	back := darkestIn(tst.Image(), x0, y0, x1, y1)
 	t.Logf("移开指针后品牌最深像素 = %v", back)
@@ -383,7 +383,7 @@ func TestTitleBarRevealKeepsFocus(t *testing.T) {
 		t.Fatal("Tab 一次后焦点不在设置键上，测试前提不成立")
 	}
 	for _, p := range [][2]float32{{500, 18}, {500, 400}, {500, 18}} {
-		tst.Move(p[0], p[1])
+		tst.MoveTo(ui.Point{X: p[0], Y: p[1]})
 		tst.Frame()
 		if !tst.Focused("设置") {
 			t.Fatalf("指针移到 (%v,%v) 后设置键失焦（reveal 那两层不能按需增删）", p[0], p[1])
@@ -479,7 +479,7 @@ func TestTitleBarIncognitoToggle(t *testing.T) {
 		a.Act.ToggleIncognito = func() { clicks++; a.Incognito = !a.Incognito }
 		// 用一个新的 controller 语义：view 只认 Act（ToggleIncognito），
 		// a.Incognito 由测试自己翻，验证「一次点击即翻转」。
-		tt := ui.NewTester(func() { a.Shell() }, w, 700)
+		tt := ui.NewTester(func() { a.Shell() }, float32(w), 700)
 		tt.Frame()
 		if _, ok := tt.Find("隐身模式"); !ok {
 			t.Fatalf("窗宽 %d：标题栏里找不到常驻隐身键（无需展开菜单即应可见）", w)
@@ -568,9 +568,9 @@ func TestTitleBarIncognitoRestVisibility(t *testing.T) {
 		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 		tst.Frame()
 		if hover {
-			tst.Move(500, 18)
+			tst.MoveTo(ui.Point{X: 500, Y: 18})
 		} else {
-			tst.Move(500, 400)
+			tst.MoveTo(ui.Point{X: 500, Y: 400})
 		}
 		tst.Frame()
 		r, ok := tst.Find("隐身模式")

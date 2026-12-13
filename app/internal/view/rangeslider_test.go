@@ -147,7 +147,7 @@ func rangePaintProbe(colors rangeColors, frac float32, hovered, dark bool) *imag
 				paintRangeBar(p, r, rangePaint{Frac: frac, Hovered: hovered, Dark: dark, Colors: colors})
 			})
 		})
-	}, 160, timelineH)
+	}, 160, float32(timelineH))
 	tst.Frame()
 	return tst.Image()
 }
@@ -220,10 +220,10 @@ func TestPlayerBarTimelineHoverRing(t *testing.T) {
 	// 没有影子），悬停时正好落在 2px 蓝环（spread 2、硬边）里。
 	x, y := int(tr.X+tr.W*0.25), int(tr.Y-2)
 	rest := rgbAt(tst.Image(), x, y)
-	tst.Move(r.X+r.W*0.25, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W*0.25, Y: r.Y + r.H/2})
 	tst.Frame()
 	hover := rgbAt(tst.Image(), x, y)
-	tst.Move(500, 400) // 移开
+	tst.MoveTo(ui.Point{X: 500, Y: 400}) // 移开
 	tst.Frame()
 	back := rgbAt(tst.Image(), x, y)
 
@@ -256,7 +256,7 @@ func TestPlayerBarTimelineThumbSwells(t *testing.T) {
 	lx, rx := cx-8, cx+8
 
 	restL, restR := rgbAt(tst.Image(), lx, cy), rgbAt(tst.Image(), rx, cy)
-	tst.Move(r.X+r.W*0.5, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W*0.5, Y: r.Y + r.H/2})
 	tst.Advance(200 * time.Millisecond) // 推过 100ms 滑块肿胀（v0.5.5 冻结时钟）
 	tst.Frame()
 	hovL, hovR := rgbAt(tst.Image(), lx, cy), rgbAt(tst.Image(), rx, cy)

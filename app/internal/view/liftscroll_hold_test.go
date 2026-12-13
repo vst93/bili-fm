@@ -157,16 +157,17 @@ func scrollBurst(t *testing.T, a *App) []passRec {
 	tt, recs := feedTester(t, a)
 	// 用无头测试的虚拟时钟驱动落定窗口，避免依赖真实时间。
 	oldNow := scrollHoldNow
-	scrollHoldNow = tt.Now
+	clk := newTesterClock()
+	scrollHoldNow = clk.Now
 	defer func() { scrollHoldNow = oldNow }()
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
 	// 只统计滚动周期内的 pass。
 	*recs = (*recs)[:0]
 	for i := 0; i < 4; i++ {
-		tt.Scroll(400, 300, 0, 120)
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 	}
 	// 滚完再走过落定窗口：恢复帧应把悬停上浮画回来。
 	tt.Advance(200 * time.Millisecond)

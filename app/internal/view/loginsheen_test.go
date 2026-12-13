@@ -157,7 +157,7 @@ func loginSheenWorstDiff(t *testing.T, w, h int) int {
 		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h)), style.Background(style.Hex("#404040"))).Children(func() {
 			loginSheen()
 		})
-	}, w+40, h+40)
+	}, float32(w+40), float32(h+40))
 	tst.Frame()
 	img := tst.Image()
 	worst := 0

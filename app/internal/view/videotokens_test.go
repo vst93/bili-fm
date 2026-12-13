@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/danmaku"
@@ -66,7 +67,7 @@ func videoOrderProbe(t *testing.T, th Theme, w, h int, dur, pos time.Duration, f
 		ch.fs.full = true
 		win.full = true
 	}
-	tt := ui.NewTester(func() { ch.View() }, w, h)
+	tt := ui.NewTester(func() { ch.View() }, float32(w), float32(h))
 	tt.Frame()
 	return ch, tt
 }
@@ -328,10 +329,9 @@ func TestVideoTimeColumnFixedWidth(t *testing.T) {
 	orig := numericText
 	defer func() { numericText = orig }()
 	var drawn []string
-	numericText = func(s string) ui.Element {
-		drawn = append(drawn, s)
-		// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
-		return ui.Text(s).FontFeatures(tabularNums...)
+	numericText = func(txt string) ui.Element {
+		drawn = append(drawn, txt)
+		return ui.Text(txt).Style(style.FontFeatures(tabularNums[0]))
 	}
 	if len(tabularNums) == 0 || tabularNums[0] != "tnum" {
 		t.Fatalf("tabularNums = %v，应为 tnum", tabularNums)

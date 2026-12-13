@@ -39,7 +39,7 @@ func videoSyncProbe(t *testing.T, ch *VideoChrome, w, h int) (*ui.Tester, **ui.C
 		c := ui.Current()
 		ctx = c
 		ch.View()
-	}, w, h)
+	}, float32(w), float32(h))
 	tt.Frame()
 	// 两帧：热力的轨道矩形读的是已提交那一帧的布局。
 	tt.Frame()
@@ -318,7 +318,7 @@ func refIconSilhouette(t *testing.T, ic *ui.SVG, size float32) silhouette {
 			// TODO(mygo 1.0): .TextColor(th.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(th.Muted))
 		})
-	}, box, box)
+	}, float32(box), float32(box))
 	tt.Frame()
 	return iconSilhouette(tt.Image(), boxRect)
 }
@@ -442,7 +442,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 		t.Fatalf("找不到播放 / 全屏键（现有：%v）", keyNames(keys))
 	}
 	rest := iconSilhouette(vidTT.Image(), play)
-	vidTT.Move(play.X+play.W/2, play.Y+play.H/2)
+	vidTT.MoveTo(ui.Point{X: play.X + play.W/2, Y: play.Y + play.H/2})
 	vidTT.Advance(300 * time.Millisecond)
 	hov := iconSilhouette(vidTT.Image(), play)
 	// hover 只换材质与墨色（原版 `transition: color`），字形几何必须不变：
@@ -467,7 +467,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 
 	// 全屏键同理：hover 后轮廓不变、两帧一致。
 	restFull := iconSilhouette(vidTT.Image(), full)
-	vidTT.Move(full.X+full.W/2, full.Y+full.H/2)
+	vidTT.MoveTo(ui.Point{X: full.X + full.W/2, Y: full.Y + full.H/2})
 	vidTT.Advance(300 * time.Millisecond)
 	hovFull := iconSilhouette(vidTT.Image(), full)
 	fx, fy, fw, fh := silhouetteBounds(restFull)
@@ -554,9 +554,8 @@ func TestVideoBarHeatMatchesProgressTrack(t *testing.T) {
 			{At: 0, Value: 0.4}, {At: 50, Value: 1}, {At: 100, Value: 0.6},
 			{At: 150, Value: 0.9}, {At: 200, Value: 0.3},
 		}
-		tt, ctxp := videoSyncProbe(t, ch, tc.w, tc.h)
-		ctx := *ctxp
-		bar := ch.progressHandle.Bounds(ctx)
+		tt, _ := videoSyncProbe(t, ch, tc.w, tc.h)
+		bar := ch.progressHandle.Bounds()
 		if bar.W <= 0 {
 			t.Fatalf("%dx%d：进度条句柄没有绑上（Bounds 为空）—— 热力没有轨道可对齐", tc.w, tc.h)
 		}
@@ -667,7 +666,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	y := track.Y + track.H/2
 	step := func(frac float32) float64 { return float64(frac) * pl.dur.Seconds() }
 
-	tt.Press(x0+span*0.30, y)
+	tt.Press(ui.Point{X: x0 + span*0.30, Y: y}, 0)
 	tt.Frame()
 	prev := ch.seek.value
 	if prev <= 0 {
@@ -675,7 +674,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	}
 	var moved []float64
 	for _, frac := range []float32{0.45, 0.60, 0.75} {
-		tt.Move(x0+span*frac, y)
+		tt.MoveTo(ui.Point{X: x0 + span*frac, Y: y})
 		tt.Frame()
 		got := ch.seek.value
 		if got < prev-0.5 {
@@ -693,7 +692,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	if n := len(pl.seeks); n != 0 {
 		t.Errorf("拖动过程中下发了 %d 次 seek（应一次都不发）", n)
 	}
-	tt.Release(x0+span*0.75, y)
+	tt.Release(ui.Point{X: x0 + span*0.75, Y: y})
 	tt.Frame()
 	// 与主窗 progressPlan 同一条：松手当帧提交，没有确认窗口 / 最小位移阈值。
 	if len(pl.seeks) == 0 {
@@ -726,7 +725,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	set.SetVolume(0.2)
 	tt.Frame()
 	before := set.Volume
-	tt.Move(track.X+track.W/2, track.Y+track.H/2)
+	tt.MoveTo(ui.Point{X: track.X + track.W/2, Y: track.Y + track.H/2})
 	tt.Frame()
 	if err := tt.Click("音量"); err != nil {
 		t.Fatalf("点不到音量键：%v", err)
@@ -739,11 +738,11 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	vy := vol.Y + vol.H/2
 	vx := vol.X + timelineInset
 	vspan := vol.W - 2*timelineInset
-	tt.Press(vx+vspan*0.2, vy)
+	tt.Press(ui.Point{X: vx + vspan*0.2, Y: vy}, 0)
 	tt.Frame()
 	pv := set.Volume
 	for _, frac := range []float32{0.4, 0.6, 0.8} {
-		tt.Move(vx+vspan*frac, vy)
+		tt.MoveTo(ui.Point{X: vx + vspan*frac, Y: vy})
 		tt.Frame()
 		if set.Volume < pv-0.001 {
 			t.Errorf("音量拖动回退：%.3f → %.3f", pv, set.Volume)
@@ -754,7 +753,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 		pv = set.Volume
 	}
 	land := set.Volume
-	tt.Release(vx+vspan*0.8, vy)
+	tt.Release(ui.Point{X: vx + vspan*0.8, Y: vy})
 	tt.Frame()
 	if absF32(float32(set.Volume-land)) > 0.01 {
 		t.Errorf("音量松手后跳到 %.3f（落点 %.3f）", set.Volume, land)

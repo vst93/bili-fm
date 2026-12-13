@@ -26,7 +26,7 @@ func miniTitleProbe(t *testing.T, title string) *ui.Tester {
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: title, Up: "UP"}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }
@@ -143,7 +143,7 @@ func TestMiniCoverShineStopsAt42(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP", Cover: "cover"}
 		a.Images = &miniCoverCache{bmp: black}
-		tt := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tt := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tt.Frame()
 		img := tt.Image()
 		// 3×3 平均，抗单像素噪点。

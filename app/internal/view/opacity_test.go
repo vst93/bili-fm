@@ -186,7 +186,7 @@ func TestPlayerDisabledIconOpacityWired(t *testing.T) {
 			build = func() { a.miniPlayerBar() }
 			w, h = miniWidth, miniHeight
 		}
-		tt := ui.NewTester(build, w, h)
+		tt := ui.NewTester(build, float32(w), float32(h))
 		tt.Frame()
 		tt.Frame()
 		r, ok := tt.Find("播放")

@@ -2137,7 +2137,7 @@ func TestCenteredBounds(t *testing.T) {
 // 退回居中 —— 两条路都是一次性提交尺寸+位置。
 func TestSetMiniUsesSingleBounds(t *testing.T) {
 	flat := flattenCode(t, "main.go")
-	if !strings.Contains(flat, "if!c.restoreMainWindow(){a.Win.SetSize(mainWidth,mainHeight)a.Win.Center()}") {
+	if !strings.Contains(flat, "if!c.restoreMainWindow(){a.Win.Resize(mainWidth,mainHeight)a.Win.Center()}") {
 		t.Fatal("setMini 退出路径没有优先使用 restoreMainWindow 的一次性 SetBounds")
 	}
 	if !strings.Contains(flat, "c.app.Win.SetBounds(mygo.Rectangle{X:x,Y:y,Width:mainWidth,Height:mainHeight})") {

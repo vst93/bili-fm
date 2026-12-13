@@ -33,7 +33,7 @@ func TestProgressSliderStep(t *testing.T) {
 
 	for _, frac := range []float32{0.13, 0.27, 0.502, 0.617, 0.731, 0.183, 0.409, 0.856} {
 		a.SeekValue = 100
-		tst.ClickAt(tr.X+tr.W*frac, tr.Y+tr.H/2)
+		tst.ClickAt(ui.Point{X: tr.X + tr.W*frac, Y: tr.Y + tr.H/2})
 		tst.Frame()
 		if !seekIsTenth(a.SeekValue) {
 			t.Errorf("点 %.3f 处 SeekValue = %v，不是 0.1 的倍数（step=0.1 未接？）",
@@ -50,7 +50,7 @@ func TestMiniProgressSliderStep(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur, a.Pos, a.SeekValue = 200, 100, 100
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	r, ok := tst.Find("播放进度")
@@ -60,7 +60,7 @@ func TestMiniProgressSliderStep(t *testing.T) {
 	tr := rangeTrackRect(r, timelineGeom)
 	for _, frac := range []float32{0.13, 0.502, 0.617, 0.856} {
 		a.SeekValue = 100
-		tst.ClickAt(tr.X+tr.W*frac, tr.Y+tr.H/2)
+		tst.ClickAt(ui.Point{X: tr.X + tr.W*frac, Y: tr.Y + tr.H/2})
 		tst.Frame()
 		if !seekIsTenth(a.SeekValue) {
 			t.Errorf("迷你窗点 %.3f 处 SeekValue = %v，不是 0.1 的倍数", frac, a.SeekValue)

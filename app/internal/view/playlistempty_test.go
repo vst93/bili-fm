@@ -41,7 +41,7 @@ func emptyStateRects(t *testing.T, winW, winH int) (l1, l2 ui.Rect) {
 	a.LoggedIn = true
 	a.Drawer = DrawerPlaylist
 	a.PlaylistTab = ListUser
-	tt := ui.NewTester(func() { a.Shell() }, winW, winH)
+	tt := ui.NewTester(func() { a.Shell() }, float32(winW), float32(winH))
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 

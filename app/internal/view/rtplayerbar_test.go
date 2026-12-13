@@ -33,8 +33,7 @@ func rtShellProbe(t *testing.T, rt bool) *ui.Tester {
 	a := NewApp(func() {})
 	a.SetReduceTransparency(rt)
 	a.SetAppearance("light", 0)
-	tt := ui.NewTesterWith(func() { a.Shell() },
-		800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: rt}})
+	tt := ui.NewTesterWith(func() { a.Shell() }, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: rt}})
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	return tt
@@ -153,8 +152,7 @@ func TestMiniPlayerBarVisibleUnderReducedTransparency(t *testing.T) {
 	a.SetAppearance("light", 0)
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	w, h := MiniSize()
-	tt := ui.NewTesterWith(func() { a.Shell() },
-		w, h, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
+	tt := ui.NewTesterWith(func() { a.Shell() }, float32(w), float32(h), ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 

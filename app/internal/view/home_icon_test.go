@@ -130,7 +130,7 @@ func TestNavHoverHighlightWired(t *testing.T) {
 			t.Fatal("找不到「浏览器打开」按钮")
 		}
 		// 悬停到按钮中心，再渲染一帧（::after 只在悬停态出现）。
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		return tt.Image(), r
 	}
@@ -170,7 +170,7 @@ func TestTopToolHoverHighlightWired(t *testing.T) {
 		if !ok {
 			t.Fatal("找不到「动态」入口键")
 		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		return tt.Image(), r
 	}

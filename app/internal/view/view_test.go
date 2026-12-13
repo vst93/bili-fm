@@ -5,6 +5,8 @@ import (
 	"time"
 
 	s "github.com/egoist/mygo/style"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestPeriodAt(t *testing.T) {
@@ -595,7 +597,7 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 	}
 
 	// 点主区左上角（弹层外，窗口 800×600）：弹层应关闭。
-	tt.ClickAt(100, 280)
+	tt.ClickAt(ui.Point{X: 100, Y: 280})
 	tt.Frame()
 	if a.ShowVolume {
 		t.Errorf("点弹层外部后音量弹层还开着（原版 document mousedown 会关）")
@@ -605,7 +607,7 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 	// 主窗音量弹层 = Right(200) Bottom(7)、184×42 → 中心约 (508, 572)。
 	a.ShowVolume = true
 	tt.Frame()
-	tt.ClickAt(550, 572)
+	tt.ClickAt(ui.Point{X: 550, Y: 572})
 	tt.Frame()
 	if !a.ShowVolume {
 		t.Errorf("点在弹层内部（滑块）把弹层关了，不该关")
@@ -618,7 +620,7 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 	if !a.ShowSpeed {
 		t.Fatal("倍速弹层没打开，测试前提不成立")
 	}
-	tt.ClickAt(100, 280)
+	tt.ClickAt(ui.Point{X: 100, Y: 280})
 	tt.Frame()
 	if a.ShowSpeed {
 		t.Errorf("点弹层外部后倍速弹层还开着")
@@ -645,7 +647,7 @@ func TestPopoverKeepsHoverAlive(t *testing.T) {
 	// 轨道上沿外侧 2px：静息是播放栏玻璃，悬停时落在 2px 蓝环里。
 	x, y := int(tr.X+tr.W*0.25), int(tr.Y-2)
 	rest := rgbAt(tst.Image(), x, y)
-	tst.Move(r.X+r.W*0.25, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W*0.25, Y: r.Y + r.H/2})
 	tst.Frame()
 	hover := rgbAt(tst.Image(), x, y)
 	restBR, hoverBR := rest[2]-rest[0], hover[2]-hover[0]

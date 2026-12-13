@@ -18,7 +18,7 @@ func TestBackToDrawerAfterAccountInvalidation(t *testing.T) {
 		l.Initialized = true
 		l.Cards = []view.Card{{Bvid: "BVold"}}
 		l.Page = 5
-		l.GridScroll.Y = 320
+		l.GridScroll.ScrollTo(0, 320)
 		a.Drawer = "favorite"
 		a.BrowseTo(&view.Info{Bvid: "BVparts"})
 
@@ -49,7 +49,7 @@ func TestBackToDrawerAfterAccountInvalidation(t *testing.T) {
 		l.Initialized = true
 		l.Cards = []view.Card{{Bvid: "BV1"}, {Bvid: "BV2"}}
 		l.Page = 5
-		l.GridScroll.Y = 320
+		l.GridScroll.ScrollTo(0, 320)
 		a.Drawer = "favorite"
 		a.BrowseTo(&view.Info{Bvid: "BVparts"})
 
@@ -63,9 +63,9 @@ func TestBackToDrawerAfterAccountInvalidation(t *testing.T) {
 		if reloads != 0 {
 			t.Fatalf("已初始化来源被重拉：reloads=%d", reloads)
 		}
-		if len(l.Cards) != 2 || l.Page != 5 || l.GridScroll.Y != 320 || l.Loading {
+		if len(l.Cards) != 2 || l.Page != 5 || l.GridScroll.Y() != 320 || l.Loading {
 			t.Fatalf("返回后会话状态丢失：cards=%d page=%d grid=%v loading=%v",
-				len(l.Cards), l.Page, l.GridScroll.Y, l.Loading)
+				len(l.Cards), l.Page, l.GridScroll.Y(), l.Loading)
 		}
 	})
 }

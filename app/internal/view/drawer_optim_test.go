@@ -53,7 +53,7 @@ func TestDrawerCardCursorIsDefault(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到卡片标题")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if got := tt.Cursor(); got != s.CursorDefault {
 		t.Errorf("抽屉卡片悬停光标 = %v, want 默认箭头（%v）", got, s.CursorDefault)
@@ -71,7 +71,7 @@ func TestPlaylistRowCursorIsDefault(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到播放列表分集名")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if got := tt.Cursor(); got != s.CursorDefault {
 		t.Errorf("播放列表行悬停光标 = %v, want 默认箭头（%v）", got, s.CursorDefault)
@@ -234,7 +234,7 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 		t.Fatalf("首屏预取了 %d 张缩略图（屏外记录也被请求，懒加载失效）", requested)
 	}
 
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	if !tst.HasText("记录199") {
 		t.Fatal("滚到底应构建末尾记录行")
@@ -314,7 +314,7 @@ func TestDrawerCardHoverTransition(t *testing.T) {
 	}
 
 	rest := blueness()
-	tst.Move(box.X+box.W/2, box.Y+box.H/2)
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	enter := blueness() // 移入当帧（elapsed = 0）
 	tst.Advance(200 * time.Millisecond)
 	hover := blueness()
@@ -327,7 +327,7 @@ func TestDrawerCardHoverTransition(t *testing.T) {
 		t.Errorf("移入当帧描边就跳到了 %.1f（常态 %.1f）—— 没有过渡", enter, rest)
 	}
 	// 回落同样走过渡：移出当帧不能立刻褪成常态。
-	tst.Move(box.X-80, box.Y+box.H/2)
+	tst.MoveTo(ui.Point{X: box.X - 80, Y: box.Y + box.H/2})
 	leave := blueness()
 	tst.Advance(300 * time.Millisecond)
 	back := blueness()
@@ -375,16 +375,16 @@ func TestCardHoverIntentHysteresis(t *testing.T) {
 // 0 和 -3 之间来回，动画会一直请求新帧，Advance 结束后 FramePending 仍为真。
 func TestCardHoverBottomEdgeSettles(t *testing.T) {
 	tst, box := cardGlowProbe(t)
-	tst.Move(box.X+box.W/2, box.Y+box.H-1)
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H - 1})
 	tst.Advance(200 * time.Millisecond)
-	if tst.FramePending() {
+	if tst.FrameRequested() {
 		t.Fatal("指针停在卡片底边时悬停动画没有落定（上浮后脱离命中区，反复抽动）")
 	}
 
 	// 真正移开（超过余量）后必须能回落并落定，不能因为迟滞卡在悬停态。
-	tst.Move(box.X+box.W/2, box.Y+box.H+cardHoverSlop+8)
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H + cardHoverSlop + 8})
 	tst.Advance(300 * time.Millisecond)
-	if tst.FramePending() {
+	if tst.FrameRequested() {
 		t.Fatal("指针离开卡片后悬停动画没有落定")
 	}
 }

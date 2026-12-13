@@ -86,13 +86,13 @@ func TestMiniInfoRowBlankDragDoesNotDrift(t *testing.T) {
 	a.Act.TogglePin = func() { pin++ }
 	a.Act.TogglePlay = func() { play++ }
 	a.Act.Next = func() { next++ }
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	// 封面占 x=12..76，标题列从 x=87 起（miniInfoPadH 12 + 封面 64 + gap 11）。
 	gapX := float32(miniInfoPadH+miniCover) + miniInfoGap/2
 	for _, y := range []float32{miniTitleBar + 30, miniTitleBar + 60} {
-		tst.ClickAt(gapX, y)
+		tst.ClickAt(ui.Point{X: gapX, Y: y})
 		tst.Frame()
 	}
 	if setMini+pin+play+next != 0 {
@@ -105,7 +105,7 @@ func TestMiniInfoRowBlankDragDoesNotDrift(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到置顶键")
 	}
-	tst.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tst.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tst.Frame()
 	if pin != 1 {
 		t.Errorf("置顶键点击没有生效（pin=%d），deep 语义下按钮应优先收点击", pin)

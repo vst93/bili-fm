@@ -63,9 +63,9 @@ func TestUIPageKeepsAccentInBackground(t *testing.T) {
 		c.SetTheme(th)
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff")))
 		// CheckboxBase 是框架自己用强调色填充的控件。
-		var on bool = true
+		on := ui.NewSignal(true)
 		// TODO(mygo 1.0): ui.CheckboxBase takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
-		ui.CheckboxBase(&on).Label("选中项")
+		ui.CheckboxBase(on).Label("选中项")
 	}, 80, 80)
 	tst.Frame()
 	tst.SetWindowActive(false)

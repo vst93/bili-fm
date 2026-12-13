@@ -18,14 +18,14 @@ func TestWrapTextKeepsFullText(t *testing.T) {
 	f := fontOf(14, 700)
 
 	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-	plain := ui.ShapeText(long, f, 240)
-	balanced := ui.ShapeText(long, f, 240) // Balance 由元素属性生效，这里对比行数即可
+	plain := ui.ShapeText(long, fontAttrs(f), 240)
+	balanced := ui.ShapeText(long, fontAttrs(f), 240) // Balance 由元素属性生效，这里对比行数即可
 
-	if n := len(plain.Lines()); n == 0 {
+	if n := len(plain.Lines); n == 0 {
 		t.Fatal("折行结果为空")
 	}
 	// 行数一致：balance 承诺「行数与不加它时相同」。
-	if a, b := len(balanced.Lines()), len(plain.Lines()); a != b {
+	if a, b := len(balanced.Lines), len(plain.Lines); a != b {
 		t.Errorf("行数 %d != %d", a, b)
 	}
 
@@ -72,8 +72,7 @@ func TestBalanceMakesTwoLinesEven(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff"))).Children(func() {
 				txt := ui.Text(long).Style(s.FontSize(14), s.FontWeight(700), s.TextColor(s.Hex("#000000")), s.Width(220))
 				if balance {
-					// TODO(mygo 1.0): .Balance is an attribute now: put s.Balance(true) in the element's Style, given a signal or a function of the state
-					txt.Balance()
+					txt.Style(s.Balance(true))
 				}
 			})
 		}, 240, 120)

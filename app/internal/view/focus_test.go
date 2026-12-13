@@ -194,7 +194,7 @@ func TestFocusRingsOnRealControls(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Dur, a.Pos = 100, 10
-		return settleTester(ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight))
+		return settleTester(ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight)))
 	}
 	historyProbe := func(watchLater bool) func(*testing.T) *ui.Tester {
 		return func(t *testing.T) *ui.Tester {

@@ -11,7 +11,7 @@ import (
 func TestVideoChromeSpeedPopoverClick(t *testing.T) {
 	ch, pl, _, tt := videoChromeProbe(t, 640, 360)
 	// 先把指针放到控件条上，别让控件条自己收起来。
-	tt.Move(320, 360-videoInset-videoChromeBarH/2)
+	tt.MoveTo(ui.Point{X: 320, Y: 360 - videoInset - videoChromeBarH/2})
 	tt.Frame()
 
 	// 点倍速键打开弹层。
@@ -19,7 +19,7 @@ func TestVideoChromeSpeedPopoverClick(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到倍速键")
 	}
-	tt.ClickAt(key.X+key.W/2, key.Y+key.H/2)
+	tt.ClickAt(ui.Point{X: key.X + key.W/2, Y: key.Y + key.H/2})
 	tt.Frame()
 	if !ch.showSpeed {
 		t.Fatalf("点倍速键没有打开弹层")
@@ -31,7 +31,7 @@ func TestVideoChromeSpeedPopoverClick(t *testing.T) {
 		t.Fatalf("找不到 1.5x 档位")
 	}
 	cx, cy := opt.X+opt.W/2, opt.Y+opt.H/2
-	tt.Move(cx, cy)
+	tt.MoveTo(ui.Point{X: cx, Y: cy})
 	type frame struct {
 		r    ui.Rect
 		ink  uint8
@@ -57,7 +57,7 @@ func TestVideoChromeSpeedPopoverClick(t *testing.T) {
 	}
 
 	// 点它：倍速必须变，弹层必须关。
-	tt.ClickAt(cx, cy)
+	tt.ClickAt(ui.Point{X: cx, Y: cy})
 	tt.Frame()
 	if pl.rate != 1.5 {
 		t.Errorf("点 1.5x 档位没生效：player.rate=%v（弹层开着=%v）", pl.rate, ch.showSpeed)
@@ -71,7 +71,7 @@ func TestVideoChromeSpeedPopoverClick(t *testing.T) {
 func TestVideoChromeSpeedPopoverHoldsChrome(t *testing.T) {
 	ch, _, _, tt := videoChromeProbe(t, 640, 360)
 	ch.showSpeed = true
-	tt.Move(320, 360-videoInset-videoChromeBarH/2)
+	tt.MoveTo(ui.Point{X: 320, Y: 360 - videoInset - videoChromeBarH/2})
 	tt.Frame()
 	tt.Advance(5 * time.Second)
 	if ch.idle.alpha != 1 {

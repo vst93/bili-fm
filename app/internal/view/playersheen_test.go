@@ -121,7 +121,7 @@ func TestPlayerSheenBrightensDarkButton(t *testing.T) {
 	dark := func(a *App) { a.Theme = ThemeFor(PeriodAt(0)) }
 
 	_, on := playerBarProbe(t, dark)
-	on.Move(-1, -1)
+	on.MoveTo(ui.Point{X: -1, Y: -1})
 	on.Frame()
 	r, ok := on.Find("音量")
 	if !ok {
@@ -133,7 +133,7 @@ func TestPlayerSheenBrightensDarkButton(t *testing.T) {
 	defer func() { playerSheenPaint = orig }()
 	playerSheenPaint = func(p *ui.Painter, r ui.Rect, radius float32, bmp *ui.Bitmap) {}
 	_, off := playerBarProbe(t, dark)
-	off.Move(-1, -1)
+	off.MoveTo(ui.Point{X: -1, Y: -1})
 	off.Frame()
 	without := boxLuma(off.Image(), r)
 
@@ -258,7 +258,7 @@ func TestPlayerBarSheenBrightensBar(t *testing.T) {
 	}
 	dark := func(a *App) { a.Theme = ThemeFor(PeriodAt(0)) }
 	_, on := playerBarProbe(t, dark)
-	on.Move(-1, -1)
+	on.MoveTo(ui.Point{X: -1, Y: -1})
 	on.Frame()
 	with := sum(on)
 
@@ -266,7 +266,7 @@ func TestPlayerBarSheenBrightensBar(t *testing.T) {
 	defer func() { playerBarSheen = orig }()
 	playerBarSheen = func(Theme) *sheenBaked { return nil }
 	_, off := playerBarProbe(t, dark)
-	off.Move(-1, -1)
+	off.MoveTo(ui.Point{X: -1, Y: -1})
 	off.Frame()
 	without := sum(off)
 
@@ -312,7 +312,7 @@ func TestPlayerBarSheenUnderInsetShadow(t *testing.T) {
 	}
 
 	_, tst := playerBarProbe(t, nil) // 浅色时段：顶缘内高光是白 .88
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Frame()
 	img := tst.Image()
 	const barTop = 700 - PlayerBarHeight

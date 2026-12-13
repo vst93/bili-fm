@@ -208,7 +208,7 @@ func TestLightFieldPeriodFade(t *testing.T) {
 	a.Theme = ThemeFor(periodByName("noon"))
 	tst := ui.NewTester(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#808080"))).Children(func() { a.lightField() })
-	}, w, h)
+	}, float32(w), float32(h))
 	tst.Frame()
 	x, y := 60, 60
 	oldPx := pxAt(t, tst.Image(), x, y)

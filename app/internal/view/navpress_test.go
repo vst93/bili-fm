@@ -140,9 +140,9 @@ func navPressRender(t *testing.T, label string, press bool) (*image.RGBA, ui.Rec
 		t.Fatalf("找不到按钮 %q", label)
 	}
 	if press {
-		tt.Press(r.X+r.W/2, r.Y+r.H/2)
+		tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 	} else {
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	tt.Frame()
 	return tt.Image(), r

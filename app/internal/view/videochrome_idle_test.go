@@ -192,13 +192,13 @@ func TestVideoChromeIdleTouch(t *testing.T) {
 // 不需要额外的 Frame() 就当场浮出（0 帧等待）。
 func TestVideoChromeWakeOnMove(t *testing.T) {
 	ch, _, _, tt := videoChromeProbe(t, 640, 360)
-	tt.Move(200, 200) // 先让指针进窗
+	tt.MoveTo(ui.Point{X: 200, Y: 200}) // 先让指针进窗
 	tt.Advance(4 * time.Second)
 	if ch.idle.alpha != 0 {
 		t.Fatalf("先决条件：控件条应收起，alpha=%v", ch.idle.alpha)
 	}
 	ch.idle.px, ch.idle.py = 200, 200
-	tt.Move(201, 200) // 移动 1px，不额外调 Frame
+	tt.MoveTo(ui.Point{X: 201, Y: 200}) // 移动 1px，不额外调 Frame
 	if ch.idle.alpha <= 0 {
 		t.Fatalf("移动 1px 后控件条没有当场浮出（alpha=%v）", ch.idle.alpha)
 	}
@@ -212,9 +212,9 @@ func TestVideoChromeWakeOnMove(t *testing.T) {
 // 但也仍然守着「暂停 / 面板开着不淡出」那组条件。
 func TestVideoChromeLeaveWindow(t *testing.T) {
 	ch, pl, _, tt := videoChromeProbe(t, 640, 360)
-	tt.Move(200, 200)
+	tt.MoveTo(ui.Point{X: 200, Y: 200})
 	// 平台报 PointerLeave / 指针坐标跑到窗外：两种都落到 over=false。
-	tt.Move(-40, 200)
+	tt.MoveTo(ui.Point{X: -40, Y: 200})
 	// 220ms 不一定正好落在显示刷新点，允许下一帧完成；不能依赖同时间戳
 	// 的额外构建把剩余动画直接跳完。
 	tt.Advance(videoChromeHideFade + time.Second/60)
@@ -222,14 +222,14 @@ func TestVideoChromeLeaveWindow(t *testing.T) {
 		t.Errorf("指针离开窗口 %v 后控件条仍可见（alpha=%v）", videoChromeHideFade, ch.idle.alpha)
 	}
 	// 回来：立刻浮出。
-	tt.Move(200, 200)
+	tt.MoveTo(ui.Point{X: 200, Y: 200})
 	if ch.idle.alpha <= 0 {
 		t.Errorf("指针回到窗内没有浮出（alpha=%v）", ch.idle.alpha)
 	}
 	// 暂停态下离开窗口：不淡出（用户正在看状态，随时可能要操作）。
 	pl.Pause()
 	tt.Advance(100 * time.Millisecond)
-	tt.Move(-40, 200)
+	tt.MoveTo(ui.Point{X: -40, Y: 200})
 	tt.Advance(videoChromeHideFade * 2)
 	if ch.idle.alpha != 1 {
 		t.Errorf("暂停时离开窗口仍淡出了（alpha=%v）", ch.idle.alpha)
@@ -245,13 +245,13 @@ func TestVideoChromeLeaveWindowFullScreen(t *testing.T) {
 	if !win.full {
 		t.Fatal("F 没有进入全屏")
 	}
-	tt.Move(600, 400)
-	tt.Move(-40, 400)
+	tt.MoveTo(ui.Point{X: 600, Y: 400})
+	tt.MoveTo(ui.Point{X: -40, Y: 400})
 	tt.Advance(videoChromeHideFade + videoChromeSample)
 	if ch.idle.alpha != 0 {
 		t.Errorf("全屏下指针离开窗口没有立即淡出（alpha=%v）", ch.idle.alpha)
 	}
-	tt.Move(600, 400)
+	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	if ch.idle.alpha <= 0 {
 		t.Errorf("全屏下指针回到窗内没有浮出（alpha=%v）", ch.idle.alpha)
 	}
@@ -270,8 +270,8 @@ func TestVideoChromeSeekDragHolds(t *testing.T) {
 		t.Fatal("找不到进度条")
 	}
 	// 按住滑块，往窗口上方拖（离开两条栏）。
-	tt.Press(pos.X+pos.W/2, pos.Y+pos.H/2)
-	tt.Move(320, 150)
+	tt.Press(ui.Point{X: pos.X + pos.W/2, Y: pos.Y + pos.H/2}, 0)
+	tt.MoveTo(ui.Point{X: 320, Y: 150})
 	tt.Frame()
 	if !ch.seek.wasHeld {
 		t.Fatalf("先决条件：应处于拖动中（seek.wasHeld=%v）", ch.seek.wasHeld)
@@ -280,7 +280,7 @@ func TestVideoChromeSeekDragHolds(t *testing.T) {
 	if ch.idle.alpha != 1 {
 		t.Errorf("拖动进度条时控件条淡出了（alpha=%v）", ch.idle.alpha)
 	}
-	tt.Release(320, 150)
+	tt.Release(ui.Point{X: 320, Y: 150})
 	tt.Frame()
 	if ch.seek.wasHeld {
 		t.Error("松手后应退出拖动状态")

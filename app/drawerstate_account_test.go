@@ -27,8 +27,8 @@ func TestAccountInvalidationDropsBrowsingKeepsPlayback(t *testing.T) {
 		l.Page = 5
 		l.HasMore = true
 		l.Dropped = true
-		l.GridScroll.Y = 320
-		l.Scroll.Y = 160
+		l.GridScroll.ScrollTo(0, 320)
+		l.Scroll.ScrollTo(0, 160)
 		oldCtx[key], oldGen[key] = l.Context, l.Gen
 	}
 
@@ -66,7 +66,7 @@ func TestAccountInvalidationDropsBrowsingKeepsPlayback(t *testing.T) {
 	for _, key := range keys {
 		l := a.ListFor(key)
 		if l.Cards != nil || l.Context != "" || l.Initialized || l.Loading || l.Page != 0 ||
-			l.HasMore || l.Dropped || l.LoadErr || l.GridScroll.Y != 0 || l.Scroll.Y != 0 {
+			l.HasMore || l.Dropped || l.LoadErr || l.GridScroll.Y() != 0 || l.Scroll.Y() != 0 {
 			t.Errorf("%s 没被清干净：%+v", key, l)
 		}
 		if l.Gen <= oldGen[key] {

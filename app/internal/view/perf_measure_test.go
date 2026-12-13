@@ -137,7 +137,7 @@ func TestPerfDrawerAndScroll(t *testing.T) {
 				// Scroll 自己会 settle（这一帧真的重绘），计时必须包住它；
 				// 它后面那次 Frame 是场景没变的空帧，计它等于什么都没量。
 				start := time.Now()
-				tst.Scroll(400, 300, 0, 120)
+				tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 				scroll.add(time.Since(start))
 			}
 			t.Logf("=== scale=%.0f ambient=%v", scale, ambient)
@@ -184,7 +184,7 @@ func perfNoCovers(t *testing.T, scale float32) {
 	var scroll perfSum
 	for i := 0; i < 30; i++ {
 		start := time.Now()
-		tst.Scroll(400, 300, 0, 120)
+		tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 		scroll.add(time.Since(start))
 	}
 	t.Logf("=== no covers scale=%.0f", scale)
@@ -220,7 +220,7 @@ func TestPerfScrollHold(t *testing.T) {
 			lift += a.liftChannels.Load()
 		}, 800, 600)
 		tst.Frame()
-		tst.Move(400, 300)
+		tst.MoveTo(ui.Point{X: 400, Y: 300})
 		for i := 0; i < 10; i++ {
 			tst.Frame()
 		}
@@ -262,9 +262,9 @@ func BenchmarkDrawerFrameAllocs(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if i%2 == 0 {
-			tst.Scroll(400, 300, 0, 120)
+			tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 		} else {
-			tst.Scroll(400, 300, 0, -120)
+			tst.Scroll(ui.Point{X: 400, Y: 300}, 0, -120)
 		}
 	}
 }

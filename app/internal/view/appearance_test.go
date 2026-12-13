@@ -54,7 +54,7 @@ func TestAppearanceControls(t *testing.T) {
 	if !ok || math.Abs(float64(trigger.Y-premium.Y)) > 1 || math.Abs(float64(trigger.X+trigger.W+6-premium.X)) > 1 {
 		t.Fatalf("appearance is not next to existing cover controls: %v / %v", trigger, premium)
 	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestAppearanceControls(t *testing.T) {
 		t.Fatal("missing slider")
 	}
 	// Click near a detent, then use the keyboard to leave it by a fine step.
-	tt.ClickAt(r.X+8+(r.W-16)*.245/.4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 8 + (r.W-16)*.245/.4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if math.Abs(a.Theme.Transparency-.25) > .00001 {
 		t.Fatalf("pointer failed to snap: %v, rect %v", a.Theme.Transparency, r)
@@ -148,23 +148,23 @@ func TestAppearanceDragPreview(t *testing.T) {
 	}
 	x := func(value float32) float32 { return r.X + 8 + (r.W-16)*value/.4 }
 	y := r.Y + r.H/2
-	tt.Press(x(.1), y)
-	tt.Move(x(.197), y)
+	tt.Press(ui.Point{X: x(.1), Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x(.197), Y: y})
 	tt.Frame()
 	if math.Abs(a.Theme.Transparency-.197) > .001 || saved != 0 {
 		t.Fatalf("continuous live preview: value=%v saves=%d", a.Theme.Transparency, saved)
 	}
-	tt.Move(x(.246), y)
+	tt.MoveTo(ui.Point{X: x(.246), Y: y})
 	tt.Frame()
 	if a.Theme.Transparency != .25 || saved != 0 {
 		t.Fatalf("drag snap: value=%v saves=%d", a.Theme.Transparency, saved)
 	}
-	tt.Release(x(.246), y)
+	tt.Release(ui.Point{X: x(.246), Y: y})
 	tt.Frame()
 	if saved != 1 {
 		t.Fatalf("release must persist once, got %d", saved)
 	}
-	tt.ClickAt(10, 500)
+	tt.ClickAt(ui.Point{X: 10, Y: 500})
 	tt.Frame()
 	if a.ShowAppearance {
 		t.Fatal("outside click did not close appearance")
@@ -344,7 +344,7 @@ func TestAppearanceReducedTransparencyControls(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 透明度 40%")
 	}
-	tt.ClickAt(r.X+r.W*.5, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W*.5, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.Theme.Transparency != .40 {
 		t.Fatalf("减少透明度下点「40%%」没生效：Transparency = %v（用户要求这些设置仍然可配置）", a.Theme.Transparency)
@@ -359,7 +359,7 @@ func TestAppearanceReducedTransparencyControls(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 调整背景透明度")
 	}
-	tt.ClickAt(sl.X+sl.W*.2, sl.Y+sl.H/2)
+	tt.ClickAt(ui.Point{X: sl.X + sl.W*.2, Y: sl.Y + sl.H/2})
 	tt.Frame()
 	if a.Theme.Transparency == before {
 		t.Error("减少透明度下滑块点不动（用户报的正是这个）")
@@ -394,7 +394,7 @@ func TestAppearanceDarkEdgesStayInsideGlass(t *testing.T) {
 			// TODO(mygo 1.0): .Size(float32(size.width)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Top(12), s.Width(float32(size.width)), s.Height(float32(size.height))).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerRim(p, r, size.radius, .3) })
-		}, size.width+24, size.height+24)
+		}, float32(size.width+24), float32(size.height+24))
 		frame := tt.Image()
 		for x := 12; x < 12+size.width; x++ {
 			pixel := frame.RGBAAt(x, 12+size.height)
@@ -421,16 +421,16 @@ func TestAppearanceTriggerDoesNotShiftWhenPressed(t *testing.T) {
 	if !ok {
 		t.Fatal("missing appearance trigger")
 	}
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Advance(300 * time.Millisecond)
-	tt.Press(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.Press(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2}, 0)
 	tt.Advance(100 * time.Millisecond)
 	pressed, _ := tt.Find("外观")
 	if abs32(pressed.X-rest.X) > .01 || abs32(pressed.Y-rest.Y) > .01 ||
 		abs32(pressed.W-rest.W) > .01 || abs32(pressed.H-rest.H) > .01 {
 		t.Fatalf("外观键按下时几何变了：rest=%+v pressed=%+v", rest, pressed)
 	}
-	tt.Release(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.Release(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Advance(100 * time.Millisecond)
 	if !a.ShowAppearance {
 		t.Fatal("appearance trigger no longer opens the popover")
@@ -483,7 +483,7 @@ func TestAppearanceAutoControl(t *testing.T) {
 	if !ok {
 		t.Fatal("missing appearance trigger")
 	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
@@ -661,7 +661,7 @@ func TestAppearanceSystemControl(t *testing.T) {
 	if !ok {
 		t.Fatal("missing appearance trigger")
 	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)

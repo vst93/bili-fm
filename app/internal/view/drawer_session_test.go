@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // TestBackToDrawerReloadsOnlyInvalidatedSource 钉住返回上一层的两种语义：
@@ -24,8 +26,8 @@ func TestBackToDrawerReloadsOnlyInvalidatedSource(t *testing.T) {
 		l.Initialized = true
 		l.Cards = []Card{{Bvid: "BVkeep1"}, {Bvid: "BVkeep2"}}
 		l.Page = 4
-		l.GridScroll.Y = 320
-		l.Scroll.Y = 180
+		l.GridScroll.ScrollTo(0, 320)
+		l.Scroll.ScrollTo(0, 180)
 		a.Drawer = "favorite"
 		a.BrowseTo(&Info{Bvid: "BVparts"})
 
@@ -39,9 +41,9 @@ func TestBackToDrawerReloadsOnlyInvalidatedSource(t *testing.T) {
 		if reloads != 0 {
 			t.Fatalf("已初始化来源被重拉：reloads=%d", reloads)
 		}
-		if len(l.Cards) != 2 || l.Page != 4 || l.GridScroll.Y != 320 || l.Scroll.Y != 180 {
+		if len(l.Cards) != 2 || l.Page != 4 || l.GridScroll.Y() != 320 || l.Scroll.Y() != 180 {
 			t.Fatalf("返回后会话状态丢失：cards=%d page=%d grid=%v scroll=%v",
-				len(l.Cards), l.Page, l.GridScroll.Y, l.Scroll.Y)
+				len(l.Cards), l.Page, l.GridScroll.Y(), l.Scroll.Y())
 		}
 	})
 
@@ -53,7 +55,7 @@ func TestBackToDrawerReloadsOnlyInvalidatedSource(t *testing.T) {
 		l.Initialized = true
 		l.Cards = []Card{{Bvid: "BVold"}}
 		l.Page = 4
-		l.GridScroll.Y = 320
+		l.GridScroll.ScrollTo(0, 320)
 		a.Drawer = "favorite"
 		a.BrowseTo(&Info{Bvid: "BVparts"})
 
@@ -220,17 +222,17 @@ func TestDrawerSessionPartsReturnRenderedAToBToASameScroll(t *testing.T) {
 			a.Act.Reload = func() { reloads++ }
 
 			tt := shellTesterSize(t, a, 800, 600)
-			tt.Scroll(400, 300, 0, 1200)
+			tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 1200)
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()
 
 			first, last := l.Grid.Visible()
-			if first <= 0 || l.GridScroll.Y <= 0 {
-				t.Fatalf("没有真正滚到列表中段：visible=%d..%d gridY=%v", first, last, l.GridScroll.Y)
+			if first <= 0 || l.GridScroll.Y() <= 0 {
+				t.Fatalf("没有真正滚到列表中段：visible=%d..%d gridY=%v", first, last, l.GridScroll.Y())
 			}
 			anchor := l.Cards[first*3].Bvid
 			anchorTitle := l.Cards[first*3].Title
-			scrollY := l.GridScroll.Y
+			scrollY := l.GridScroll.Y()
 			if !tt.HasText(anchorTitle) {
 				t.Fatalf("锚点卡片 %q 不在首屏文本里", anchorTitle)
 			}
@@ -273,7 +275,7 @@ func TestDrawerSessionPartsReturnRenderedAToBToASameScroll(t *testing.T) {
 			if got := l.Cards[first2*3].Bvid; got != anchor {
 				t.Fatalf("返回后可见锚点卡片变了：%q → %q", anchor, got)
 			}
-			if got := l.GridScroll.Y; got != scrollY {
+			if got := l.GridScroll.Y(); got != scrollY {
 				t.Fatalf("返回后滚动偏移变了：%v → %v", scrollY, got)
 			}
 			if !tt.HasText(anchorTitle) {
@@ -316,17 +318,17 @@ func TestDrawerSessionSectionAToBToASameScroll(t *testing.T) {
 				t.Fatalf("打开已初始化的动态触发了重拉：reloads=%d", reloads)
 			}
 
-			tt.Scroll(400, 300, 0, 1200)
+			tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 1200)
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()
 
 			first, last := l.Grid.Visible()
-			if first <= 0 || l.GridScroll.Y <= 0 {
-				t.Fatalf("没有真正滚到动态列表中段：visible=%d..%d gridY=%v", first, last, l.GridScroll.Y)
+			if first <= 0 || l.GridScroll.Y() <= 0 {
+				t.Fatalf("没有真正滚到动态列表中段：visible=%d..%d gridY=%v", first, last, l.GridScroll.Y())
 			}
 			anchor := l.Cards[first*3].Bvid
 			anchorTitle := l.Cards[first*3].Title
-			scrollY := l.GridScroll.Y
+			scrollY := l.GridScroll.Y()
 			if !tt.HasText(anchorTitle) {
 				t.Fatalf("锚点卡片 %q 不在首屏文本里", anchorTitle)
 			}
@@ -373,7 +375,7 @@ func TestDrawerSessionSectionAToBToASameScroll(t *testing.T) {
 			if got := l.Cards[first2*3].Bvid; got != anchor {
 				t.Fatalf("切回后可见锚点卡片变了：%q → %q", anchor, got)
 			}
-			if got := l.GridScroll.Y; got != scrollY {
+			if got := l.GridScroll.Y(); got != scrollY {
 				t.Fatalf("切回后滚动偏移变了：%v → %v", scrollY, got)
 			}
 			if !tt.HasText(anchorTitle) {
@@ -410,17 +412,17 @@ func TestDrawerSessionCloseSettledReopenRestoresSameScroll(t *testing.T) {
 				t.Fatalf("打开动态后 Drawer = %q，应为 feed", a.Drawer)
 			}
 
-			tt.Scroll(400, 300, 0, 1200)
+			tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 1200)
 			tt.Advance(200 * time.Millisecond)
 			tt.Frame()
 
 			first, last := l.Grid.Visible()
-			if first <= 0 || l.GridScroll.Y <= 0 {
-				t.Fatalf("没有真正滚到动态列表中段：visible=%d..%d gridY=%v", first, last, l.GridScroll.Y)
+			if first <= 0 || l.GridScroll.Y() <= 0 {
+				t.Fatalf("没有真正滚到动态列表中段：visible=%d..%d gridY=%v", first, last, l.GridScroll.Y())
 			}
 			anchor := l.Cards[first*3].Bvid
 			anchorTitle := l.Cards[first*3].Title
-			scrollY := l.GridScroll.Y
+			scrollY := l.GridScroll.Y()
 			if !tt.HasText(anchorTitle) {
 				t.Fatalf("锚点卡片 %q 不在首屏文本里", anchorTitle)
 			}
@@ -469,7 +471,7 @@ func TestDrawerSessionCloseSettledReopenRestoresSameScroll(t *testing.T) {
 			if got := l.Cards[first2*3].Bvid; got != anchor {
 				t.Fatalf("重开后可见锚点卡片变了：%q → %q", anchor, got)
 			}
-			if got := l.GridScroll.Y; got != scrollY {
+			if got := l.GridScroll.Y(); got != scrollY {
 				t.Fatalf("重开后滚动偏移变了：%v → %v", scrollY, got)
 			}
 			if !tt.HasText(anchorTitle) {

@@ -151,7 +151,7 @@ func TestSettingsMenuHover(t *testing.T) {
 	// 采样点取条目右侧 6px 处（文字靠左，这里只有底色）。
 	sx, sy := int(r.X+r.W-6), int(r.Y+r.H/2)
 	rest := grayAt(tst.Image(), sx, sy)
-	tst.Move(r.X+r.W-6, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W - 6, Y: r.Y + r.H/2})
 	tst.Frame()
 	hover := grayAt(tst.Image(), sx, sy)
 	t.Logf("条目右侧像素 静息=%d 悬停=%d", rest, hover)
@@ -165,7 +165,7 @@ func TestSettingsMenuHover(t *testing.T) {
 func TestSettingsMenuClosesOnOutsidePress(t *testing.T) {
 	_, tst := settingsProbe(t, 12)
 	menuRects(t, tst)
-	tst.ClickAt(500, 400)
+	tst.ClickAt(ui.Point{X: 500, Y: 400})
 	tst.Frame()
 	if _, ok := tst.Find("关于应用"); ok {
 		t.Fatal("点弹层外后面板没关")
@@ -388,7 +388,7 @@ func TestSettingsMenuShortWindowScrolls(t *testing.T) {
 	for _, h := range []int{300, 340} {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		tst := ui.NewTester(func() { a.Shell() }, 800, h)
+		tst := ui.NewTester(func() { a.Shell() }, 800, float32(h))
 		tst.Frame()
 		if err := tst.Click("设置"); err != nil {
 			t.Fatalf("h=%d 点设置键失败：%v", h, err)
@@ -416,10 +416,10 @@ func TestSettingsMenuShortWindowScrolls(t *testing.T) {
 				h, before, panel, fullH)
 		}
 		// 滚到底。
-		tst.Move(panel.X+panel.W/2, panel.Y+panel.H/2)
+		tst.MoveTo(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2})
 		tst.Frame()
 		for i := 0; i < 8; i++ {
-			tst.Wheel(panel.X+panel.W/2, panel.Y+panel.H/2, 0, 100)
+			tst.Wheel(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 100, false, 0)
 			tst.Advance(200 * time.Millisecond)
 		}
 		last, ok := accessVisibleRect(tst, "设置：顺着听")

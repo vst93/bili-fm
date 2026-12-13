@@ -25,9 +25,9 @@ func TestLyricsPanelHasNoBorder(t *testing.T) {
 		a.LyricsBgOpacity = 0
 		a.LyricsTextOpacity = 0
 		h := LyricsDisplayHeight(a.LyricsFontSize)
-		tt := ui.NewTester(func() { a.LyricsShell() }, 560, h)
+		tt := ui.NewTester(func() { a.LyricsShell() }, 560, float32(h))
 		if hover {
-			tt.Move(280, float32(h)/2)
+			tt.MoveTo(ui.Point{X: 280, Y: float32(h) / 2})
 		}
 		tt.Frame()
 		tt.Advance(200 * time.Millisecond)

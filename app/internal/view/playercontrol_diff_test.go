@@ -104,7 +104,7 @@ func TestSponsorButtonHoverRests(t *testing.T) {
 	// tooltip 有 600ms 悬停延迟且画在键外上方，不会盖到采样点。
 	sx, sy := int(b.X+4), int(b.Y+b.H/2)
 	rest := rgbAt(tst.Image(), sx, sy)
-	tst.Move(b.X+b.W/2, b.Y+b.H/2)
+	tst.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tst.Frame()
 	hov := rgbAt(tst.Image(), sx, sy)
 	t.Logf("恰饭键底色 静息=%v 悬停=%v", rest, hov)
@@ -125,10 +125,10 @@ func TestSponsorButtonPressOnlyScales(t *testing.T) {
 	}
 	sx, sy := int(b.X+4), int(b.Y+b.H/2)
 	rest := rgbAt(tst.Image(), sx, sy)
-	tst.Press(b.X+b.W/2, b.Y+b.H/2)
+	tst.Press(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, 0)
 	tst.Frame()
 	prs := rgbAt(tst.Image(), sx, sy)
-	tst.Release(b.X+b.W/2, b.Y+b.H/2)
+	tst.Release(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	t.Logf("恰饭键底色 静息=%v 按下=%v", rest, prs)
 	if rest != prs {
 		t.Errorf("恰饭键按下不应换底/画内压（原版不在 :active 特殊名单）：%v → %v", rest, prs)

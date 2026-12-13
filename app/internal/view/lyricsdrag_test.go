@@ -22,9 +22,9 @@ func TestLyricsGearDragSequence(t *testing.T) {
 	a.Act.MoveLyricsDrag = func() { moves++ }
 	a.Act.EndLyricsDrag = func() { ends++ }
 	a.Act.ToggleLyricsConfig = func() { toggles++ }
-	tst := ui.NewTester(func() { a.LyricsShell() }, 560, LyricsDisplayHeight(a.LyricsFontSize))
+	tst := ui.NewTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
 	tst.Frame()
-	tst.Move(280, 40)
+	tst.MoveTo(ui.Point{X: 280, Y: 40})
 	tst.Frame()
 	r, ok := tst.Find("桌面字幕设置")
 	if !ok {
@@ -32,7 +32,7 @@ func TestLyricsGearDragSequence(t *testing.T) {
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 
-	tst.Press(cx, cy)
+	tst.Press(ui.Point{X: cx, Y: cy}, 0)
 	tst.Frame()
 	if begins != 0 {
 		t.Fatalf("只按下没移动就调了 Begin（%d 次）：点一下设置键不该拖动窗口", begins)
@@ -41,7 +41,7 @@ func TestLyricsGearDragSequence(t *testing.T) {
 	// **向左**拖：无头测试里窗口不会跟着指针走（moveLyricsDrag 是替身），
 	// 往右拖会把指针带出窗口，设置键就不在布局里了 —— 那不是被测的行为。
 	for i := 1; i <= 4; i++ {
-		tst.Move(cx-float32(i)*5, cy)
+		tst.MoveTo(ui.Point{X: cx - float32(i)*5, Y: cy})
 		tst.Frame()
 	}
 	if begins != 1 {
@@ -54,7 +54,7 @@ func TestLyricsGearDragSequence(t *testing.T) {
 	if _, ok := tst.Find("桌面字幕设置"); !ok {
 		t.Fatal("拖动过程中设置键从布局里消失了（拖动会中断、松手收不到 End）")
 	}
-	tst.Release(cx-20, cy)
+	tst.Release(ui.Point{X: cx - 20, Y: cy})
 	tst.Frame()
 	if ends == 0 {
 		t.Fatal("松手后没有调 End（位置不会落盘）")
@@ -69,9 +69,9 @@ func TestLyricsGearDragSequence(t *testing.T) {
 
 	// 松手后再按一次、不动就松开：不该触发拖动，但**要**触发点击。
 	begins, ends, toggles = 0, 0, 0
-	tst.Press(cx, cy)
+	tst.Press(ui.Point{X: cx, Y: cy}, 0)
 	tst.Frame()
-	tst.Release(cx, cy)
+	tst.Release(ui.Point{X: cx, Y: cy})
 	tst.Frame()
 	tst.Frame()
 	if begins != 0 {
@@ -83,13 +83,13 @@ func TestLyricsGearDragSequence(t *testing.T) {
 
 	// 再拖一次：仍然只有拖动、没有点击（「吞掉点击」的标记不能残留成永久静音）。
 	begins, toggles = 0, 0
-	tst.Press(cx, cy)
+	tst.Press(ui.Point{X: cx, Y: cy}, 0)
 	tst.Frame()
 	for i := 1; i <= 4; i++ {
-		tst.Move(cx-float32(i)*5, cy)
+		tst.MoveTo(ui.Point{X: cx - float32(i)*5, Y: cy})
 		tst.Frame()
 	}
-	tst.Release(cx-20, cy)
+	tst.Release(ui.Point{X: cx - 20, Y: cy})
 	tst.Frame()
 	tst.Frame()
 	if begins != 1 {
@@ -100,9 +100,9 @@ func TestLyricsGearDragSequence(t *testing.T) {
 	}
 	// 松手后再点一下：点击必须恢复正常（标记不能卡住）。
 	toggles = 0
-	tst.Press(cx, cy)
+	tst.Press(ui.Point{X: cx, Y: cy}, 0)
 	tst.Frame()
-	tst.Release(cx, cy)
+	tst.Release(ui.Point{X: cx, Y: cy})
 	tst.Frame()
 	tst.Frame()
 	if toggles != 1 {

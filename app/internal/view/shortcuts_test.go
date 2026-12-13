@@ -86,7 +86,7 @@ func TestSpaceInSearchField(t *testing.T) {
 	if !focused {
 		t.Fatal("Tab 多次后焦点仍未落到搜索输入框上（找不到可编辑光标）")
 	}
-	tt.TypeKey(0, ui.KeySpace, " ")
+	tt.Key(0, ui.KeySpace)
 	tt.Frame()
 	if a.Query != " " {
 		t.Errorf("搜索框里按空格：Query=%q，想 %q", a.Query, " ")
@@ -228,34 +228,34 @@ func TestHeldKeySemantics(t *testing.T) {
 	tt := shellTester(t, a)
 
 	// 空格：按下 + 两次自动重复 → 只切一次。
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	tt.KeyRepeat(0, ui.KeySpace)
 	tt.KeyRepeat(0, ui.KeySpace)
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyRelease(0, ui.KeySpace)
 	tt.Frame()
 	if plays != 1 {
 		t.Errorf("按住空格：播放/暂停被切了 %d 次，想 1 次（自动重复应被 ShortcutRepeated 挡掉）", plays)
 	}
 
 	// ← →：按下 + 两次重复 → 各只跳一次。
-	tt.KeyDown(ui.KeyLeft)
+	tt.KeyPress(0, ui.KeyLeft)
 	tt.KeyRepeat(0, ui.KeyLeft)
 	tt.KeyRepeat(0, ui.KeyLeft)
-	tt.KeyUp(ui.KeyLeft)
+	tt.KeyRelease(0, ui.KeyLeft)
 	tt.Frame()
-	tt.KeyDown(ui.KeyRight)
+	tt.KeyPress(0, ui.KeyRight)
 	tt.KeyRepeat(0, ui.KeyRight)
-	tt.KeyUp(ui.KeyRight)
+	tt.KeyRelease(0, ui.KeyRight)
 	tt.Frame()
 	if prev != 1 || next != 1 {
 		t.Errorf("按住方向键：prev=%d next=%d，想各 1 次（切集是动作，不吃重复）", prev, next)
 	}
 
 	// ↑：按下 + 两次重复 → 音量连续加三档（步进，吃重复）。
-	tt.KeyDown(ui.KeyUp)
+	tt.KeyPress(0, ui.KeyUp)
 	tt.KeyRepeat(0, ui.KeyUp)
 	tt.KeyRepeat(0, ui.KeyUp)
-	tt.KeyUp(ui.KeyUp)
+	tt.KeyRelease(0, ui.KeyUp)
 	tt.Frame()
 	if want := 0.65; vol < want-0.001 || vol > want+0.001 {
 		t.Errorf("按住 ↑ 三下：音量 = %v，想 %v（步进应吃自动重复）", vol, want)

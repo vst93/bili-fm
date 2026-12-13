@@ -234,7 +234,7 @@ func TestPlaylistDeleteAlwaysReserved(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到长分集名")
 	}
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Frame()
 	hover, ok := tt.Find(long)
 	if !ok {
@@ -290,7 +290,7 @@ func TestPlaylistDeleteFadesIn(t *testing.T) {
 		return (c[0]*299 + c[1]*587 + c[2]*114) / 1000
 	}
 	restLum := darkest()
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Advance(300 * time.Millisecond) // 推过 150ms 删除键淡入（v0.5.5 冻结时钟）
 	tt.Frame()
 	hoverLum := darkest()
@@ -370,8 +370,8 @@ func TestPlaylistRowDimsWhileDragging(t *testing.T) {
 	rest := lum(p1)
 	// 起拖：按在封面（非可选文本）上，横向拖 >4 DIP。拖到窗口右缘，避开
 	// 跟着指针的拖拽副本对测量区域的覆盖。
-	tt.Press(p1.X-40, (p1.Y+t1.Y+t1.H)/2)
-	tt.Move(790, (p1.Y+t1.Y+t1.H)/2)
+	tt.Press(ui.Point{X: p1.X - 40, Y: (p1.Y + t1.Y + t1.H) / 2}, 0)
+	tt.MoveTo(ui.Point{X: 790, Y: (p1.Y + t1.Y + t1.H) / 2})
 	tt.Frame()
 	p1b, ok := tt.Find("P1")
 	if !ok {
@@ -609,7 +609,7 @@ func TestPlaylistRowHoverTransition(t *testing.T) {
 	}
 
 	rest := blueness()
-	tst.Move(part.X+part.W/2, part.Y+part.H/2)
+	tst.MoveTo(ui.Point{X: part.X + part.W/2, Y: part.Y + part.H/2})
 	enter := blueness() // 移入当帧（elapsed = 0）
 	tst.Advance(60 * time.Millisecond)
 	mid := blueness()
@@ -631,7 +631,7 @@ func TestPlaylistRowHoverTransition(t *testing.T) {
 		t.Errorf("60ms 中点 %.1f 不在常态 %.1f 与悬停 %.1f 之间 —— 过渡没走完一半", mid, rest, hover)
 	}
 	// 回落同样走过渡。
-	tst.Move(part.X+part.W/2, part.Y-120)
+	tst.MoveTo(ui.Point{X: part.X + part.W/2, Y: part.Y - 120})
 	leave := blueness()
 	tst.Advance(300 * time.Millisecond)
 	back := blueness()
@@ -705,7 +705,7 @@ func TestPlaylistPrefetchTouchesVisibleAndCancelsOffscreen(t *testing.T) {
 	}
 
 	// 滚到列表远处：首屏缩略图已滚出预取窗口，排队中的请求应被取消。
-	tt.Scroll(490, 400, 0, 100000)
+	tt.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tt.Frame()
 	if !asked.canceledURL("cover0") {
 		t.Fatal("滚出预取窗口后 cover0 应被 Cancel（否则屏外缩略图仍会下载/解码）")

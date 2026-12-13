@@ -230,7 +230,7 @@ func TestPlayerBarHoverTurnsIconBlue(t *testing.T) {
 		return best
 	}
 	rest := blueness()
-	tst.Move(r.X+r.W/2, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	hover := blueness()

@@ -88,13 +88,13 @@ func TestPlayerMuteSurfaceTokens(t *testing.T) {
 // 上的颜色完全一致（取样点避开悬停 tooltip 覆盖的顶部几行）。
 func TestPlayerMuteHoverKeepsSurface(t *testing.T) {
 	_, tst := playerBarProbe(t, func(a *App) { a.ShowVolume = true })
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Frame()
 	rect := playerMuteRect(t, tst)
 	tst.Frame()
 	rest := sampleFill(tst.Image(), rect)
 
-	tst.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tst.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tst.Frame()
 	tst.Frame()
 	hoverRect := playerMuteRect(t, tst)
@@ -183,7 +183,7 @@ func TestPlayerMuteCheckedWired(t *testing.T) {
 func TestPlayerMuteActiveTurnsBlue(t *testing.T) {
 	_, off := playerBarProbe(t, func(a *App) { a.ShowVolume = true })
 	offRect := playerMuteRect(t, off)
-	off.Move(-1, -1)
+	off.MoveTo(ui.Point{X: -1, Y: -1})
 	off.Frame()
 
 	_, on := playerBarProbe(t, func(a *App) {
@@ -191,7 +191,7 @@ func TestPlayerMuteActiveTurnsBlue(t *testing.T) {
 		a.Muted = true
 	})
 	onRect := playerMuteRect(t, on)
-	on.Move(-1, -1)
+	on.MoveTo(ui.Point{X: -1, Y: -1})
 	on.Frame()
 
 	core := func(img *image.RGBA, r ui.Rect) [3]int {

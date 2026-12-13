@@ -53,7 +53,7 @@ func gridProbe(t *testing.T, width, height, n int, loading bool) *ui.Tester {
 	l.Cards = cards
 	l.Loading = loading
 	a.Drawer = "feed"
-	tst := ui.NewTester(func() { a.Shell() }, width, height)
+	tst := ui.NewTester(func() { a.Shell() }, float32(width), float32(height))
 	// 头两帧让抽屉入场动画停稳、行高量出来（相对位置不受动画影响，
 	// 但量出来的行高决定后面几排落在哪）。
 	tst.Frame()
@@ -193,7 +193,7 @@ func skeletonProbe(width, height int) *ui.Tester {
 		c := ui.Current()
 		c.Root().Style(s.Background(s.Hex("#ffffff")))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 24)).Children(func() { a.skeletonGrid() })
-	}, width, height)
+	}, float32(width), float32(height))
 }
 
 // skeletonCols 无头量一次骨架屏有几列（扫第一排封面的那条带）。

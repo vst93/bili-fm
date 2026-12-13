@@ -5,6 +5,8 @@ import (
 	"time"
 
 	s "github.com/egoist/mygo/style"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // TestTopToolStyleFor 钉住搜索药丸两类小键（.top-tool-btn / .search-submit-btn）
@@ -102,7 +104,7 @@ func TestSectionButtonHoverTurnsBlue(t *testing.T) {
 		return darkestIn(tt.Image(), int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H))
 	}
 	rest := inRect()
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	hover := inRect()
@@ -134,7 +136,7 @@ func TestAvatarHoverShadow(t *testing.T) {
 	}
 	px, py := int(r.X+r.W/2), int(r.Y+r.H+3)
 	rest := rgbAt(tt.Image(), px, py)
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	hover := rgbAt(tt.Image(), px, py)

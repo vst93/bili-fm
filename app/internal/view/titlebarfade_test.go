@@ -55,11 +55,11 @@ func TestTitleBarRevealFades(t *testing.T) {
 	}
 	want(0.52, 0, 0.7, 0.32, "静息态")
 
-	tt.Move(500, 18) // 指针落到标题栏上
+	tt.MoveTo(ui.Point{X: 500, Y: 18}) // 指针落到标题栏上
 	tt.Frame()
 	want(0.78, 1, 1, 0.82, "唤出态")
 
-	tt.Move(500, 400) // 移开
+	tt.MoveTo(ui.Point{X: 500, Y: 400}) // 移开
 	tt.Frame()
 	want(0.52, 0, 0.7, 0.32, "移开后")
 }
@@ -211,7 +211,7 @@ func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
 		t.Fatal("标题栏里找不到「设置」键")
 	}
 	targets = nil
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	sawOne := false
 	for _, v := range targets {
@@ -244,7 +244,7 @@ func TestMiniControlFadeHonorsReduceMotion(t *testing.T) {
 		a := NewApp(func() {})
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
-		tt := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tt := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tt.SetPreferences(ui.Preferences{ReduceMotion: reduce})
 		seen = nil
 		tt.Frame()

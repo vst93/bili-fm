@@ -109,7 +109,7 @@ func videoChromeProbe(t *testing.T, w, h int) (*VideoChrome, *videoStubPlayer, *
 		Pl:    pl,
 		Win:   win,
 	}
-	tt := ui.NewTester(func() { ch.View() }, w, h)
+	tt := ui.NewTester(func() { ch.View() }, float32(w), float32(h))
 	tt.Frame()
 	return ch, pl, win, tt
 }
@@ -137,7 +137,7 @@ func TestVideoChromeAutoHide(t *testing.T) {
 		t.Errorf("静止 3.5s 后控件条仍可见（alpha=%v）", ch.idle.alpha)
 	}
 	// 移动指针：立刻开始浮出，并在 140ms 内到 1。
-	tt.Move(200, 200)
+	tt.MoveTo(ui.Point{X: 200, Y: 200})
 	tt.Frame()
 	if ch.idle.alpha <= 0 {
 		t.Fatalf("移动指针后控件条没有浮出（alpha=%v）", ch.idle.alpha)
@@ -167,7 +167,7 @@ func TestVideoChromeAutoHideFullScreen(t *testing.T) {
 	if ch.idle.alpha != 0 {
 		t.Errorf("全屏下静止 4s 控件条没收起（alpha=%v）", ch.idle.alpha)
 	}
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	tt.Frame()
 	if ch.idle.alpha <= 0 {
 		t.Error("全屏下移动指针控件条没有浮出")
@@ -180,7 +180,7 @@ func TestVideoChromeHoldOnBarHover(t *testing.T) {
 	ch, _, _, tt := videoChromeProbe(t, 640, 360)
 	w, h := float32(640), float32(360)
 	// 控件条中心（离底 10 + 44/2）。
-	tt.Move(w/2, h-videoInset-videoChromeBarH/2)
+	tt.MoveTo(ui.Point{X: w / 2, Y: h - videoInset - videoChromeBarH/2})
 	tt.Frame()
 	if !ch.barHover {
 		t.Fatalf("指针在控件条上，barHover 应为真（alpha=%v）", ch.idle.alpha)
@@ -200,7 +200,7 @@ func TestVideoChromeHiddenIgnoresInput(t *testing.T) {
 		t.Fatalf("控件条没收起（alpha=%v）", ch.idle.alpha)
 	}
 	before := pl.pauses
-	tt.ClickAt(320, 180) // 画面正中
+	tt.ClickAt(ui.Point{X: 320, Y: 180}) // 画面正中
 	tt.Advance(videoDoubleClick)
 	if pl.pauses == before {
 		t.Error("控件条收起后点画面没有触发播放/暂停")
@@ -214,7 +214,7 @@ func TestVideoChromeHiddenIgnoresInput(t *testing.T) {
 func TestVideoChromeClickArbitration(t *testing.T) {
 	ch, pl, win, tt := videoChromeProbe(t, 640, 360)
 	// 单击：动作延后到双击窗口结束才执行。
-	tt.ClickAt(320, 180)
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
 	if pl.pauses != 0 {
 		t.Fatalf("单击立刻切了播放（应等 %v 的双击窗口）", videoDoubleClick)
 	}
@@ -225,8 +225,8 @@ func TestVideoChromeClickArbitration(t *testing.T) {
 	// 双击：只切全屏，不再切播放。（两次双击之间要越过系统的双击间隔
 	// 500ms，否则第三、四下会被算成三连击 / 四连击，mygo 不再报 DoubleClicked。）
 	tt.Advance(600 * time.Millisecond)
-	tt.ClickAt(320, 180)
-	tt.ClickAt(320, 180)
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
 	tt.Advance(videoDoubleClick + 20*time.Millisecond)
 	if win.sets != 1 || !win.full {
 		t.Errorf("双击没有进入全屏（sets=%d full=%v）", win.sets, win.full)
@@ -236,8 +236,8 @@ func TestVideoChromeClickArbitration(t *testing.T) {
 	}
 	// 再双击：退出全屏。
 	tt.Advance(600 * time.Millisecond)
-	tt.ClickAt(320, 180)
-	tt.ClickAt(320, 180)
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
 	tt.Advance(videoDoubleClick + 20*time.Millisecond)
 	if win.full {
 		t.Error("再双击没有退出全屏")

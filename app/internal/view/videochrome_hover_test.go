@@ -22,10 +22,10 @@ func TestVideoChromeHoverDoesNotStealTimer(t *testing.T) {
 		t.Fatalf("找不到设置键")
 	}
 	// 指针停在按钮上（悬停材质过渡靠别的帧带着推进，这里不排帧）。
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	// 指针离开控件条、静止超过阈值：控件条必须能正常淡出到底。
-	tt.Move(320, 120)
+	tt.MoveTo(ui.Point{X: 320, Y: 120})
 	tt.Frame()
 	tt.Advance(videoChromeIdleDelay + videoChromeHideFade + 100*time.Millisecond)
 	tt.Frame()
@@ -41,7 +41,7 @@ func TestVideoChromeHoverDoesNotStealTimer(t *testing.T) {
 func TestVideoChromeChromeNeverStarvesPointer(t *testing.T) {
 	ch, pl, _, tt := videoChromeProbe(t, 640, 360)
 	// 让淡出开始（指针离开、静止超时），但只走一小段。
-	tt.Move(320, 120)
+	tt.MoveTo(ui.Point{X: 320, Y: 120})
 	tt.Advance(videoChromeIdleDelay + 40*time.Millisecond)
 	tt.Frame()
 	if ch.idle.alpha >= 1 {
@@ -49,7 +49,7 @@ func TestVideoChromeChromeNeverStarvesPointer(t *testing.T) {
 	}
 	mid := ch.idle.alpha
 	// 淡出途中把指针移回控件条并停住。
-	tt.Move(320, 360-videoInset-videoChromeBarH/2)
+	tt.MoveTo(ui.Point{X: 320, Y: 360 - videoInset - videoChromeBarH/2})
 	low := mid
 	for i := 0; i < 20; i++ {
 		tt.Advance(16 * time.Millisecond)
@@ -70,7 +70,7 @@ func TestVideoChromeChromeNeverStarvesPointer(t *testing.T) {
 		t.Fatalf("找不到播放键")
 	}
 	before := pl.pauses
-	tt.ClickAt(key.X+key.W/2, key.Y+key.H/2)
+	tt.ClickAt(ui.Point{X: key.X + key.W/2, Y: key.Y + key.H/2})
 	tt.Frame()
 	if pl.pauses == before {
 		t.Error("栏可见时点播放键没有反应（输入被饿死）")
@@ -84,7 +84,7 @@ func TestVideoChromeFadeKeepsHoverChain(t *testing.T) {
 	ch, _, _, tt := videoChromeProbe(t, 640, 360)
 	bar := float32(360) - videoInset - videoChromeBarH/2
 	// 指针停在栏上，把时间推过静置阈值：hold 应当兜住，alpha 不掉。
-	tt.Move(320, bar)
+	tt.MoveTo(ui.Point{X: 320, Y: bar})
 	tt.Frame()
 	for i := 0; i < 40; i++ {
 		tt.Advance(50 * time.Millisecond)

@@ -68,20 +68,14 @@ func TestToastTransition(t *testing.T) {
 		t.Errorf("toastEnterDuration = %v，应为 300ms（原版 duration-300）", toastEnterDuration)
 	}
 	tr := toastTransition()
-	if tr.Duration != toastEnterDuration {
-		t.Errorf("时长 = %v，应为 %v", tr.Duration, toastEnterDuration)
+	if tr.Animation.Duration != toastEnterDuration {
+		t.Errorf("时长 = %v，应为 %v", tr.Animation.Duration, toastEnterDuration)
 	}
 	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-	for name, m := range map[string]*ui.Motion{"Enter": tr.Enter, "Exit": tr.Exit} {
-		if m == nil {
-			t.Fatalf("%s 为空", name)
-		}
-		if m.Y != -8 {
-			t.Errorf("%s 的 Y = %v，应为 -8（上方 8px 的 -translate-y-2）", name, m.Y)
-		}
-		if m.Opacity != 0 {
-			t.Errorf("%s 的不透明度 = %v，应为 0（从/到透明）", name, m.Opacity)
-		}
+	// 1.0：入场/出场起点是 s.Enter(s.Opacity(0), s.Y(-8)) / s.Exit(…) 属性
+	//（见 toastViewport），过渡体只负责动画哪些属性。
+	if !tr.Opacity || !tr.Position {
+		t.Errorf("过渡体应动画 Opacity 与 Position（上方 8px 淡入/淡出），得到 %+v", *tr)
 	}
 }
 
@@ -250,11 +244,9 @@ func TestToastFadesIn(t *testing.T) {
 
 	// 反证：去掉 Enter 后，同一位置首帧就完全显形。
 	// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-	toastTransition = func() ui.ElementTransition {
-		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-		return ui.ElementTransition{Duration: toastEnterDuration,
-			Exit: &ui.Motion{Y: -8, Opacity: 0}}
-	}
+	origEnter := toastEnterAttr
+	toastEnterAttr = func() s.Attr { return s.Enter() }
+	defer func() { toastEnterAttr = origEnter }()
 	tst2, r2 := build()
 	bx0, by0, bx1, by1 := box(r2)
 	if solid := countDark(tst2.Image(), bx0, by0, bx1, by1); solid <= 2 {

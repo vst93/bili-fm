@@ -172,7 +172,7 @@ func ambientSampleAmbient(t *testing.T, w, h int, premium, ambient bool) *image.
 		a.Ambient = ambient
 		a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#808080"))).Children(func() { a.ambient() })
-	}, w, h)
+	}, float32(w), float32(h))
 	tst.Frame()
 	return tst.Image()
 }
@@ -330,7 +330,7 @@ func TestAmbientFadeToOffIsAnimated(t *testing.T) {
 		a.Ambient = on
 		a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#808080"))).Children(func() { a.ambient() })
-	}, w, h)
+	}, float32(w), float32(h))
 	tst.Frame()
 	x, y := float32(w/2), float32(h/2)
 	sample := func() float32 {

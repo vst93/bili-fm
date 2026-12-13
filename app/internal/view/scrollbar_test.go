@@ -49,9 +49,8 @@ func TestKeepScrollbarsShowsWithoutHover(t *testing.T) {
 			// 背景必须由**父容器**铺：直接并列一个 Fill() 的 Box 会把列表挤到
 			// 可视区之外（列表的高度变成 0，什么都画不出来）。
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff"))).Children(func() {
-				// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-				st := &ui.ListState{}
-				ui.List(st, 40, func(i int) {
+				st := &listState{}
+				listRows(st, 40, func(i int) {
 					ui.Box().Style(s.Width(s.Fill), s.Height(30), s.Background(s.Hex("#e2e8f0")))
 				}).Style(s.Width(s.Fill), s.Grow(1)).KeepScrollbars(keep)
 			})

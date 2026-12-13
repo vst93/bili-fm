@@ -92,9 +92,9 @@ func playerPressRender(t *testing.T, label, action string) (*image.RGBA, ui.Rect
 	}
 	switch action {
 	case "press":
-		tt.Press(r.X+r.W/2, r.Y+r.H/2)
+		tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 	case "hover":
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	tt.Frame()
 	return tt.Image(), r

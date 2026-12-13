@@ -176,7 +176,7 @@ func TestPlayerRimConicDirection(t *testing.T) {
 
 	on, tstOn := playerBarProbe(t, nil)
 	_ = on
-	tstOn.Move(-1, -1)
+	tstOn.MoveTo(ui.Point{X: -1, Y: -1})
 	tstOn.Frame()
 	r, imgOn := box(tstOn, "音量")
 
@@ -184,7 +184,7 @@ func TestPlayerRimConicDirection(t *testing.T) {
 	defer func() { paintPlayerRimConicFn = orig }()
 	paintPlayerRimConicFn = func(p *ui.Painter, r ui.Rect, radius, opacity float32) {}
 	_, tstOff := playerBarProbe(t, nil)
-	tstOff.Move(-1, -1)
+	tstOff.MoveTo(ui.Point{X: -1, Y: -1})
 	tstOff.Frame()
 	imgOff := tstOff.Image()
 
@@ -726,7 +726,7 @@ func playerRimBandApprox(p *ui.Painter, r ui.Rect, radius, opacity float32) {
 func TestPlayerRimDisabledFlattens(t *testing.T) {
 	on, tstOn := playerBarProbe(t, nil)
 	_ = on
-	tstOn.Move(-1, -1)
+	tstOn.MoveTo(ui.Point{X: -1, Y: -1})
 	tstOn.Frame()
 	r, ok := tstOn.Find("音量")
 	if !ok {
@@ -738,7 +738,7 @@ func TestPlayerRimDisabledFlattens(t *testing.T) {
 	defer func() { playerRimOpacityFn = orig }()
 	playerRimOpacityFn = func(bool, bool) float32 { return 0 }
 	_, tstOff := playerBarProbe(t, nil)
-	tstOff.Move(-1, -1)
+	tstOff.MoveTo(ui.Point{X: -1, Y: -1})
 	tstOff.Frame()
 	boxOff := edgeLumaSum(tstOff.Image(), r)
 
@@ -872,7 +872,7 @@ func TestPlayerIconShadowAddsWhite(t *testing.T) {
 
 	on, tstOn := playerBarProbe(t, nil)
 	_ = on
-	tstOn.Move(-1, -1)
+	tstOn.MoveTo(ui.Point{X: -1, Y: -1})
 	tstOn.Frame()
 	r, ok := tstOn.Find("音量")
 	if !ok {
@@ -886,7 +886,7 @@ func TestPlayerIconShadowAddsWhite(t *testing.T) {
 		return b
 	}
 	_, tstOff := playerBarProbe(t, nil)
-	tstOff.Move(-1, -1)
+	tstOff.MoveTo(ui.Point{X: -1, Y: -1})
 	tstOff.Frame()
 	withoutShadow := boxLuma(tstOff.Image(), r)
 
@@ -1137,7 +1137,7 @@ func TestPlayerChromaticFollowsRimOpacity(t *testing.T) {
 			c.Root().Style(style.Background(style.Hex("#ffffff")))
 			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(side), style.Height(side), style.Radius(radius)).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerChromatic(p, r, radius, opacity) })
-		}, side+20, side+20)
+		}, float32(side+20), float32(side+20))
 		tst.Frame()
 		img := tst.Image()
 		return 255 - float64(img.RGBAAt(10+side/2, 10-1).R)
@@ -1163,7 +1163,7 @@ func TestPlayerChromaticHalfPixelAlpha(t *testing.T) {
 		c.Root().Style(style.Background(style.Hex("#000000")))
 		ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(side), style.Height(side), style.Radius(radius)).
 			Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerChromatic(p, r, radius, 1) })
-	}, side+20, side+20)
+	}, float32(side+20), float32(side+20))
 	tst.Frame()
 	got := int(tst.Image().RGBAAt(10+side/2, 10+side).R)
 	t.Logf("暖边在纯黑底上的 R = %d（半像素补偿应 ≈64，不乘则 ≈128）", got)

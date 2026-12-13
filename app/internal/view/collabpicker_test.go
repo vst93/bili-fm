@@ -312,7 +312,7 @@ func TestCollabMenuHover(t *testing.T) {
 	}
 	sx, sy := int(r.X+r.W-6), int(r.Y+r.H/2)
 	rest := grayAt(tt.Image(), sx, sy)
-	tt.Move(r.X+r.W-6, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W - 6, Y: r.Y + r.H/2})
 	tt.Frame()
 	hover := grayAt(tt.Image(), sx, sy)
 	t.Logf("条目右侧像素 静息=%d 悬停=%d", rest, hover)
@@ -352,7 +352,7 @@ func TestCollabTriggerTurnsBlueWhenOpen(t *testing.T) {
 func TestCollabMenuClosesOnOutsidePress(t *testing.T) {
 	a, tt := collabProbe(t, 12)
 	openCollab(t, tt)
-	tt.ClickAt(20, 400)
+	tt.ClickAt(ui.Point{X: 20, Y: 400})
 	tt.Frame()
 	if a.CollabOpen {
 		t.Fatal("点面板外后面板没关")

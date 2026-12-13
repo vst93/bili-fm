@@ -55,17 +55,17 @@ type headerShot struct {
 // 返回快照。动画用 Advance 推到稳态（v0.5.5 起 Tester 的时钟是冻结的）。
 func headerRender(t *testing.T, tst *ui.Tester, label, state string) headerShot {
 	t.Helper()
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Advance(250 * time.Millisecond)
 	r := mustFind(t, tst, label)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	switch state {
 	case "hover", "press":
-		tst.Move(cx, cy)
+		tst.MoveTo(ui.Point{X: cx, Y: cy})
 		tst.Advance(250 * time.Millisecond)
 	}
 	if state == "press" {
-		tst.Press(cx, cy)
+		tst.Press(ui.Point{X: cx, Y: cy}, 0)
 		tst.Advance(250 * time.Millisecond)
 	}
 	r = mustFind(t, tst, label)
@@ -74,8 +74,8 @@ func headerRender(t *testing.T, tst *ui.Tester, label, state string) headerShot 
 		// 键的动作在 Release 时触发（关闭抽屉 / 清空列表等）。先把指针移出控件
 		// 再松手：框架按「在别处松开」取消这次点击，不改变生产事件行为，只为
 		// 对照图保留同一场景（不让真实动作改掉 fixture）。
-		tst.Move(-1, -1)
-		tst.Release(-1, -1)
+		tst.MoveTo(ui.Point{X: -1, Y: -1})
+		tst.Release(ui.Point{X: -1, Y: -1})
 		tst.Advance(250 * time.Millisecond)
 	}
 	return shot
@@ -274,10 +274,10 @@ func TestHeaderActionReducedMotionSnaps(t *testing.T) {
 	}
 	// 同一帧里悬停后的填充亮度：减少动态效果 → 已是悬停色；否则仍是常态色。
 	sample := func(tst *ui.Tester) float64 {
-		tst.Move(-1, -1)
+		tst.MoveTo(ui.Point{X: -1, Y: -1})
 		tst.Advance(250 * time.Millisecond)
 		r := mustFind(t, tst, "播放全部")
-		tst.Move(r.X+r.W/2, r.Y+r.H/2)
+		tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tst.Frame() // 只推一帧：过渡曲线 t=0
 		return headerBand(t, headerShot{img: tst.Image(), r: r}, 0.45, 0.55)
 	}
@@ -303,7 +303,7 @@ func TestActiveTabHoverStaysSelected(t *testing.T) {
 			if d := absF(float32(headerBand(t, hover, 0.45, 0.55) - headerBand(t, rest, 0.45, 0.55))); d < 1.5 {
 				t.Errorf("%s：选中 tab 悬停填充亮度只差 %.2f", mode, d)
 			}
-			if info, ok := tst.Access("综合"); !ok || !info.Selected {
+			if info, ok := tst.AccessNamed("综合"); !ok || !info.Selected {
 				t.Errorf("%s：悬停后「综合」丢了选中态：%+v ok=%v", mode, info, ok)
 			}
 		})
@@ -343,7 +343,7 @@ func TestHeaderContactSheet(t *testing.T) {
 			// 用新的 tester：上面 press 那一下已经把鼠标焦点留在了键上，
 			// Focused 会立即可见但 FocusVisible 仍为假，画不出焦点环。
 			ftst := headerProbe(t, sc.build())
-			ftst.Move(-1, -1)
+			ftst.MoveTo(ui.Point{X: -1, Y: -1})
 			ftst.Frame()
 			// Tab 预算内到不了目标就 fail：否则写下的是一张没有焦点环的图，
 			// 人工对照会默默接受错误画面。

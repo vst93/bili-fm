@@ -131,13 +131,13 @@ func TestCardGlowFollowsPointer(t *testing.T) {
 	aPt := [2]int{60, 60}
 	bPt := [2]int{190, 90}
 
-	tst.Move(float32(aPt[0]), float32(aPt[1]))
+	tst.MoveTo(ui.Point{X: float32(aPt[0]), Y: float32(aPt[1])})
 	tst.Advance(200 * time.Millisecond) // 光晕 120ms 渐显（原版 opacity .12s）
 	imgA := tst.Image()
 	aa := grayAt(imgA, aPt[0], aPt[1])
 	ba := grayAt(imgA, bPt[0], bPt[1])
 
-	tst.Move(float32(bPt[0]), float32(bPt[1]))
+	tst.MoveTo(ui.Point{X: float32(bPt[0]), Y: float32(bPt[1])})
 	tst.Advance(200 * time.Millisecond)
 	imgB := tst.Image()
 	ab := grayAt(imgB, aPt[0], aPt[1])
@@ -157,7 +157,7 @@ func TestCardGlowFollowsPointer(t *testing.T) {
 	// 指针移出卡片：光晕渐隐（原版 `transition: opacity .12s ease`，渐隐本身
 	// 由 TestCardGlowFadesOut 逐帧钉）。这里量的是渐隐结束后两点只剩卡片底色 ——
 	// 渐隐期间圆心停在离开处，A 点距离开点 133px、几乎照不到光，只能等它走完。
-	tst.Move(280, 240)
+	tst.MoveTo(ui.Point{X: 280, Y: 240})
 	tst.Advance(200 * time.Millisecond)
 	out := tst.Image()
 	oa := grayAt(out, aPt[0], aPt[1])
@@ -192,10 +192,10 @@ func TestCardGlowFadesOut(t *testing.T) {
 		tst, box := cardGlowProbe(t)
 		cx, cy := int(box.X+box.W/2), int(box.Y+box.H/2)
 		var out [4]float32
-		tst.Move(float32(cx), float32(cy))
+		tst.MoveTo(ui.Point{X: float32(cx), Y: float32(cy)})
 		tst.Advance(200 * time.Millisecond)
 		out[0] = float32(grayAt(tst.Image(), cx, cy))
-		tst.Move(box.X+box.W+60, box.Y+box.H+60) // 移出卡片
+		tst.MoveTo(ui.Point{X: box.X + box.W + 60, Y: box.Y + box.H + 60}) // 移出卡片
 		out[1] = float32(grayAt(tst.Image(), cx, cy))
 		tst.Advance(60 * time.Millisecond)
 		out[2] = float32(grayAt(tst.Image(), cx, cy))
@@ -250,7 +250,7 @@ func TestCardGlowReduceMotion(t *testing.T) {
 		old(p, box, spec, cx, cy, radius, opacity)
 	}
 	tst, box := cardGlowProbe(t)
-	tst.Move(box.X+box.W/2, box.Y+box.H/2)
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tst.Advance(200 * time.Millisecond)
 	if painted == 0 {
 		t.Fatal("常态悬停时没画光晕（radialPaint 未被调用）")
@@ -333,13 +333,13 @@ func TestCardPressRendered(t *testing.T) {
 		return sum / float32(n)
 	}
 	rest := patch()
-	tst.Move(box.X+box.W/2, box.Y+box.H/2)
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tst.Advance(200 * time.Millisecond) // 光晕渐显完再量悬停亮度
 	hover := patch()
-	tst.Press(box.X+box.W/2, box.Y+box.H/2)
+	tst.Press(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}, 0)
 	tst.Frame()
 	pressed := patch()
-	tst.Release(box.X+box.W/2, box.Y+box.H/2)
+	tst.Release(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	tst.Frame()
 	released := patch()
 	t.Logf("左上亮度 常态=%.1f 悬停=%.1f 按下=%.1f 松开=%.1f", rest, hover, pressed, released)

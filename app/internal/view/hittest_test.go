@@ -69,14 +69,14 @@ func TestDiscCornersAreNotClickable(t *testing.T) {
 		t.Fatal("找不到唱片（标签「播放」）")
 	}
 	// 圆心：应该能点。
-	tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.ClickAt(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	if plays != 1 {
 		t.Fatalf("点唱片圆心：plays = %d，想 1", plays)
 	}
 	// 右上角内侧 2px（方盒内、圆外）：不该触发。
 	cornerX, cornerY := rect.X+rect.W-2, rect.Y+2
-	tt.ClickAt(cornerX, cornerY)
+	tt.ClickAt(ui.Point{X: cornerX, Y: cornerY})
 	tt.Frame()
 	if plays != 1 {
 		t.Fatalf("点唱片方盒的右上角（圆外）：plays = %d，想仍是 1（不该误触）", plays)

@@ -26,7 +26,8 @@ func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 	}, 800, 600)
 	// 滚动落定窗口用无头测试的虚拟时钟，避免依赖真实时间。
 	oldNow := scrollHoldNow
-	scrollHoldNow = tt.Now
+	clk := newTesterClock()
+	scrollHoldNow = clk.Now
 	t.Cleanup(func() { scrollHoldNow = oldNow })
 	tt.Advance(400 * time.Millisecond) // 推过抽屉入场（v0.5.5 冻结时钟）
 	tt.Frame()
@@ -40,7 +41,7 @@ func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 func TestScrollHoldFreezesCardHover(t *testing.T) {
 	a := feedApp(300)
 	tt, recs := hoverProbe(t, a)
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
@@ -54,7 +55,7 @@ func TestScrollHoldFreezesCardHover(t *testing.T) {
 	// 滚动周期：按住期间悬停底色必须为 0。
 	*recs = (*recs)[:0]
 	for i := 0; i < 4; i++ {
-		tt.Scroll(400, 300, 0, 120)
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 	}
 	var heldPasses, lockedHover int64
 	for _, r := range *recs {
@@ -100,13 +101,13 @@ func TestScrollHoldFreezesPlaylistRowHover(t *testing.T) {
 	a.PlaylistTab = ListUser
 	a.Drawer = DrawerPlaylist
 	tt, recs := hoverProbe(t, a)
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
 	*recs = (*recs)[:0]
 	for i := 0; i < 4; i++ {
-		tt.Scroll(400, 300, 0, 120)
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 	}
 	var heldPasses, lockedHover int64
 	for _, r := range *recs {

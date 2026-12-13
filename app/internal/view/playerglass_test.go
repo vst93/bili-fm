@@ -171,7 +171,7 @@ func TestPlayerGlassSheenBrightensLightButton(t *testing.T) {
 	}
 
 	_, on := playerBarProbe(t, nil)
-	on.Move(-1, -1)
+	on.MoveTo(ui.Point{X: -1, Y: -1})
 	on.Frame()
 	r, ok := on.Find("音量")
 	if !ok {
@@ -183,7 +183,7 @@ func TestPlayerGlassSheenBrightensLightButton(t *testing.T) {
 	defer func() { playerSheenPaint = orig }()
 	playerSheenPaint = func(p *ui.Painter, r ui.Rect, radius float32, bmp *ui.Bitmap) {}
 	_, off := playerBarProbe(t, nil)
-	off.Move(-1, -1)
+	off.MoveTo(ui.Point{X: -1, Y: -1})
 	off.Frame()
 	without := boxLuma(off.Image(), r)
 

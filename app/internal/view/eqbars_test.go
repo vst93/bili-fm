@@ -47,7 +47,7 @@ func eqBarsProbe(phase float32) *image.RGBA {
 		c := ui.Current()
 		c.Root().Style(style.Background(style.Hex("#0f172a")))
 		ui.Row().Style(style.Position(style.Absolute), style.Left(10), style.Top(20)).Children(func() {
-			eqBars(phase)
+			eqBars(ui.NewAnimated(phase, ui.Animation{}))
 		})
 	}, 62, 42, 1)
 }

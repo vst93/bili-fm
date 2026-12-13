@@ -57,7 +57,7 @@ func seekBubblePopoverOverlap(t *testing.T) (*App, *ui.Tester, float32, float32)
 func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
 	a, tst, x, y := seekBubblePopoverOverlap(t)
 
-	tst.Move(x, y)
+	tst.MoveTo(ui.Point{X: x, Y: y})
 	tst.Frame()
 	if a.seekBubbleLabel != "" {
 		t.Errorf("指针在音量弹层上时时间胶囊被点亮（label=%q）：弹层交互穿透到了进度条",
@@ -68,7 +68,7 @@ func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
 	// 上面的断言不是「点在进度条外」的假通过）。
 	a.ShowVolume = false
 	tst.Frame()
-	tst.Move(x, y) // 指针没动也要重推一帧命中链
+	tst.MoveTo(ui.Point{X: x, Y: y}) // 指针没动也要重推一帧命中链
 	tst.Frame()
 	if a.seekBubbleLabel == "" {
 		t.Error("关掉弹层后同一个点仍不点亮时间胶囊：点位根本不在进度条上，测试前提有误")
@@ -111,7 +111,7 @@ func TestPlayerBarTopBorderUnderChildren(t *testing.T) {
 		t.Fatal("播放栏里找不到进度条")
 	}
 	// 悬停进度条中段，生成时间胶囊。
-	tst.Move(bar.X+bar.W*0.5, bar.Y+bar.H/2)
+	tst.MoveTo(ui.Point{X: bar.X + bar.W*0.5, Y: bar.Y + bar.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	if a.seekBubbleLabel == "" {

@@ -29,7 +29,7 @@ func miniPendingProbe(t *testing.T, pending bool) *ui.Tester {
 	a.WindowControlPending = pending
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }
@@ -89,7 +89,7 @@ func TestMiniControlPendingIgnoresClicks(t *testing.T) {
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Act.SetMini = func(bool) { mini++ }
 		a.Act.TogglePin = func() { pin++ }
-		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 
 		for _, label := range []string{"切换到窗口模式", "窗口置顶"} {
@@ -97,7 +97,7 @@ func TestMiniControlPendingIgnoresClicks(t *testing.T) {
 			if !ok {
 				t.Fatalf("找不到迷你窗控制键 %q", label)
 			}
-			tst.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tst.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tst.Frame()
 		}
 		if pending {
@@ -137,7 +137,7 @@ func miniHoverReaction(t *testing.T, pending bool) int {
 		a.WindowControlPending = pending
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		return tst
 	}
@@ -146,10 +146,10 @@ func miniHoverReaction(t *testing.T, pending bool) int {
 	if !ok {
 		t.Fatal("找不到置顶键")
 	}
-	avert.Move(miniWidth-2, 2) // 指针停在远处（标题栏右上角）
+	avert.MoveTo(ui.Point{X: miniWidth - 2, Y: 2}) // 指针停在远处（标题栏右上角）
 	settleTitleBarFade(avert)
 	over := build()
-	over.Move(r.X+r.W/2, r.Y+r.H/2) // 压在置顶键上
+	over.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}) // 压在置顶键上
 	settleTitleBarFade(over)
 	x, y := miniBtnPixels(avert, r), miniBtnPixels(over, r)
 	if len(x) != len(y) {
@@ -191,7 +191,7 @@ func TestMiniControlPendingDimsButton(t *testing.T) {
 		a.WindowControlPending = pending
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		r, ok := tst.Find("切换到窗口模式")
 		if !ok {
@@ -227,13 +227,13 @@ func TestMiniControlNoPressScaleWhenPending(t *testing.T) {
 	a.WindowControlPending = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	before, ok := tst.Find("窗口置顶")
 	if !ok {
 		t.Fatal("找不到置顶键")
 	}
-	tst.Press(before.X+before.W/2, before.Y+before.H/2)
+	tst.Press(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2}, 0)
 	time.Sleep(200 * time.Millisecond) // 按压缩放（160ms）若生效早该跑完
 	tst.Frame()
 	after, ok := tst.Find("窗口置顶")
@@ -243,7 +243,7 @@ func TestMiniControlNoPressScaleWhenPending(t *testing.T) {
 	if before != after {
 		t.Errorf("在途时按下键的矩形变了（%+v → %+v）——原版 :disabled 是 transform: none", before, after)
 	}
-	tst.Release(before.X+before.W/2, before.Y+before.H/2)
+	tst.Release(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
 }
 
 // TestMiniTitleBarWindowControls 钉住迷你模式标题栏里的自绘最小化 / 隐藏窗口键。
@@ -269,7 +269,7 @@ func TestMiniTitleBarWindowControls(t *testing.T) {
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		return a, tst
 	}

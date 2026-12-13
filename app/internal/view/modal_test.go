@@ -447,7 +447,7 @@ func TestDialogLinkHoverInk(t *testing.T) {
 		}
 		if hover {
 			// 悬停到链接中心：先移动指针，再重画一帧让 Hovered() 生效。
-			tst.Move(r.X+r.W/2, r.Y+r.H/2)
+			tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tst.Frame()
 		}
 		img := tst.Image()
@@ -588,7 +588,7 @@ func dialogSheenWorstDiff(t *testing.T, w, h int) int {
 		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h)), style.Background(style.Hex("#606060"))).Children(func() {
 			dialogSheen()
 		})
-	}, w+40, h+40)
+	}, float32(w+40), float32(h+40))
 	tst.Frame()
 	img := tst.Image()
 	worst := 0
