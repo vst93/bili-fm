@@ -100,7 +100,8 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 			// 头部与内容之间一条 1px 低对比 hairline（与两条栏同一档）。
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(videoHairline(t)))
 			// TODO(mygo 1.0): .MaxHeight(videoSettingsScrollH(h)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(videoSettingsScrollH(h))).Children(func() {
+			// 稳定 Key：滚轮的滑动（glide）在每帧重建后靠它认回同一个滚动容器。
+			ui.ScrollView().Key("video-settings-scroll").Style(style.Width(style.Fill), style.MaxHeight(videoSettingsScrollH(h))).Children(func() {
 				v.settingsBody(t)
 			})
 		})

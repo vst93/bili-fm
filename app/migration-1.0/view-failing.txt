@@ -10,5 +10,4 @@ TestScrollHoldLocksLiftWhileScrolling
 TestSectionButtonHoverTurnsBlue
 TestSettingsMenuShortWindowScrolls
 TestToastFadesIn
-TestVideoSettingsOpenClose
 TestVideoSettingsSmallWindow

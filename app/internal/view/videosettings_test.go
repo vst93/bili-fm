@@ -106,9 +106,14 @@ func TestVideoSettingsOpenClose(t *testing.T) {
 		t.Error("关面板不该动播放状态")
 	}
 
-	// 点面板外：开→关（点画面右侧，避开标题栏、控件条与面板本身）。
+	// 点面板外：开→关。面板 1.0 里会被层摆平在窗口内（贴着右缘），
+	// 直接用面板左缘左边的画面点。
 	openVideoSettings(t, tt)
-	tt.ClickAt(ui.Point{X: 600, Y: 300})
+	panel, ok := popupVisibleBounds(tt)
+	if !ok {
+		t.Fatal("设置面板没有出现")
+	}
+	tt.ClickAt(ui.Point{X: panel.X - 20, Y: panel.Y + panel.H/2})
 	tt.Frame()
 	if ch.showSettings {
 		t.Fatal("点面板外没有关掉面板")
