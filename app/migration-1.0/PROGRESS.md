@@ -265,6 +265,17 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   的动画相位不再同步（-8.30 vs -14.59），已回滚；共享通道保留。
 - 结论：view 稳定在 2 个失败（评论分页锚点、禁用键悬停），其余全绿。
 
+## 2026-12-13 第十九轮：禁用键悬停收口
+
+- 根因不在框架：之前给「播放全部」加「禁用时不挂 tooltip」时，把
+  `b.Disabled(!enabled)` 一起弄丢了 —— 键其实一直是可用的，自然有悬停反馈。
+  补回 `b.Disabled(!enabled)` 后，fork 的「禁用元素不派发 OnHover」补丁一起
+  生效，`TestHeaderActionDisabledHasNoFeedback` 绿。
+- view 失败 2 → **1**：只剩 TestCommentPageArrivalKeepsAnchorAndWaitsForScroll。
+- 该用例的 `v.first` 不是「视口首行」（实测滚到底仍为 0），`firstRowPlace`
+  方案不成立；`rowPlace()` 的 anchor 又会把末行当顶行。留待后续以新的状态
+  字段（每帧记录 bar 偏移对应的顶行）解决。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
