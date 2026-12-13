@@ -2,6 +2,7 @@ package view
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,6 +113,19 @@ func fadeProbe(t *testing.T, seed func(a *App)) map[string]s.Color {
 // TestReplyRowTransitionWired 无头反证：评论行的底色 / 描边真的经过
 // drawerFadeColor（键 cm-row-bg / cm-row-border），且基态值与原版一致
 // （白 .32 底 + 白 .32 边）。删掉这两处调用（直接铺 paint）即变红。
+// fadeByKey 找键名（1.0 的行级动画键带行标识，形如 name:行），返回第一条。
+func fadeByKey(got map[string]s.Color, name string) (s.Color, bool) {
+	if v, ok := got[name]; ok {
+		return v, true
+	}
+	for k, v := range got {
+		if strings.HasPrefix(k, name+":") {
+			return v, true
+		}
+	}
+	return s.Color{}, false
+}
+
 func TestReplyRowTransitionWired(t *testing.T) {
 	got := fadeProbe(t, func(a *App) {
 		a.Drawer = DrawerDanmaku
@@ -121,12 +135,12 @@ func TestReplyRowTransitionWired(t *testing.T) {
 			Replies: []Comment{{User: "乙", Content: "楼中楼"}},
 		}}
 	})
-	if v, ok := got["cm-row-bg"]; !ok {
+	if v, ok := fadeByKey(got, "cm-row-bg"); !ok {
 		t.Fatal("评论行底色没经过 drawerFadeColor（键 cm-row-bg 未记录）")
 	} else if v != s.Hex("#ffffff").Alpha(0.32) {
 		t.Errorf("评论行基态底色 = %v, want 白 .32", v)
 	}
-	if v, ok := got["cm-row-border"]; !ok {
+	if v, ok := fadeByKey(got, "cm-row-border"); !ok {
 		t.Fatal("评论行描边没经过 drawerFadeColor（键 cm-row-border 未记录）")
 	} else if v != s.Hex("#ffffff").Alpha(0.32) {
 		t.Errorf("评论行基态描边 = %v, want 白 .32", v)
@@ -164,17 +178,17 @@ func TestDanmakuLabelAndSepTransitionWired(t *testing.T) {
 		a.Danmaku = []Danmaku{{Time: 0, Text: "哈哈"}}
 		a.Pos = -1 // 不标当前组
 	})
-	if v, ok := got["dmg-label-bg"]; !ok {
+	if v, ok := fadeByKey(got, "dmg-label-bg"); !ok {
 		t.Fatal("弹幕时间标签底色没经过 drawerFadeColor（键 dmg-label-bg 未记录）")
 	} else if v != s.Transparent {
 		t.Errorf("非当前组标签底色 = %v, want 透明", v)
 	}
-	if v, ok := got["dmg-label-ink"]; !ok {
+	if v, ok := fadeByKey(got, "dmg-label-ink"); !ok {
 		t.Fatal("弹幕时间标签墨色没经过 drawerFadeColor（键 dmg-label-ink 未记录）")
 	} else if v != s.Hex("#334155") {
 		t.Errorf("非当前组标签墨色 = %v, want #334155", v)
 	}
-	if v, ok := got["dmg-sep"]; !ok {
+	if v, ok := fadeByKey(got, "dmg-sep"); !ok {
 		t.Fatal("弹幕分组分隔线没经过 drawerFadeColor（键 dmg-sep 未记录）")
 	} else if v != s.Hex("#64748b").Alpha(0.14) {
 		t.Errorf("弹幕分组分隔线基态 = %v, want 灰蓝 .14", v)
