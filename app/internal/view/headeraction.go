@@ -294,7 +294,7 @@ func (t Theme) headerTab(b ui.Element, active bool) ui.Element {
 func (t Theme) headerPaintInto(b ui.Element, st headerState, p headerPaint, a ui.Animation, radius float32, press bool) ui.Element {
 	if p.Fill2.A > 0 {
 		// TODO(mygo 1.0): .Gradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		b.Gradient(headerFade(b, "header-fill", p.Fill, a), headerFade(b, "header-fill2", p.Fill2, a), 145)
+		b.Style(ui.GradientFill(ui.LinearGradient{From: headerFade(b, "header-fill", p.Fill, a), To: headerFade(b, "header-fill2", p.Fill2, a), Angle: 145}))
 	} else {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(headerFade(b, "header-fill", p.Fill, a)))

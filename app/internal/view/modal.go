@@ -204,7 +204,7 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 	// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
-	close.Style(style.Position(style.Absolute)).Right(loginCloseInset).Top(loginCloseInset)
+	close.Style(style.Position(style.Absolute), style.Right(loginCloseInset), style.Top(loginCloseInset))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	p := loginClosePaintFor(hovered(close, "modal.go:222"), pressed(close, "modal.go:222"))
@@ -452,7 +452,7 @@ func (a *App) modalButton(btn ModalButton, fn func()) {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		b.LinearGradient(ui.LinearGradient{From: from, To: to, Angle: 135}).Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.40), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: shY, Blur: shBlur, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(shInk)}))
+		b.Style(ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 135}), style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.40), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: shY, Blur: shBlur, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(shInk)}))
 	} else {
 		st := dialogSecondaryStyleFor(hovered)
 		if a.Theme.Mode == "dark" {

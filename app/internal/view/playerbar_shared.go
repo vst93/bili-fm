@@ -394,7 +394,7 @@ type PlayerHeatBind struct {
 
 // playerTimeText 画一枚播放栏时间标签（主窗与视频窗同一份字号/字重/颜色）。
 func playerTimeText(t Theme, sec float64, size, width float32) {
-	numericText(fmtTime(sec)).Style(style.FontSize(size), style.FontWeight(playerTimeWeight), style.TextColor(playerTimeInk(t)), style.Width(width)).Shrink(0).LineHeight(18 / size).TextAlign(style.Center).Center()
+	numericText(fmtTime(sec)).Style(style.FontSize(size), style.FontWeight(playerTimeWeight), style.TextColor(playerTimeInk(t)), style.Width(width), style.Shrink(0)).LineHeight(18 / size).TextAlign(style.Center).Center()
 }
 
 // playerTransportItems 画传输键：播放 + 下一集。视频窗的下一集没有目标

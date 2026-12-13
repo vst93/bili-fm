@@ -857,7 +857,7 @@ func (a *App) videoInfo(wide bool, titleW float32) {
 		// Height(videoInfoHeight) 固定**纵向**盒高，两者互不冲突。
 		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-		col.Grow(1).Style(style.MinWidth(0))
+		col.Style(style.Grow(1), style.MinWidth(0))
 		// 空态不锁 366 的盒高：没有 UP 主 / 简介 / 操作行可排，固定盒高会
 		// 把三行字顶在盒顶，和旁边居中的封面错开一大截。
 		if !idle {
@@ -1686,7 +1686,7 @@ func (a *App) statButton(spec statSpec) {
 				valueInk = style.Hex("#475569")
 			}
 			valueInk = a.Theme.text(valueInk)
-			numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift)).SingleLine().Attach(style.AnchorBottom, style.AnchorTop).Top(1)
+			numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift), style.Top(1)).SingleLine().Attach(style.AnchorBottom, style.AnchorTop)
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })

@@ -611,11 +611,11 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	case len(p.Stops) > 0:
 		// 原版 .playlist-current:hover 的三段蓝→白渐变（逐值见停靠点函数）。
 		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		row.LinearGradient(ui.LinearGradient{Angle: 90, Stops: p.Stops})
+		row.Style(ui.GradientFill(ui.LinearGradient{Angle: 90, Stops: p.Stops}))
 	case p.Gradient:
 		// 拖拽悬停：原版 `.bg-blue-50` 覆写为两段天蓝→白渐变。
 		// TODO(mygo 1.0): .Gradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		row.Gradient(p.From, p.To, 90)
+		row.Style(ui.GradientFill(ui.LinearGradient{From: p.From, To: p.To, Angle: 90}))
 	default:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(p.From))

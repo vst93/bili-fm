@@ -74,6 +74,51 @@ func animatePose(el ui.Element, key string, target style.Transform, anim ui.Anim
 
 func jumpAnim(key string, v float32) { bridgeApp.jumpAnim(key, v) }
 
+// sliderBridge 管理一条滑块/进度条的 1.0 交互状态：
+// 值信号（替代 0.11 的 *float64 直写）、按住 / 取消 / 用户改动。
+type sliderBridge struct {
+	sig      *ui.Signal[float64]
+	held     *ui.Signal[bool]
+	canceled *ui.Signal[bool]
+	changed  *ui.Signal[bool]
+}
+
+// slider 按 key 返回跨帧存活的滑块桥。
+func (a *App) slider(key string) *sliderBridge {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if a.sliders == nil {
+		a.sliders = map[string]*sliderBridge{}
+	}
+	b := a.sliders[key]
+	if b == nil {
+		b = &sliderBridge{
+			sig:      ui.NewSignal(0.0),
+			held:     ui.NewSignal(false),
+			canceled: ui.NewSignal(false),
+			changed:  ui.NewSignal(false),
+		}
+		a.sliders[key] = b
+	}
+	return b
+}
+
+// attach 把指针与改动事件挂到滑块元素上（每帧重建的元素各挂一次）。
+func (b *sliderBridge) attach(el ui.Element) {
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			b.held.Set(true)
+		case ui.PointerRelease:
+			b.held.Set(false)
+		case ui.PointerCancel:
+			b.canceled.Set(true)
+			b.held.Set(false)
+		}
+	})
+	el.OnChange(func() { b.changed.Set(true) })
+}
+
 // animValue 是原 el.AnimateTo(key, target, anim) 的跨帧等价：
 // 同一 key 的 *ui.Animated 只建一次，每帧 Set(target)（相等值时不动），
 // 返回本帧值。

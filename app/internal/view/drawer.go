@@ -1894,7 +1894,7 @@ func (a *App) card(index int) {
 			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
-			b.Style(style.Position(style.Absolute)).Right(wlRemoveInset).Top(wlRemoveInset)
+			b.Style(style.Position(style.Absolute), style.Right(wlRemoveInset), style.Top(wlRemoveInset))
 			setDisabledOpacity(b, pending, wlRemoveOpacity(pending))
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -2168,7 +2168,7 @@ func (a *App) renderCard(spec cardSpec) {
 	case pressed:
 		pp := cardPressPaintFor()
 		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		box.LinearGradient(cardPressGradient())
+		box.Style(ui.GradientFill(cardPressGradient()))
 		if spec.Active {
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			box.Style(style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")))
@@ -2292,7 +2292,7 @@ func (a *App) renderCard(spec cardSpec) {
 			// linebox.go）。
 			if spec.Duration != "" {
 				dh, dsh := textLineBox(11, 1.2)
-				numericText(spec.Duration).Style(style.FontSize(11), style.TextColor(style.Hex("#f8fafc")), style.Position(style.Absolute), style.Height(dh+4), style.Padding(2+dsh, 5, 2, 5), style.Radius(5, 0, 0, 0), style.Background(style.Hex("#0f172a").Alpha(0.68))).Right(0).Bottom(0)
+				numericText(spec.Duration).Style(style.FontSize(11), style.TextColor(style.Hex("#f8fafc")), style.Position(style.Absolute), style.Height(dh+4), style.Padding(2+dsh, 5, 2, 5), style.Radius(5, 0, 0, 0), style.Background(style.Hex("#0f172a").Alpha(0.68)), style.Right(0), style.Bottom(0))
 			}
 			if spec.Playing {
 				a.playingBadge()
@@ -2987,7 +2987,7 @@ func (a *App) partCard(index int, p Part) {
 			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
-			add.Style(style.Position(style.Absolute)).Right(partAddInset).Top(partAddInset)
+			add.Style(style.Position(style.Absolute), style.Right(partAddInset), style.Top(partAddInset))
 			// 压在封面上：纯黑半透明填充、无边框（bg-black/30 + border-0）。
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })

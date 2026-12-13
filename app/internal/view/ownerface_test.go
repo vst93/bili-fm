@@ -220,18 +220,18 @@ func legacyOwnerGlassOverlay(hovered bool) {
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	top.Style(ui.LiveOpacity(op))
 	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-	top.LinearGradient(ui.LinearGradient{
+	top.Style(ui.GradientFill(ui.LinearGradient{
 		From: style.Hex("#ffffff").Alpha(0.22), To: style.Hex("#ffffff").Alpha(0.06),
 		Angle: 180, Start: 0, End: 0.45,
-	})
+	}))
 	bottom := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(ownerGlassSize), style.Height(ownerGlassSize), style.Radius(RadiusPill)).PassThrough(true)
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	bottom.Style(ui.LiveOpacity(op))
 	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-	bottom.LinearGradient(ui.LinearGradient{
+	bottom.Style(ui.GradientFill(ui.LinearGradient{
 		From: style.Transparent, To: style.Hex("#0ea5e9").Alpha(0.06),
 		Angle: 180, Start: 0.45, End: 1,
-	})
+	}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	bottom.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.60), Inset: true}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order

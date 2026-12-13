@@ -79,7 +79,7 @@ func (p Period) Fill(e ui.Element) ui.Element {
 		stops[i] = ui.GradientStop{Color: s.C, At: s.At}
 	}
 	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-	return e.LinearGradient(ui.LinearGradient{Angle: p.Angle, Stops: stops})
+	return e.Style(ui.GradientFill(ui.LinearGradient{Angle: p.Angle, Stops: stops}))
 }
 
 // BackdropBands 把时段渐变切成 bands 条，返回每条带的起止颜色。**仅供不需要

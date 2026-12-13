@@ -201,10 +201,10 @@ func (a *App) titleBar() {
 			box.Style(ui.LiveOpacity(titleBarFade(box, "tb-brand", brand)))
 			if grow {
 				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
-				box.Grow(1)
+				box.Style(style.Grow(1))
 			} else {
 				// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
-				box.Shrink(0)
+				box.Style(style.Shrink(0))
 			}
 			box.Children(func() {
 				if !showBrand {
