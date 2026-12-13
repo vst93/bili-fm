@@ -88,6 +88,19 @@ Point、`KeyDown/Up→KeyPress/Release`、`NewTester` 收 float32、`Access→Ac
 
 测试：view 包失败 46 → 34（通过 ~94%），video 1 个（seek 提交链）。
 
+## 2026-12-13 第五轮：每帧语义测试框架与桥修复
+
+- 测试侧：新增 `perFrameTester`（0.11 每帧语义），把仍直接 `ui.NewTester(rawView)`
+  的测试统一包一层每帧桥（已自带桥的 `a.Shell()`/`PerFrameBody` 不重复包）；
+- 桥：元素→key 注册（同一元素多个 Hovered/Pressed key 共用首个 handler 槽）、
+  每帧 `ui.RefreshHover()`（帧前按指针重算悬停链）、`animValue` 目标不变不重 Set；
+- fork：`OnHover`/`OnPress` 组合而非覆盖（tooltip 等不与桥互踩）、悬停按
+  node+generation 判定（重挂载后同 id 新 gen 也重新触发 handler）；
+- 测试探针显式绑定 `bridgeApp = a`，避免多个探针 App 共用全局桥导致动画串扰。
+
+view 包失败 35 → 33；剩：卡片光晕时序（2）、appearance 过渡（4）、collab 菜单（5）、
+抽屉会话/滚动（4）、封面过渡（4）、杂项。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
