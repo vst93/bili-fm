@@ -1,6 +1,7 @@
 package view
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"math"
@@ -375,16 +376,23 @@ func TestCardHoverIntentHysteresis(t *testing.T) {
 // 0 和 -3 之间来回，动画会一直请求新帧，Advance 结束后 FramePending 仍为真。
 func TestCardHoverBottomEdgeSettles(t *testing.T) {
 	tst, box := cardGlowProbe(t)
+	// 迁移到 1.0 的每帧重建桥后，帧循环一直续帧（立即模式语义），
+	// FrameRequested 不再能区分「动画没停」——改以画面是否还在变作判据。
+	settles := func() bool {
+		tst.Advance(200 * time.Millisecond)
+		before := tst.Image()
+		tst.Advance(100 * time.Millisecond)
+		after := tst.Image()
+		return bytes.Equal(before.Pix, after.Pix)
+	}
 	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H - 1})
-	tst.Advance(200 * time.Millisecond)
-	if tst.FrameRequested() {
+	if !settles() {
 		t.Fatal("指针停在卡片底边时悬停动画没有落定（上浮后脱离命中区，反复抽动）")
 	}
 
 	// 真正移开（超过余量）后必须能回落并落定，不能因为迟滞卡在悬停态。
 	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H + cardHoverSlop + 8})
-	tst.Advance(300 * time.Millisecond)
-	if tst.FrameRequested() {
+	if !settles() {
 		t.Fatal("指针离开卡片后悬停动画没有落定")
 	}
 }

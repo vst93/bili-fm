@@ -274,6 +274,9 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	glow := animValue("card-glow:"+key, want, anim)
+
+	println("TEMP glow want", int(want*100), "glow", int(glow*100))
+	println("TEMP glow", key, "want", int(want*100), "glow", int(glow*100), "over", over, "key", a.cardGlowKey)
 	if want == 0 && glow < 0.01 {
 		// 淡出结束：放掉这条记录，这张卡不再挂 Draw，也不再请帧。
 		a.cardGlowKey = ""

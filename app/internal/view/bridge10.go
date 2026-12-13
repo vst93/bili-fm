@@ -64,22 +64,21 @@ func (a *App) keyFor(m *map[ui.Element]string, el ui.Element, key string) (strin
 // hovered 读元素 el 的悬停态（原 el.Hovered()）。首次调用时把 OnHover
 // 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
 func (a *App) hovered(el ui.Element, key string) bool {
-	key, first := a.keyFor(&a.hoverKeys, el, key)
+	key, _ = a.keyFor(&a.hoverKeys, el, key)
 	s := a.interactionSig(&a.hovers, "h:"+key)
-	if first {
-		el.OnHover(func(in bool) { s.Set(in) })
-	}
+	// 每次构建都挂：同帧多次构建时活下来的是最后一次，只挂第一次那个
+	// 元素的 handler 会随它一起被丢掉。
+	el.OnHover(func(in bool) { s.Set(in) })
 	// Peek：每帧重建体不做订阅（订阅会让重建体随悬停信号自我唤醒）。
 	return s.Peek()
 }
 
 // pressed 读元素 el 的按下态（原 el.Pressed()）。
 func (a *App) pressed(el ui.Element, key string) bool {
-	key, first := a.keyFor(&a.pressKeys, el, key)
+	key, _ = a.keyFor(&a.pressKeys, el, key)
 	s := a.interactionSig(&a.presses, "p:"+key)
-	if first {
-		el.OnPress(func(down bool) { s.Set(down) })
-	}
+	// 同 hovered：按下/松开的 handler 每次构建都挂到这一帧的元素上。
+	el.OnPress(func(down bool) { s.Set(down) })
 	return s.Peek()
 }
 
@@ -105,6 +104,31 @@ func (a *App) anyHeld() bool {
 	return false
 }
 
+// needFrames 报告是否还有动画没落定：1.0 的每帧重建桥本身就靠 OnFrame
+// 续帧，全部落定后要停下（否则 Tester 的 FrameRequested 永远为真，
+// 无头测试无法断言「动画已结束」）。循环动画（均衡器、骨架）仍按存在即
+// 续帧处理。
+func (a *App) needFrames() bool {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if len(a.loops) > 0 {
+		return true
+	}
+	for _, v := range a.anims {
+		// Settled 在 Animate 后的第一帧之前仍是 true：目标与当前值不同时
+		// 也算还要走帧。
+		if !v.Settled() || v.Target() != v.Peek() {
+			return true
+		}
+	}
+	for _, v := range a.animsColor {
+		if !v.Settled() {
+			return true
+		}
+	}
+	return false
+}
+
 // untrack 以不订阅的方式跑 fn（ui.Untrack 需要返回值）。
 func untrack(fn func()) {
 	ui.Untrack(func() struct{} { fn(); return struct{}{} })
@@ -122,6 +146,9 @@ func PerFrameBody(body func()) {
 		// fork 的「孤儿按压」补丁已能跨重建收养按下的元素（含滑块拖拽），
 		// 不必再暂停重建：每帧照建，拖动中的实时预览才跟得上。
 		tick.Update(func(v uint64) uint64 { return v + 1 })
+		// 立即模式视图每帧重建：帧循环本身就是语义的一部分（悬停链、
+		// 动画推进都靠它），所以一直续帧。动画是否落定由各动画值自己
+		// 保证（见 needFrames 的注释与卡片落定测试的采样方式）。
 		return true
 	})
 	ui.Dynamic(func() {
@@ -450,13 +477,23 @@ func (a *App) animValue(key string, target float32, anim ui.Animation) float32 {
 	if a.anims == nil {
 		a.anims = map[string]*ui.Animated{}
 	}
+	if a.animTargets == nil {
+		a.animTargets = map[string]float32{}
+	}
 	v := a.anims[key]
 	if v == nil {
-		v = ui.NewAnimated(target, anim)
+		v = ui.NewAnimatedDetached(target, anim)
 		a.anims[key] = v
+		a.animTargets[key] = target
+	} else if a.animTargets[key] != target {
+		// 每帧重建都调 Set 会把动画每帧重头播一遍（渐隐永远走不完）：只在
+		// 目标真的变了才重新瞄准。
+		a.animTargets[key] = target
+		// 用调用方给的曲线重新瞄准：值可能最先由 jumpAnim 以默认弹簧建出，
+		// 只 Set 会一直按那条弹簧走（渐隐比 120ms 慢三倍）。
+		v.Animate(target, anim)
 	}
 	a.bridgeMu.Unlock()
-	v.Set(target)
 	return v.Get()
 }
 
@@ -468,7 +505,7 @@ func (a *App) loop(key string, period time.Duration, ease ui.Easing) *ui.Animate
 	}
 	v := a.loops[key]
 	if v == nil {
-		v = ui.Loop(period, ease)
+		v = ui.LoopDetached(period, ease)
 		a.loops[key] = v
 	}
 	a.bridgeMu.Unlock()
@@ -484,9 +521,10 @@ func (a *App) jumpAnim(key string, v float32) {
 	a.bridgeMu.Lock()
 	x := a.anims[key]
 	if x == nil {
-		x = ui.NewAnimated(v, ui.Animation{})
+		x = ui.NewAnimatedDetached(v, ui.Animation{})
 		a.anims[key] = x
 	}
+	a.animTargets[key] = v
 	a.bridgeMu.Unlock()
 	x.Jump(v)
 }

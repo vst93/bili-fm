@@ -2487,7 +2487,7 @@ func (a *App) playingBadge() {
 	badge := ui.Row().Style(style.Position(style.Absolute), style.Left(6), style.Top(6), style.Height(22), style.Padding(0, 8, 0, 7), style.Radius(RadiusPill), style.Gap(5), style.Align(style.Center), style.Background(style.Hex("#0f172a").Alpha(0.55)), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.28)))
 	badge.Children(func() {
 		// Loop 拿到循环进度，三根柱的相位差在 eqBarScale 里。
-		eqBars(ui.Loop(eqPeriod, ui.Linear))
+		eqBars(loop("eq-bars", eqPeriod, ui.Linear))
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#e2e8f0"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("正在播放").Style(style.FontSize(11), style.FontWeight(600), style.TextColor(a.Theme.text(style.Hex("#e2e8f0"))))
 	})

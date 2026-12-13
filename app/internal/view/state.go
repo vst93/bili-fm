@@ -725,18 +725,19 @@ type App struct {
 	Theme Theme
 
 	// 1.0 迁移桥（见 bridge10.go）：交互信号与跨帧动画值，随 App 存活。
-	bridgeMu   sync.Mutex
-	hovers     map[string]*ui.Signal[bool]
-	presses    map[string]*ui.Signal[bool]
-	anims      map[string]*ui.Animated
-	animsColor map[string]*ui.AnimatedColor
-	sliders    map[string]*sliderBridge
-	loops      map[string]*ui.Animated
-	pointers   map[string]*pointerPos
-	hoverKeys  map[ui.Element]string
-	pressKeys  map[ui.Element]string
-	drags      map[string]*dragState
-	bools      map[string]*boolBridge
+	bridgeMu    sync.Mutex
+	hovers      map[string]*ui.Signal[bool]
+	presses     map[string]*ui.Signal[bool]
+	anims       map[string]*ui.Animated
+	animTargets map[string]float32
+	animsColor  map[string]*ui.AnimatedColor
+	sliders     map[string]*sliderBridge
+	loops       map[string]*ui.Animated
+	pointers    map[string]*pointerPos
+	hoverKeys   map[ui.Element]string
+	pressKeys   map[ui.Element]string
+	drags       map[string]*dragState
+	bools       map[string]*boolBridge
 
 	// Appearance is the user preference: "light", "dark", "auto" or "system".
 	// Theme.Mode is always the resolved light/dark that is painted; with
