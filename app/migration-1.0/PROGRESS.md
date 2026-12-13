@@ -101,6 +101,23 @@ Point、`KeyDown/Up→KeyPress/Release`、`NewTester` 收 float32、`Access→Ac
 view 包失败 35 → 33；剩：卡片光晕时序（2）、appearance 过渡（4）、collab 菜单（5）、
 抽屉会话/滚动（4）、封面过渡（4）、杂项。
 
+## 2026-12-13 第六轮：兼容模式隔离与长尾修复
+
+- fork 的 immediate-mode 兼容补丁全部收进 `ui.EnableRebuildCompat()`
+  （按压/悬停/滚轮收养、ScrollState 跨重建保留、rebound 写回抑制）：
+  框架默认行为不变，框架自带测试只余 beta.12 上游既有 5 红
+  （ShortcutRecorder/Span padding/baseline/Table，干净 beta.12 同样失败）。
+- 应用侧：`PerFrameBody` 开启兼容模式；行级动画 key 加行标识
+  （卡片 card-press/lift/card-glow 按 spec.Key、弹幕标签按 g.Second、
+  评论行按 user+content、播放列表按行），修复行间动画串扰。
+- 源码扫描测试更新为新代码形态（cover/a11y/弹幕墨色）。
+- 弹幕/评论列表接入自己的 ScrollState，重置数据源时连带重置。
+- 进度条提交链顺序修正（先读 changed 再同步播放位置），internal/video 全绿。
+
+view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：collab 弹层几何/关闭（5）、
+卡片光晕时序（3）、appearance 键盘/点击（2）、抽屉会话（2）、ambient/lightfield（2）、
+杂项。部分测试在整包运行时受全局桥状态串扰，需要按测试隔离桥上下文。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
