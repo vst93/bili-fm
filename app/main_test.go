@@ -2137,7 +2137,7 @@ func TestCenteredBounds(t *testing.T) {
 // 退回居中 —— 两条路都是一次性提交尺寸+位置。
 func TestSetMiniUsesSingleBounds(t *testing.T) {
 	flat := flattenCode(t, "main.go")
-	if !strings.Contains(flat, "if!c.restoreMainWindow(){a.Win.Resize(mainWidth,mainHeight)a.Win.Center()}") {
+	if !strings.Contains(flat, "if!c.restoreMainWindow(){a.Win.SetSize(mainWidth,mainHeight)a.Win.Center()}") {
 		t.Fatal("setMini 退出路径没有优先使用 restoreMainWindow 的一次性 SetBounds")
 	}
 	if !strings.Contains(flat, "c.app.Win.SetBounds(mygo.Rectangle{X:x,Y:y,Width:mainWidth,Height:mainHeight})") {
@@ -2323,7 +2323,7 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 	}
 	// 视图在**读 WindowHidden 的那一帧**就把它写进镜像（Shell 与迷你两条路）。
 	for _, file := range []string{"internal/view/shell.go", "internal/view/mini.go"} {
-		if src := flattenCode(t, file); !strings.Contains(src, "a.noteHidden(c.WindowHidden())") {
+		if src := flattenCode(t, file); !strings.Contains(src, "a.noteHidden(c.WindowHidden().Get())") {
 			t.Errorf("%s 没有把 WindowHidden 写进原子镜像", file)
 		}
 	}

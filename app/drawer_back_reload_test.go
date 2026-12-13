@@ -18,7 +18,6 @@ func TestBackToDrawerAfterAccountInvalidation(t *testing.T) {
 		l.Initialized = true
 		l.Cards = []view.Card{{Bvid: "BVold"}}
 		l.Page = 5
-		l.GridScroll.ScrollTo(0, 320)
 		a.Drawer = "favorite"
 		a.BrowseTo(&view.Info{Bvid: "BVparts"})
 
@@ -49,7 +48,7 @@ func TestBackToDrawerAfterAccountInvalidation(t *testing.T) {
 		l.Initialized = true
 		l.Cards = []view.Card{{Bvid: "BV1"}, {Bvid: "BV2"}}
 		l.Page = 5
-		l.GridScroll.ScrollTo(0, 320)
+		scrollState := l.GridScroll
 		a.Drawer = "favorite"
 		a.BrowseTo(&view.Info{Bvid: "BVparts"})
 
@@ -63,9 +62,11 @@ func TestBackToDrawerAfterAccountInvalidation(t *testing.T) {
 		if reloads != 0 {
 			t.Fatalf("已初始化来源被重拉：reloads=%d", reloads)
 		}
-		if len(l.Cards) != 2 || l.Page != 5 || l.GridScroll.Y() != 320 || l.Loading {
-			t.Fatalf("返回后会话状态丢失：cards=%d page=%d grid=%v loading=%v",
-				len(l.Cards), l.Page, l.GridScroll.Y(), l.Loading)
+		// 1.0：滚动位置由 *ui.ScrollState 跨帧保存（绑定在列表上），
+		// 「会话没丢」即同一个状态对象仍在、没有被 ResetScroll 换掉。
+		if len(l.Cards) != 2 || l.Page != 5 || l.GridScroll != scrollState || l.Loading {
+			t.Fatalf("返回后会话状态丢失：cards=%d page=%d scrollKept=%v loading=%v",
+				len(l.Cards), l.Page, l.GridScroll == scrollState, l.Loading)
 		}
 	})
 }

@@ -233,6 +233,9 @@ type VideoChrome struct {
 	// 视图体每帧读（原 root.PointerPosition()）。
 	ptrX, ptrY *ui.Signal[float32]
 	ptrOver    *ui.Signal[bool]
+	// bridge 是这个窗口自己的 1.0 迁移桥（与主窗分开，避免滑块/悬停信号
+	// 串窗）。
+	bridge *App
 	// pinFull 是上一次下发置顶时的全屏状态：全屏进出后要重新下发一次
 	// （见 View，DWM / AppKit / GTK 的顶层窗口等级在状态切换时可能被清）。
 	pinFull  bool
@@ -803,6 +806,7 @@ func videoChromeLayoutFor(w float32) videoChromeLayout {
 // View 画出整个视频窗：画面铺满，标题栏与控件条浮在画面上，按自动隐藏的
 // 状态淡入淡出，全屏切换时压一层黑幕做过渡。
 func (v *VideoChrome) View() {
+	bridgeApp = v.initBridge()
 	c := ui.Current()
 	now := c.Now()
 	v.init(now)
@@ -933,9 +937,20 @@ func (v *VideoChrome) View() {
 	}
 }
 
+// initBridge 返回这个窗口自己的迁移桥，并把它设为当前视图的桥上下文。
+func (v *VideoChrome) initBridge() *App {
+	if v.bridge == nil {
+		v.bridge = &App{}
+	}
+	return v.bridge
+}
+
 // init 补齐零值：主题按当前时段取，倍速落在合法档位上，播放器缺失时换成
 // 一个空实现（无头测试只画布局，不碰媒体框架）。
 func (v *VideoChrome) init(now time.Time) {
+	if v.bridge == nil {
+		v.bridge = &App{}
+	}
 	if v.ptrX == nil {
 		v.ptrX, v.ptrY, v.ptrOver = ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(false)
 	}

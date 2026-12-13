@@ -103,6 +103,7 @@ func LyricsDisplayHeight(fontSize float64) int {
 }
 
 func (a *App) LyricsShell() {
+	bridgeApp = a
 	// 原生 UI 的根也要显式透明，否则窗口虽然 Transparent，根节点仍会铺一层
 	// 主题底色 —— 这正是此前“文字周围一圈白色内边距”的来源。
 	c := ui.Current()

@@ -1514,7 +1514,13 @@ func (a *App) ListFor(key string) *List {
 	}
 	l := a.Lists[key]
 	if l == nil {
-		l = &List{}
+		l = &List{
+			Scroll:     ui.NewScrollState(),
+			GridScroll: ui.NewScrollState(),
+			RowsScroll: ui.NewScrollState(),
+			Grid:       &listState{},
+			Rows:       &listState{},
+		}
 		a.Lists[key] = l
 	}
 	return l
