@@ -165,12 +165,15 @@ func ambientSample(t *testing.T, w, h int, premium bool) *image.RGBA {
 // ambientSampleAmbient 是 ambientSample 的「封面背景开关」可调版本。
 func ambientSampleAmbient(t *testing.T, w, h int, premium, ambient bool) *image.RGBA {
 	t.Helper()
+	// App 必须在帧外建：1.0 的动画值挂在 App 的桥上下文里，每帧换 App
+	// 会让动画（以及 activeApp 回退）每帧归零。
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Premium = premium
+	a.Ambient = ambient
+	a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
 	tst := perFrameTester(func() {
-		a := NewApp(func() {})
-		a.Theme = ThemeFor(PeriodAt(12))
-		a.Premium = premium
-		a.Ambient = ambient
-		a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
+		bridgeApp = a
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#808080"))).Children(func() { a.ambient() })
 	}, float32(w), float32(h))
 	tst.Frame()
@@ -323,12 +326,14 @@ func TestAmbientFadeToOffIsAnimated(t *testing.T) {
 	base := [3]float32{128, 128, 128}
 	cover := [3]float32{51, 102, 153}
 	on := true
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Premium = true
+	a.Ambient = on
+	a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
 	tst := perFrameTester(func() {
-		a := NewApp(func() {})
-		a.Theme = ThemeFor(PeriodAt(12))
-		a.Premium = true
+		bridgeApp = a
 		a.Ambient = on
-		a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#808080"))).Children(func() { a.ambient() })
 	}, float32(w), float32(h))
 	tst.Frame()
