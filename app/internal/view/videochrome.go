@@ -886,15 +886,19 @@ func (v *VideoChrome) View() {
 	// 落到这里，控件条收起时（IgnoreInput）点击正好穿到画面上。
 	pic := ui.Box().Key("video-picture").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0)).Label("视频画面")
 	pic.OnPointer(func(ev ui.PointerEvent) {
+		// 1.0 的双击在**按下**那一帧报（Clicks>=2），松开那一帧是 quietClick
+		// （Clicks=1）：双击只认按下，单击只认松开，否则双击会被当成两次单击。
+		if ev.Kind == ui.PointerPress {
+			if ev.Clicks >= 2 {
+				v.clicks.double()
+				v.toggleFullScreen(now)
+			}
+			return
+		}
 		if ev.Kind != ui.PointerRelease || ev.Clicks < 1 {
 			return
 		}
-		if ev.Clicks >= 2 {
-			v.clicks.double()
-			v.toggleFullScreen(now)
-		} else {
-			v.clicks.single(now)
-		}
+		v.clicks.single(now)
 	})
 	if v.clicks.due(now) {
 		// 点画面也是一次交互：控件条浮出并重新计时（和按空格同一条路）。
