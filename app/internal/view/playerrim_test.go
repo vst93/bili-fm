@@ -821,9 +821,9 @@ func TestPlayerIconShadowWired(t *testing.T) {
 		opacity float32
 	}
 	var calls []call
-	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32) ui.Element {
+	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
 		calls = append(calls, call{svg, opacity})
-		return orig(b, svg, dx, dy, opacity)
+		return orig(b, svg, dx, dy, opacity, style.Hex("#1e293b"))
 	}
 	_, tst := playerBarProbe(t, func(a *App) {
 		a.Queue = []Track{{Bvid: "BV1", Cid: 1}, {Bvid: "BV2", Cid: 2}}
@@ -882,7 +882,7 @@ func TestPlayerIconShadowAddsWhite(t *testing.T) {
 
 	orig := playerIconShadowFn
 	defer func() { playerIconShadowFn = orig }()
-	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32) ui.Element {
+	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
 		return b
 	}
 	_, tstOff := playerBarProbe(t, nil)

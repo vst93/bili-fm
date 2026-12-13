@@ -33,6 +33,10 @@ func (a *App) playerBar() {
 	// 的绑定目标是音频引擎（见 appPlayerBind）。热力条也是同一份（playerHeatPainter
 	// + paintHeatBackdrop），数据是本窗的热力桶。
 	b := a.appPlayerBind()
+	// 音量弹层（共享实现）读的是 PlayerSettings.Muted/Volume，主窗的开关在
+	// App.Muted/Volume 上 —— 每帧把主窗状态同步进设置，两个窗口才一致。
+	a.PlayerSettings.Muted = a.Muted
+	a.PlayerSettings.Volume = a.Volume
 
 	// 播放栏：原版这里是 backdrop-filter: blur(20px) saturate(1.4) 的一层玻璃。
 	// 用框架的 Liquid Glass 而不是自铺半透明白 —— 玻璃自带边缘折射与 1px 描光
@@ -402,7 +406,9 @@ var playerFadeColor = func(b ui.Element, key string, target style.Color) style.C
 		return target
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return animColorValue(key, target, playerFadeAnim)
+	// 通道按元素分开：播放栏一排按钮共用一套通道时，悬停一颗会让别的键
+	// 也跟着染，而目标变了又互相顶掉（按钮颜色动画永远不落定）。
+	return animColorValue(animKeyFor(b, key), target, playerFadeAnim)
 }
 
 // 烟熏玻璃（深色）时段对播放栏按钮的调参，逐值取自原版 globals.css 的
@@ -2069,17 +2075,24 @@ var playerIconShadowFn = playerIconShadow
 // 真图标盖住，只从下缘露出约 1px 的白边。paintFn 在元素自己的 world 变换下绘制，
 // 所以图标自身的 Translate（play 键的 translateX(.5px)）会一并作用到副本上，
 // dx/dy 只需表达 drop-shadow 的偏移（play 与其余键都是 (0, 1)）。
-func playerIconShadow(b ui.Element, svg *ui.SVG, dx, dy, opacity float32) ui.Element {
+// playerIconShadow 给图标画一道下移的同形压印（原版 `.player-button svg
+// { filter: drop-shadow(0 1px 0 …) }`）。
+//
+// 注意：1.0 的元素只有一个 Draw，`Icon` 的字形就是画在它自己的 Draw 里；
+// 直接 `icon.Draw(fn)` 会把字形**换掉**（只留白色压印）。所以这里合成一个
+// Draw：先画白色压印、再画图标本身（ink 为图标墨色，由调用方传入）。
+func playerIconShadow(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
 	if opacity <= 0 || svg == nil {
 		return b
 	}
 	return b.Draw(func(p *ui.Painter, r ui.Rect) {
 		shadow := ui.Rect{X: r.X + dx, Y: r.Y + dy, W: r.W, H: r.H}
-		ink := style.Hex("#ffffff").Alpha(opacity)
+		shadowInk := style.Hex("#ffffff").Alpha(opacity)
 		if p.Theme().Dark {
-			ink = style.Hex("#020914").Alpha(opacity * .35)
+			shadowInk = style.Hex("#020914").Alpha(opacity * .35)
 		}
-		p.Icon(svg, shadow, ink)
+		p.Icon(svg, shadow, shadowInk)
+		p.Icon(svg, r, ink)
 	})
 }
 
@@ -2912,8 +2925,9 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			mute.Children(func() {
 				ic := volumeIconFor(muted)
 				// TODO(mygo 1.0): .TextColor(playerMuteInk(a.Theme, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(a.Theme, muted)))
-				playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
+				iconInk := playerMuteInk(a.Theme, muted)
+				icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(iconInk))
+				playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk, iconInk)
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			mute.OnClick(func() {

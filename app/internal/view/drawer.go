@@ -3183,13 +3183,14 @@ func (a *App) danmakuFollowButton() {
 	a.Theme.headerAction(b, a.DanmakuAutoScroll, Radius)
 	b.Children(func() {
 		ink := pick(a.DanmakuAutoScroll, style.Hex("#0369a1"), style.Hex("#64748b"))
+		iconInk := a.Theme.text(ink)
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		icon := ui.Icon(iconConnection).Style(style.Width(18), style.Height(18), style.TextColor(a.Theme.text(ink)))
+		icon := ui.Icon(iconConnection).Style(style.Width(18), style.Height(18), style.TextColor(iconInk))
 		// 原版 `.danmaku-follow-btn svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.55)) }`
 		// —— 图标下缘 1px 白压印。浅色玻璃上这道白压印是立体感，深色玻璃上
 		// 却会变成图标外一圈白边，所以只在浅色主题下画。
 		if a.Theme.Mode != "dark" {
-			playerIconShadowFn(icon, iconConnection, 0, 1, danmakuFollowIconShadowInk)
+			playerIconShadowFn(icon, iconConnection, 0, 1, danmakuFollowIconShadowInk, iconInk)
 		}
 	})
 	// TODO(mygo 1.0): this handler changes a.DanmakuAutoScroll, a.danmakuScrollIdx, a.danmakuScrollPending, a.danmakuVisibleFirst, a.danmakuVisibleLast, a.danmakuListReady, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
