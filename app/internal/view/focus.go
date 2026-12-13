@@ -62,7 +62,9 @@ var (
 // 不会让同层的兄弟换 id、丢状态。
 func focusOutline(e ui.Element, radius float32, ring focusRing) ui.Element {
 	e.FocusRing(false)
-	if !e.FocusVisible() {
+	// 每帧重建的元素每次都是新节点：焦点环除了按节点 id 认，也按 Key / 标签认
+	// （焦点还在上一帧那个同 Key/标签的元素上）。
+	if !e.FocusVisible() && !e.FocusVisibleKeyed() {
 		return e
 	}
 	return e.DrawOver(func(p *ui.Painter, box ui.Rect) {
