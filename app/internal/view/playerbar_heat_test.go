@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,7 +30,7 @@ func heatProbe(t *testing.T, heat, chapters bool) *image.RGBA {
 	if chapters {
 		a.Chapters = []Chapter{{From: 40}, {From: 120}}
 	}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	return tst.Image()
@@ -52,10 +53,11 @@ func chapterProbe(t *testing.T, chapters bool) *image.RGBA {
 	if chapters {
 		a.Chapters = []Chapter{{From: 40}, {From: 120}}
 	}
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		c.Root().Background(ui.Hex("#1e293b"))
-		a.playerBar(c)
+		c.Root().Style(s.Background(s.Hex("#1e293b")))
+		a.playerBar()
 	}, 1000, PlayerBarHeight)
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
@@ -157,9 +159,10 @@ func heatGeomProbe(t *testing.T, w, h int) (*App, *ui.Context, *ui.Tester) {
 		{At: 150, Value: 0.9}, {At: 200, Value: 0.3},
 	}
 	var ctx *ui.Context
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
+		c := ui.Current()
 		ctx = c
-		a.Shell(c)
+		a.Shell()
 	}, w, h)
 	// 两帧：进度条句柄在构建时绑定，Bounds 读的是已提交的那一帧。
 	tst.Advance(400 * time.Millisecond)

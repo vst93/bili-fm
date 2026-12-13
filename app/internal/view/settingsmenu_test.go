@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +16,7 @@ func settingsProbe(t *testing.T, hour int) (*App, *ui.Tester) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(hour))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	return a, tst
 }
@@ -230,10 +231,10 @@ func TestSettingsMenuIncognitoGone(t *testing.T) {
 // TestIncognitoSharedVisual 钉住所有入口共用同一套开关视觉：incognitoInk 是唯一
 // 事实源（图标 + 墨色），历史抽屉与标题栏常驻键都读它。
 func TestIncognitoSharedVisual(t *testing.T) {
-	if got := incognitoInk(true); got != ui.Hex("#0e7490") {
+	if got := incognitoInk(true); got != s.Hex("#0e7490") {
 		t.Errorf("incognitoInk(true) = %v，应为 #0e7490", got)
 	}
-	if got := incognitoInk(false); got != ui.Hex("#64748b") {
+	if got := incognitoInk(false); got != s.Hex("#64748b") {
 		t.Errorf("incognitoInk(false) = %v，应为 #64748b", got)
 	}
 	drawer := flattenNoComments(t, "drawer.go")
@@ -387,7 +388,7 @@ func TestSettingsMenuShortWindowScrolls(t *testing.T) {
 	for _, h := range []int{300, 340} {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, h)
+		tst := ui.NewTester(func() { a.Shell() }, 800, h)
 		tst.Frame()
 		if err := tst.Click("设置"); err != nil {
 			t.Fatalf("h=%d 点设置键失败：%v", h, err)

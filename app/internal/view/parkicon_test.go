@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,10 +37,11 @@ func TestIconParkPathsAreVerbatim(t *testing.T) {
 // renderIconAt 把一枚图标渲染到 (size+pad)² 的白底画布上，便于逐像素比对。
 func renderIconAt(ic *ui.SVG, size int) *image.RGBA {
 	const pad = 6
-	return ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Padding(pad).Children(func() {
-			ui.Icon(c, ic).Size(float32(size), float32(size)).TextColor(ui.Hex("#0f172a"))
+	return ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Column().Style(s.Padding(pad)).Children(func() {
+			ui.Icon(ic).Style(s.Width(float32(size)), s.Height(float32(size)), s.TextColor(s.Hex("#0f172a")))
 		})
 	}, size+2*pad, size+2*pad, 1)
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,20 +17,25 @@ import (
 func TestNumericTextTabularFigures(t *testing.T) {
 	const fam = "Adwaita Sans"
 	var plain1, plain8, feat1, feat8 float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		plain1, _ = c.MeasureText(1000, ui.Span{Text: "1111", Size: 20, Font: fam})
-		plain8, _ = c.MeasureText(1000, ui.Span{Text: "8888", Size: 20, Font: fam})
-		feat1, _ = c.MeasureText(1000, ui.Span{Text: "1111", Size: 20, Font: fam, Features: "tnum"})
-		feat8, _ = c.MeasureText(1000, ui.Span{Text: "8888", Size: 20, Font: fam, Features: "tnum"})
-		ui.Column(c).Gap(4).Children(func() {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+		plain1, _ = c.MeasureText(1000, ui.Span{Text: "1111", Style: style.Of(style.FontSize(20), style.Font(fam))})
+		plain8, _ = c.MeasureText(1000, ui.Span{Text: "8888", Style: style.Of(style.FontSize(20), style.Font(fam))})
+		feat1, _ = c.MeasureText(1000, ui.Span{Text: "1111", Style: style.Of(style.FontSize(20), style.Font(fam), style.FontFeatures("tnum"))})
+		feat8, _ = c.MeasureText(1000, ui.Span{Text: "8888", Style: style.Of(style.FontSize(20), style.Font(fam), style.FontFeatures("tnum"))})
+		ui.Column().Style(style.Gap(4)).Children(func() {
 			row := func(label, s string, numeric bool) {
-				ui.Row(c).Shrink(0).Children(func() {
+				ui.Row().Style(style.NoShrink(true)).Children(func() {
 					var e ui.Element
 					if numeric {
-						e = numericText(c, s)
+						e = numericText(s)
 					} else {
-						e = ui.Text(c, s)
+						e = ui.Text(s)
 					}
+					// TODO(mygo 1.0): .SingleLine is an attribute now: put s.SingleLine(true) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Font is an attribute now: put s.Font(…) in the element's Style, given a signal or a function of the state
 					e.Font(fam).FontSize(20).SingleLine().Label(label)
 				})
 			}
@@ -63,9 +69,10 @@ func TestNumericTextCallSites(t *testing.T) {
 	orig := numericText
 	defer func() { numericText = orig }()
 	var got []string
-	numericText = func(c *ui.Context, s string) ui.Element {
+	numericText = func(s string) ui.Element {
 		got = append(got, s)
-		return ui.Text(c, s).FontFeatures(tabularNums...)
+		// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
+		return ui.Text(s).FontFeatures(tabularNums...)
 	}
 
 	a := NewApp(func() {})
@@ -74,7 +81,7 @@ func TestNumericTextCallSites(t *testing.T) {
 	a.Info.Like = 1234
 	a.Info.Coin = 5678
 	a.Info.Favorite = 9012
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.Frame()
 	for _, want := range []string{"0:00", "1234", "5678", "9012", "1.0x"} {
 		if !slices.Contains(got, want) {

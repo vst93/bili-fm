@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 
@@ -194,7 +195,7 @@ func TestNativePlaysRGB(t *testing.T) {
 	}
 	defer p.Close()
 	p.SetMuted(true)
-	tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p).Size(64, 48) }, 64, 48)
+	tt := ui.NewTester(func() { ui.Video(p).Style(style.Width(64), style.Height(48)) }, 64, 48)
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()
@@ -272,7 +273,7 @@ func TestNativePlaysRealBili(t *testing.T) {
 	}
 	defer p.Close()
 	p.SetMuted(true)
-	tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p).Fill().Fit(ui.Contain) }, 640, 360)
+	tt := ui.NewTester(func() { ui.Video(p).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)) }, 640, 360)
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()

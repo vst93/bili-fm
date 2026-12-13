@@ -86,7 +86,7 @@ func TestMiniInfoRowBlankDragDoesNotDrift(t *testing.T) {
 	a.Act.TogglePin = func() { pin++ }
 	a.Act.TogglePlay = func() { play++ }
 	a.Act.Next = func() { next++ }
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 
 	// 封面占 x=12..76，标题列从 x=87 起（miniInfoPadH 12 + 封面 64 + gap 11）。

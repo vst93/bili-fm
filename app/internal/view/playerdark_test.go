@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,11 +22,11 @@ func TestPlayerBarDarkThemeWired(t *testing.T) {
 	orig := playerFadeColor
 	defer func() { playerFadeColor = orig }()
 
-	render := func(theme Theme) map[string]ui.Color {
-		got := map[string]ui.Color{}
-		playerFadeColor = func(c *ui.Context, b ui.Element, key string, target ui.Color) ui.Color {
+	render := func(theme Theme) map[string]s.Color {
+		got := map[string]s.Color{}
+		playerFadeColor = func(b ui.Element, key string, target s.Color) s.Color {
 			got[key] = target
-			return orig(c, b, key, target)
+			return orig(b, key, target)
 		}
 		_, tst := playerBarProbe(t, func(a *App) { a.Theme = theme })
 		_ = tst
@@ -42,21 +43,21 @@ func TestPlayerBarDarkThemeWired(t *testing.T) {
 	dark := render(dt)
 
 	// 亮色基线：先确认换桩真的抓到了这些键（否则下面的深色断言会静默空过）。
-	if got := light["player-tool-bg"]; got != ui.Hex("#ffffff").Alpha(0.22) {
+	if got := light["player-tool-bg"]; got != s.Hex("#ffffff").Alpha(0.22) {
 		t.Fatalf("亮色工具键底色 = %v，换桩没抓到键（应为白 .22）", got)
 	}
-	if got := light["player-tool-border"]; got != ui.Hex("#94a3b8").Alpha(0.20) {
+	if got := light["player-tool-border"]; got != s.Hex("#94a3b8").Alpha(0.20) {
 		t.Fatalf("亮色工具键描边 = %v，换桩没抓到键（应为 slate .2）", got)
 	}
-	if got := light["player-play-ink"]; got != ui.Hex("#475569") {
+	if got := light["player-play-ink"]; got != s.Hex("#475569") {
 		t.Errorf("亮色暂停图标 = %v，应为 #475569", got)
 	}
 
 	// 深色：工具键底/边换成白 .085 / 白 .15。
-	if got := dark["player-tool-bg"]; got != ui.Hex("#ffffff").Alpha(0.085) {
+	if got := dark["player-tool-bg"]; got != s.Hex("#ffffff").Alpha(0.085) {
 		t.Errorf("深色工具键底色 = %v，应为白 .085", got)
 	}
-	if got := dark["player-tool-border"]; got != ui.Hex("#ffffff").Alpha(0.15) {
+	if got := dark["player-tool-border"]; got != s.Hex("#ffffff").Alpha(0.15) {
 		t.Errorf("深色工具键描边 = %v，应为白 .15", got)
 	}
 	// 深色：五颗工具键的墨色都换成 Theme.PlayerButton（rgba(51,65,85,.84)）。
@@ -69,7 +70,7 @@ func TestPlayerBarDarkThemeWired(t *testing.T) {
 		}
 	}
 	// 深色播放键基态固定 #0369a1（与播放中同色，播放与否同一个面）。
-	if got := dark["player-play-ink"]; got != ui.Hex("#0369a1") {
+	if got := dark["player-play-ink"]; got != s.Hex("#0369a1") {
 		t.Errorf("深色播放键图标 = %v，应为 #0369a1", got)
 	}
 }

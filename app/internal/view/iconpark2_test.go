@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -215,10 +216,11 @@ func TestMaskFilledHasSolidFaces(t *testing.T) {
 // TestPlayFilledIsTwoColor 反证合集「播放全部」/播放列表当前行的 Play 是
 // filled 主题的两层色：圆盘跟 TextColor 走、三角挖白。单色 Icon 画不出。
 func TestPlayFilledIsTwoColor(t *testing.T) {
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Padding(4).Children(func() {
-			ui.Image(c, iconPlayFilled).Size(40, 40).TextColor(ui.Hex("#3b82f6"))
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Column().Style(s.Padding(4)).Children(func() {
+			ui.Image(iconPlayFilled).Style(s.Width(40), s.Height(40), s.TextColor(s.Hex("#3b82f6")))
 		})
 	}, 48, 48, 1)
 	blues, whites := 0, 0

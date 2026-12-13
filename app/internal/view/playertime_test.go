@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,10 +33,10 @@ func TestPlayerTimeInkTokens(t *testing.T) {
 		t.Fatal("0 点应是烟熏玻璃时段")
 	}
 
-	if got := lt.PlayerTime; got != ui.Hex("#64748b") {
+	if got := lt.PlayerTime; got != s.Hex("#64748b") {
 		t.Errorf("浅色时间墨色 = %v，应为兜底 #64748b", got)
 	}
-	if got := dt.PlayerTime; got != ui.Hex("#334155").Alpha(0.72) {
+	if got := dt.PlayerTime; got != s.Hex("#334155").Alpha(0.72) {
 		t.Errorf("深色时间墨色 = %v，应为 rgba(51,65,85,.72)", got)
 	}
 	// 回归判据：两套时段不能再共用同一个值（此前两边都是深色值）。
@@ -83,9 +84,9 @@ func TestPlayerTimeInkWired(t *testing.T) {
 	defer func() { playerTimeInk = orig }()
 
 	var seen []Theme
-	playerTimeInk = func(th Theme) ui.Color {
+	playerTimeInk = func(th Theme) s.Color {
 		seen = append(seen, th)
-		return ui.Hex("#ff0000")
+		return s.Hex("#ff0000")
 	}
 
 	a, tst := playerBarProbe(t, nil)
@@ -153,7 +154,7 @@ func TestPlayerTimeTextIsCenteredInColumn(t *testing.T) {
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Pos = 65
 	a.Dur = 3725
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 
 	for _, label := range []string{"1:05", "1:02:05"} {

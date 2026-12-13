@@ -50,7 +50,7 @@ func TestMiniProgressSliderStep(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur, a.Pos, a.SeekValue = 200, 100, 100
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 
 	r, ok := tst.Find("播放进度")

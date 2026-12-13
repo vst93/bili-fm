@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -101,33 +102,36 @@ func LyricsDisplayHeight(fontSize float64) int {
 	return int(math.Ceil(float64(h)))
 }
 
-func (a *App) LyricsShell(c *ui.Context) {
+func (a *App) LyricsShell() {
 	// 原生 UI 的根也要显式透明，否则窗口虽然 Transparent，根节点仍会铺一层
 	// 主题底色 —— 这正是此前“文字周围一圈白色内边距”的来源。
+	c := ui.Current()
 	c.SetTheme(a.Theme.uiTheme())
-	c.Root().Background(ui.Transparent)
+	c.Root().Style(style.Background(style.Transparent))
 	// 预览高度与真实显示窗高度同源：字号越大，预览和窗口一起长高。
 	displayH := float32(LyricsDisplayHeight(a.LyricsFontSize))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.LyricsConfig {
-		ui.Column(c).Fill().Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			// 设置面板默认在预览下方；窗口贴近屏幕底部时由 controller 向上
 			// 展开，并把面板画到预览上方，保证面板始终在屏幕内。
 			if a.LyricsConfigAbove {
-				a.lyricsConfigPanel(c)
-				a.lyricsPreview(c, displayH, false)
+				a.lyricsConfigPanel()
+				a.lyricsPreview(displayH, false)
 			} else {
-				a.lyricsPreview(c, displayH, false)
-				a.lyricsConfigPanel(c)
+				a.lyricsPreview(displayH, false)
+				a.lyricsConfigPanel()
 			}
 		})
 		return
 	}
-	a.lyricsPreview(c, 0, true)
+	a.lyricsPreview(0, true)
 }
 
 // lyricsPreview 画显示区。height>0 时用于设置页的固定高度预览；否则铺满
 // 整个显示窗口。gear 只在显示模式且鼠标进入窗口时出现。
-func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
+func (a *App) lyricsPreview(height float32, gear bool) {
+	c := ui.Current()
 	cur, next := a.LyricCurrent, a.LyricNext
 	if cur == "" && next == "" {
 		cur = "♪"
@@ -147,23 +151,23 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 		textOpacity = 1
 	}
 	size := lyricsLayoutFontSize(a.LyricsFontSize)
-	textColor := ui.Hex("#ffffff")
+	textColor := style.Hex("#ffffff")
 	if len(a.LyricsColor) == 7 && a.LyricsColor[0] == '#' {
-		textColor = ui.Hex(a.LyricsColor)
+		textColor = style.Hex(a.LyricsColor)
 	}
-	bgColor := ui.Hex("#0f172a")
+	bgColor := style.Hex("#0f172a")
 	if len(a.LyricsBgColor) == 7 && a.LyricsBgColor[0] == '#' {
-		bgColor = ui.Hex(a.LyricsBgColor)
+		bgColor = style.Hex(a.LyricsBgColor)
 	}
 	// 显示模式的根铺满窗口；设置页的预览固定 100px。根可拖动，面板也
 	// 可拖动（面板铺满窗口时根本身没有剩余命中区）。
 	draw := func(root ui.Element) {
+		// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 		_, _, over := root.PointerPosition()
 		root.Children(func() {
-			panel := ui.Box(c).FillWidth().FillHeight().Radius(14).
-				Background(bgColor.Alpha(bgOpacity)).
-				DragWindow().
-				Padding(lyricsPanelPadY, lyricsPanelPadX).Center()
+			// TODO(mygo 1.0): .Background(bgColor.Alpha(bgOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			panel := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(14), style.Background(bgColor.Alpha(bgOpacity)), style.Padding(lyricsPanelPadY, lyricsPanelPadX), style.Align(style.Center), style.Justify(style.Center)).DragWindow()
+
 			// 面板铺满整个窗口，**不画任何描边 / 投影**：
 			//
 			//   - 外投影：投影只能在窗口矩形内绘制，被裁掉的那一半全落在窗口
@@ -179,16 +183,17 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 			//
 			// 「窗口在哪儿」的提示改由设置键承担：指针进字幕区就浮出设置键。
 			panel.Children(func() {
-				ui.Column(c).FillWidth().Gap(lyricsLineGap).Center().Children(func() {
-					ui.Text(c, cur).FontSize(size).FontWeight(700).
-						TextColor(textColor.Alpha(textOpacity)).TextAlign(ui.Center).MaxLines(lyricsMaxCurrentLines).
-						TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity))
+				ui.Column().Style(style.Width(style.Fill), style.Gap(lyricsLineGap), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .TextColor(textColor.Alpha(textOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .TextShadow(lyricsTextShadowInk(textColor, bgOpacity, textOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.TextShadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(cur).Style(style.FontSize(size), style.FontWeight(700), style.TextColor(textColor.Alpha(textOpacity)), style.TextAlign(style.Center), style.MaxLines(lyricsMaxCurrentLines), ui.TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity)))
 					if next != "" {
 						nextSize := lyricsNextFontSize(size)
-						ui.Text(c, next).FontSize(nextSize).
-							TextColor(textColor.Alpha(textOpacity*0.62)).
-							TextAlign(ui.Center).SingleLine().
-							TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity*0.62))
+						// TODO(mygo 1.0): .FontSize(nextSize) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): .TextColor(textColor.Alpha(textOpacity * 0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): .TextShadow(lyricsTextShadowInk(textColor, bgOpacity, textOpacity*0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.TextShadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(next).Style(style.FontSize(nextSize), style.TextColor(textColor.Alpha(textOpacity*0.62)), style.TextAlign(style.Center), style.SingleLine(true), ui.TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity*0.62)))
 					}
 				})
 				// 设置键：指针在窗内（或指针正压在设置键热区上）时出现。
@@ -208,20 +213,25 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 				// 那时若把键从树里拿掉，`Dragged()` 就没人读了 —— 拖动会中断、
 				// 松手也收不到 End。
 				if gear && (over || a.LyricsHover || a.LyricsGearHot || a.lyricsDragging) {
-					ui.Box(c).Absolute().Right(LyricsGearInset).Top(LyricsGearInset).Children(func() {
-						b := ui.ButtonBase(c.Key("lyrics-config")).Size(LyricsGearSize, LyricsGearSize).Radius(7).Center().
+					ui.Box().Style(style.Position(style.Absolute), style.Right(LyricsGearInset), style.Top(LyricsGearInset)).Children(func() {
+						b := ui.ButtonBase().Key("lyrics-config").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).
 							Label("桌面字幕设置").Tooltip("桌面字幕设置（可按住拖动整个字幕窗）")
 						// 按住拖动 = 拖动整个字幕窗：设置键本身是按钮（可点击进设置页），
 						// 拖动由 app 侧在 `Dragged()` 报「移动超过阈值」时调
 						// `Window.StartDrag` 交给合成器 —— mygo 的 `DragWindow()`
 						// 只在元素**没有**其它交互标志时生效（input.go 的
 						// `interactive&^flagDragWindow == 0`），按钮拿不到它。
-						b.Background(ui.Hex("#ffffff").Alpha(0.18))
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						b.Background(style.Hex("#ffffff").Alpha(0.18))
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+						// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 						if b.Hovered() || b.Pressed() {
-							b.Background(ui.Hex("#ffffff").Alpha(0.30))
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+							b.Background(style.Hex("#ffffff").Alpha(0.30))
 						}
 						b.Children(func() {
-							ui.Icon(c, iconLyricsGear).Size(15, 15).TextColor(ui.Hex("#ffffff").Alpha(0.9))
+							// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(iconLyricsGear).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
 						})
 						// 按住拖动 = 拖动整个字幕窗。
 						//
@@ -235,6 +245,7 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 						// 松手那一帧两者同时为真，要先把「这次按下是拖动」记下来，
 						// 才吞得掉那一次点击（否则拖完窗口还会弹设置页，用户
 						// 2026-11-11 明确要求不要）。
+						// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 						dx, dy, held := b.Dragged()
 						if held {
 							a.lyricsDragIdle = 0
@@ -254,6 +265,7 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 								a.Act.EndLyricsDrag()
 							}
 						}
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 						if b.Clicked() && !a.lyricsDragMoved && a.Act.ToggleLyricsConfig != nil {
 							a.Act.ToggleLyricsConfig()
 						}
@@ -274,6 +286,7 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 		})
 	}
 	if height > 0 {
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		winW, _ := c.Size()
 		actual := float32(a.LyricsPixelWidth)
 		if actual <= 0 {
@@ -285,18 +298,22 @@ func (a *App) lyricsPreview(c *ui.Context, height float32, gear bool) {
 		if avail := winW - 8; winW > 8 && actual > avail {
 			scale = avail / actual
 		}
-		outer := ui.Box(c).FillWidth().Height(height).Clip()
+		outer := ui.Box().Style(style.Width(style.Fill), style.Height(height), style.Overflow(style.Clip))
 		outer.Children(func() {
 			left := (winW - actual*scale) / 2
 			top := (height - height*scale) / 2
-			root := ui.Box(c).Absolute().Left(left).Top(top).
-				Width(actual).Height(height).Scale(scale, scale).TransformOrigin(0, 0).
+			// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Top(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Width(actual) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+			root := ui.Box().Style(style.Position(style.Absolute), style.Left(left), style.Top(top), style.Width(actual), style.Height(height)).Scale(scale, scale).TransformOrigin(0, 0).
 				DragWindow()
 			draw(root)
 		})
 		return
 	}
-	root := ui.Box(c).Fill().DragWindow()
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).DragWindow()
 	draw(root)
 }
 
@@ -315,75 +332,82 @@ const lyricsTextShadowBlur float32 = 4
 //
 // 其余情况（透明/半透明面板 + 浅色字）给深色投影，alpha 随文字透明度与
 // 「面板有多透明」一起走：文字越淡、面板越透，投影越实一点才托得住。
-func lyricsTextShadowInk(text ui.Color, bgOpacity, textOpacity float32) ui.Color {
+func lyricsTextShadowInk(text style.Color, bgOpacity, textOpacity float32) style.Color {
 	if bgOpacity >= 0.55 || lyricsTextIsDark(text) || textOpacity <= 0 {
-		return ui.Transparent
+		return style.Transparent
 	}
 	// 面板越透明、文字越淡 → 投影越实。上限 .55（再重就成了描边）。
 	alpha := 0.55 * (1 - bgOpacity) * textOpacity
 	if alpha > 0.55 {
 		alpha = 0.55
 	}
-	return ui.Hex("#000000").Alpha(alpha)
+	return style.Hex("#000000").Alpha(alpha)
 }
 
 // lyricsTextIsDark 报告字幕文字颜色是不是深色（感知亮度 ≤ 50%）。
 // 用与本仓库其它地方一致的 YIQ 系数（见 lum / lumaSum），不依赖框架内部实现。
-func lyricsTextIsDark(c ui.Color) bool {
+func lyricsTextIsDark(c style.Color) bool {
 	return (int(c.R)*299+int(c.G)*587+int(c.B)*114)/1000 <= 127
 }
 
 // lyricsConfigPanel 是设置页的下半部分，和上方预览同时存在。
-func (a *App) lyricsConfigPanel(c *ui.Context) {
-	ui.Box(c).FillWidth().Grow(1).Children(func() {
-		ui.Box(c).FillWidth().FillHeight().Radius(14).
-			Background(ui.Hex("#0f172a").Alpha(0.94)).
-			Border(1, ui.Hex("#ffffff").Alpha(0.16)).
-			Padding(14, 18).Children(func() {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Row(c).FillWidth().Height(26).AlignItems(ui.Center).DragWindow().Children(func() {
-					ui.Text(c, "桌面字幕设置").FontSize(14).FontWeight(700).
-						TextColor(ui.Hex("#ffffff"))
-					ui.Box(c).Grow(1)
-					reset := ui.ButtonBase(c.Key("lyrics-config-reset")).Height(26).Padding(0, 8).
-						Radius(7).Center().Label("恢复默认").Tooltip("恢复桌面字幕全部默认值")
-					reset.Background(ui.Hex("#ffffff").Alpha(0.08))
+func (a *App) lyricsConfigPanel() {
+	ui.Box().Style(style.Width(style.Fill), style.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): .Background(style.Hex("#0f172a").Alpha(0.94)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(14), style.Background(style.Hex("#0f172a").Alpha(0.94)), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.16)), style.Padding(14, 18)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Height(26), style.Align(style.Center)).DragWindow().Children(func() {
+					ui.Text("桌面字幕设置").Style(style.FontSize(14), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")))
+					ui.Box().Style(style.Grow(1))
+					reset := ui.ButtonBase().Key("lyrics-config-reset").Style(style.Height(26), style.Padding(0, 8), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Label("恢复默认").Tooltip("恢复桌面字幕全部默认值")
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					reset.Background(style.Hex("#ffffff").Alpha(0.08))
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if reset.Hovered() {
-						reset.Background(ui.Hex("#ffffff").Alpha(0.18))
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						reset.Background(style.Hex("#ffffff").Alpha(0.18))
 					}
-					reset.Children(func() { ui.Text(c, "恢复默认").FontSize(12).TextColor(ui.Hex("#ffffff").Alpha(0.78)) })
+					reset.Children(func() {
+						// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.78)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text("恢复默认").Style(style.FontSize(12), style.TextColor(style.Hex("#ffffff").Alpha(0.78)))
+					})
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if reset.Clicked() && a.Act.ResetLyricsConfig != nil {
 						a.Act.ResetLyricsConfig()
 					}
-					done := ui.ButtonBase(c.Key("lyrics-config-done")).Height(26).Padding(0, 10).
-						Radius(7).Center().Label("完成").Tooltip("完成")
-					done.Background(ui.Hex("#ffffff").Alpha(0.12))
+					done := ui.ButtonBase().Key("lyrics-config-done").Style(style.Height(26), style.Padding(0, 10), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Label("完成").Tooltip("完成")
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					done.Background(style.Hex("#ffffff").Alpha(0.12))
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if done.Hovered() {
-						done.Background(ui.Hex("#ffffff").Alpha(0.24))
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						done.Background(style.Hex("#ffffff").Alpha(0.24))
 					}
-					done.Children(func() { ui.Text(c, "完成").FontSize(12).TextColor(ui.Hex("#ffffff")) })
+					done.Children(func() { ui.Text("完成").Style(style.FontSize(12), style.TextColor(style.Hex("#ffffff"))) })
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if done.Clicked() && a.Act.ToggleLyricsConfig != nil {
 						a.Act.ToggleLyricsConfig()
 					}
 				})
-				a.lyricsColorRow(c, "文字", DefaultLyricsColor, &a.LyricsColor, []string{
+				a.lyricsColorRow("文字", DefaultLyricsColor, &a.LyricsColor, []string{
 					"#ffffff", "#e2e8f0", "#38bdf8", "#facc15", "#fb7185", "#a7f3d0", "#0f172a",
 				})
-				a.lyricsColorRow(c, "背景", DefaultLyricsBgColor, &a.LyricsBgColor, []string{
+				a.lyricsColorRow("背景", DefaultLyricsBgColor, &a.LyricsBgColor, []string{
 					"#0f172a", "#1e293b", "#111827", "#000000", "#ffffff", "#f8fafc", "#1d4ed8",
 				})
-				a.lyricsSliderRow(c, "字号", fmt.Sprintf("%.0f", DefaultLyricsFontSize),
+				a.lyricsSliderRow("字号", fmt.Sprintf("%.0f", DefaultLyricsFontSize),
 					&a.LyricsFontSize, 14, 30, 1)
-				a.lyricsWidthRow(c)
-				a.lyricsSliderRow(c, "文字透明度", fmt.Sprintf("%.1f", DefaultLyricsTextOpacity),
+				a.lyricsWidthRow()
+				a.lyricsSliderRow("文字透明度", fmt.Sprintf("%.1f", DefaultLyricsTextOpacity),
 					&a.LyricsTextOpacity, 0, 1, 0.05)
-				a.lyricsSliderRow(c, "背景透明度", fmt.Sprintf("%.2f", DefaultLyricsBgOpacity),
+				a.lyricsSliderRow("背景透明度", fmt.Sprintf("%.2f", DefaultLyricsBgOpacity),
 					&a.LyricsBgOpacity, 0, 1, 0.05)
-				a.lyricsOffsetRow(c)
-				a.lyricsClickThroughRow(c)
-				a.lyricsRememberRow(c)
-				ui.Text(c, "正数提前、负数延后；上方预览会实时更新。").FontSize(11).
-					TextColor(ui.Hex("#ffffff").Alpha(0.45))
+				a.lyricsOffsetRow()
+				a.lyricsClickThroughRow()
+				a.lyricsRememberRow()
+				// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("正数提前、负数延后；上方预览会实时更新。").Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.45)))
 			})
 		})
 	})
@@ -391,56 +415,63 @@ func (a *App) lyricsConfigPanel(c *ui.Context) {
 
 // lyricsColorRow 是一排颜色预设。选中的色块用蓝色外环 + 勾，白色选中时
 // 也不会看不出来。
-func (a *App) lyricsColorRow(c *ui.Context, label, def string, current *string, colors []string) {
-	ui.Row(c).Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label+" · "+def).FontSize(11).TextColor(ui.Hex("#ffffff").Alpha(0.54)).Width(112).Shrink(0)
+func (a *App) lyricsColorRow(label, def string, current *string, colors []string) {
+	ui.Row().Style(style.Height(30), style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label+" · "+def).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
 		for _, col := range colors {
 			col := col
-			sw := ui.ButtonBase(c.Key("lyrics-color-"+label+"-"+col)).Size(24, 24).Radius(6).Center().
-				Label(col).Tooltip(col).BorderWidth(2).BorderColor(ui.Transparent)
-			sw.Background(ui.Hex(col))
+			sw := ui.ButtonBase().Key("lyrics-color-"+label+"-"+col).Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), style.BorderWidth(2), style.BorderColor(style.Transparent)).Label(col).Tooltip(col)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			sw.Background(style.Hex(col))
 			selected := *current == col
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if selected {
-				sw.BorderColor(ui.Hex("#0ea5e9"))
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				sw.BorderColor(style.Hex("#0ea5e9"))
 			} else if sw.Hovered() {
-				sw.BorderColor(ui.Hex("#ffffff").Alpha(0.72))
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				sw.BorderColor(style.Hex("#ffffff").Alpha(0.72))
 			}
 			sw.Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if selected {
 					// 勾用对比色：白底用深色勾，深底用白勾。
-					ink := ui.Hex("#ffffff")
+					ink := style.Hex("#ffffff")
 					if col == "#ffffff" || col == "#f8fafc" || col == "#e2e8f0" || col == "#a7f3d0" {
-						ink = ui.Hex("#0f172a")
+						ink = style.Hex("#0f172a")
 					}
-					ui.Icon(c, iconCheck).Size(13, 13).TextColor(ink)
+					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13), style.TextColor(ink))
 				}
 			})
-			if sw.Clicked() {
+			// TODO(mygo 1.0): this handler changes *current, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			sw.OnClick(func() {
 				*current = col
 				if a.Act.UpdateLyricsConfig != nil {
 					a.Act.UpdateLyricsConfig()
 				}
-			}
+			})
 		}
 	})
 }
 
 // lyricsWidthRow 直接配置字幕窗宽度占屏幕工作区的比例。此前叫「边距」，
 // 实际只是把面板向内缩，用户看起来更像在调宽度；现在改成真正的宽度。
-func (a *App) lyricsWidthRow(c *ui.Context) {
+func (a *App) lyricsWidthRow() {
 	percent := a.LyricsWidthRatio * 100
 	changed := false
-	ui.Row(c).FillWidth().Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "宽度 · "+fmt.Sprintf("%.0f%%", DefaultLyricsWidthRatio*100)).
-			FontSize(11).TextColor(ui.Hex("#ffffff").Alpha(0.54)).
-			Width(112).Shrink(0)
-		s := ui.Slider(c, &percent, 20, 80).FillWidth().Grow(1).Step(1)
+	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("宽度 · "+fmt.Sprintf("%.0f%%", DefaultLyricsWidthRatio*100)).
+			Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
+		// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep percent in a *ui.Signal and pass it
+		s := ui.Slider(&percent, 20, 80).Style(style.Width(style.Fill), style.Grow(1)).Step(1)
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if s.Changed() {
 			changed = true
 		}
-		ui.Text(c, fmt.Sprintf("%.0f%%", percent)).FontSize(11).
-			TextColor(ui.Hex("#ffffff").Alpha(0.62)).Width(50).Shrink(0).
-			TextAlign(ui.Center)
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("%.0f%%", percent).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.62)), style.Width(50), style.NoShrink(true), style.TextAlign(style.Center))
 	})
 	if changed {
 		a.LyricsWidthRatio = percent / 100
@@ -451,19 +482,20 @@ func (a *App) lyricsWidthRow(c *ui.Context) {
 }
 
 // lyricsOffsetRow 是桌面字幕整体时间微调：正数让字幕提前，负数延后。
-func (a *App) lyricsOffsetRow(c *ui.Context) {
+func (a *App) lyricsOffsetRow() {
 	changed := false
-	ui.Row(c).FillWidth().Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "微调 · "+lyricsOffsetLabel(DefaultLyricsOffset)).
-			FontSize(11).TextColor(ui.Hex("#ffffff").Alpha(0.54)).
-			Width(112).Shrink(0)
-		s := ui.Slider(c, &a.LyricsOffset, -10, 10).FillWidth().Grow(1).Step(0.1)
+	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("微调 · "+lyricsOffsetLabel(DefaultLyricsOffset)).
+			Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
+		// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep a.LyricsOffset in a *ui.Signal and pass it
+		s := ui.Slider(&a.LyricsOffset, -10, 10).Style(style.Width(style.Fill), style.Grow(1)).Step(0.1)
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if s.Changed() {
 			changed = true
 		}
-		ui.Text(c, lyricsOffsetLabel(a.LyricsOffset)).FontSize(11).
-			TextColor(ui.Hex("#ffffff").Alpha(0.62)).Width(50).Shrink(0).
-			TextAlign(ui.Center)
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(lyricsOffsetLabel(a.LyricsOffset)).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.62)), style.Width(50), style.NoShrink(true), style.TextAlign(style.Center))
 	})
 	if changed && a.Act.UpdateLyricsConfig != nil {
 		a.Act.UpdateLyricsConfig()
@@ -483,28 +515,30 @@ func lyricsOffsetLabel(v float64) string {
 
 // lyricsRememberRow 是「记住微调」开关。默认不记住：未勾选时切换视频会
 // 归零；勾选后跨视频、重启应用都保留。
-func (a *App) lyricsRememberRow(c *ui.Context) {
-	b := ui.ButtonBase(c.Key("lyrics-offset-remember")).FillWidth().Height(30).
-		Radius(6).Role(ui.RoleSwitch).Label("记住微调").Tooltip("记住微调").
+func (a *App) lyricsRememberRow() {
+	b := ui.ButtonBase().Key("lyrics-offset-remember").Style(style.Width(style.Fill), style.Height(30), style.Radius(6)).Role(ui.RoleSwitch).Label("记住微调").Tooltip("记住微调").
 		Checked(a.LyricsOffsetRemember)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
-		b.Background(ui.Hex("#ffffff").Alpha(0.10))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Background(style.Hex("#ffffff").Alpha(0.10))
 	}
 	b.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, "记住微调 · 默认关").FontSize(11).
-				TextColor(ui.Hex("#ffffff").Alpha(0.54)).Width(112).Shrink(0)
-			ui.Text(c, "跨视频和重启保留").FontSize(11).
-				TextColor(ui.Hex("#ffffff").Alpha(0.38)).Grow(1)
-			incognitoTrack(c, a.LyricsOffsetRemember)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("记住微调 · 默认关").Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
+			// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.38)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("跨视频和重启保留").Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.38)), style.Grow(1))
+			incognitoTrack(a.LyricsOffsetRemember)
 		})
 	})
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.LyricsOffsetRemember, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		a.LyricsOffsetRemember = !a.LyricsOffsetRemember
 		if a.Act.UpdateLyricsConfig != nil {
 			a.Act.UpdateLyricsConfig()
 		}
-	}
+	})
 }
 
 // lyricsClickThroughRow 是设置页里的「鼠标穿透」开关（用户 2026-11-11 要求
@@ -513,42 +547,44 @@ func (a *App) lyricsRememberRow(c *ui.Context) {
 // 行为与主窗设置菜单 / macOS 原生菜单里的那一项同源（同一个
 // Act.ToggleLyricsClickThrough）：穿透打开时**设置键仍然可点**（见 app/lyrics.go
 // 的 lyricsGearShapeRect 与穿透时的输入区域），所以从字幕窗本身就能把它关掉。
-func (a *App) lyricsClickThroughRow(c *ui.Context) {
-	b := ui.ButtonBase(c.Key("lyrics-click-through")).FillWidth().Height(30).
-		Radius(6).Role(ui.RoleSwitch).Label("鼠标穿透").Tooltip("鼠标穿透").
+func (a *App) lyricsClickThroughRow() {
+	b := ui.ButtonBase().Key("lyrics-click-through").Style(style.Width(style.Fill), style.Height(30), style.Radius(6)).Role(ui.RoleSwitch).Label("鼠标穿透").Tooltip("鼠标穿透").
 		Checked(a.LyricsClickThrough)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
-		b.Background(ui.Hex("#ffffff").Alpha(0.10))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Background(style.Hex("#ffffff").Alpha(0.10))
 	}
 	b.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, "鼠标穿透 · 默认关").FontSize(11).
-				TextColor(ui.Hex("#ffffff").Alpha(0.54)).Width(112).Shrink(0)
-			ui.Text(c, "打开后字幕窗不吃鼠标，设置键仍可点").FontSize(11).
-				TextColor(ui.Hex("#ffffff").Alpha(0.38)).Grow(1)
-			incognitoTrack(c, a.LyricsClickThrough)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("鼠标穿透 · 默认关").Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
+			// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.38)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("打开后字幕窗不吃鼠标，设置键仍可点").Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.38)), style.Grow(1))
+			incognitoTrack(a.LyricsClickThrough)
 		})
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if b.Clicked() && a.Act.ToggleLyricsClickThrough != nil {
 		a.Act.ToggleLyricsClickThrough()
 	}
 }
 
 // lyricsSliderRow 是设置页的一行：标签 + 可见的原生 Slider + 当前值。
-func (a *App) lyricsSliderRow(c *ui.Context, label, def string, value *float64, lo, hi, step float64) {
+func (a *App) lyricsSliderRow(label, def string, value *float64, lo, hi, step float64) {
 	changed := false
-	ui.Row(c).FillWidth().Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label+" · "+def).FontSize(11).TextColor(ui.Hex("#ffffff").Alpha(0.54)).
-			Width(112).Shrink(0)
+	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label+" · "+def).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
 		// SliderBase 没有外观（只有拖动行为），设置页看起来像不能配置；
 		// 用带主题外观的原生 Slider。
-		s := ui.Slider(c, value, lo, hi).FillWidth().Grow(1).Step(step)
+		s := ui.Slider(value, lo, hi).Style(style.Width(style.Fill), style.Grow(1)).Step(step)
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if s.Changed() {
 			changed = true
 		}
-		ui.Text(c, fmt.Sprintf("%.1f", *value)).FontSize(11).
-			TextColor(ui.Hex("#ffffff").Alpha(0.62)).Width(42).Shrink(0).
-			TextAlign(ui.Center)
+		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Textf("%.1f", *value).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.62)), style.Width(42), style.NoShrink(true), style.TextAlign(style.Center))
 	})
 	if changed && a.Act.UpdateLyricsConfig != nil {
 		a.Act.UpdateLyricsConfig()

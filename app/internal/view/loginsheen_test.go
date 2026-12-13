@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,7 +22,7 @@ func TestLoginSheenStops(t *testing.T) {
 		if s.At != w.at {
 			t.Errorf("第 %d 个停靠点位置 = %v，应为 %v", i, s.At, w.at)
 		}
-		if s.C != ui.Hex("#ffffff").Alpha(w.alpha) {
+		if s.C != style.Hex("#ffffff").Alpha(w.alpha) {
 			t.Errorf("第 %d 个停靠点颜色 = %v，应为白 .%v", i, s.C, w.alpha)
 		}
 	}
@@ -35,9 +36,9 @@ func TestLoginSheenStops(t *testing.T) {
 // （~225），白 .2 叠上去只剩几个亮度，方向性会被噪声淹没。深底上光泽的
 // 相对形状一目了然。
 func TestLoginSheenRendered(t *testing.T) {
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(320, 300).Background(ui.Hex("#404040")).Children(func() {
-			loginSheen(c)
+	tst := ui.NewTester(func() {
+		ui.Box().Style(style.Width(320), style.Height(300), style.Background(style.Hex("#404040"))).Children(func() {
+			loginSheen()
 		})
 	}, 400, 400)
 	tst.Frame()
@@ -120,7 +121,7 @@ func TestLoginPanelSheenWired(t *testing.T) {
 	saved := loginSheenStops
 	defer func() { loginSheenStops = saved }()
 	loginSheenStops = []gradStop{
-		{0, ui.Transparent}, {0.5, ui.Transparent}, {1, ui.Transparent},
+		{0, style.Transparent}, {0.5, style.Transparent}, {1, style.Transparent},
 	}
 	img2 := loginProbe(t).Image()
 	top2 := lum(pixelAt(t, img2, col, topY))
@@ -152,9 +153,9 @@ func TestLoginSheenMatchesCSS(t *testing.T) {
 // 采样（gradAt + cssLinearT）」的最大逐通道差。
 func loginSheenWorstDiff(t *testing.T, w, h int) int {
 	t.Helper()
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(float32(w), float32(h)).Background(ui.Hex("#404040")).Children(func() {
-			loginSheen(c)
+	tst := ui.NewTester(func() {
+		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h)), style.Background(style.Hex("#404040"))).Children(func() {
+			loginSheen()
 		})
 	}, w+40, h+40)
 	tst.Frame()
@@ -179,12 +180,13 @@ func loginSheenWorstDiff(t *testing.T, w, h int) int {
 func TestLoginSheenCounterProof(t *testing.T) {
 	saved := loginSheenFn
 	defer func() { loginSheenFn = saved }()
-	loginSheenFn = func(c *ui.Context) {
-		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Radius(loginSheenRadius).Clip().PassThrough().Children(func() {
+	loginSheenFn = func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(loginSheenRadius), style.Overflow(style.Clip)).PassThrough(true).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, b := range gradBands(loginSheenStops, 4) {
-				ui.Box(c).FillWidth().Grow(1).PassThrough().
-					LinearGradient(ui.LinearGradient{From: b[0], To: b[1], Angle: 135})
+				// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{From: b[0], To: b[1], Angle: 135}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.GradientFill(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Width(style.Fill), style.Grow(1), ui.GradientFill(ui.LinearGradient{From: b[0], To: b[1], Angle: 135})).PassThrough(true)
+
 			}
 		})
 	}

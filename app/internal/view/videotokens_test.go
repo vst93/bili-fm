@@ -66,13 +66,13 @@ func videoOrderProbe(t *testing.T, th Theme, w, h int, dur, pos time.Duration, f
 		ch.fs.full = true
 		win.full = true
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, w, h)
+	tt := ui.NewTester(func() { ch.View() }, w, h)
 	tt.Frame()
 	return ch, tt
 }
 
 // videoKeyRoles 是「键」在无障碍树里的角色（滑块不算键）。
-func videoKeyRole(r ui.Role) bool {
+func videoKeyRole(r ui.AccessRole) bool {
 	return r == ui.RoleButton || r == ui.RoleToggleButton || r == ui.RoleDisclosure
 }
 
@@ -328,9 +328,10 @@ func TestVideoTimeColumnFixedWidth(t *testing.T) {
 	orig := numericText
 	defer func() { numericText = orig }()
 	var drawn []string
-	numericText = func(c *ui.Context, s string) ui.Element {
+	numericText = func(s string) ui.Element {
 		drawn = append(drawn, s)
-		return ui.Text(c, s).FontFeatures(tabularNums...)
+		// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
+		return ui.Text(s).FontFeatures(tabularNums...)
 	}
 	if len(tabularNums) == 0 || tabularNums[0] != "tnum" {
 		t.Fatalf("tabularNums = %v，应为 tnum", tabularNums)
@@ -446,7 +447,7 @@ func TestVideoDanmakuBandBetweenBars(t *testing.T) {
 			Theme: th, Title: "测试稿件", Pl: pl, Win: newVideoStubWindow(),
 			Danmaku: true, DanmakuOverlay: o, DanmakuSettings: s,
 		}
-		tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 640, 360)
+		tt := ui.NewTester(func() { ch.View() }, 640, 360)
 		tt.Frame()
 		top, ok1 := tt.Find("顶部固定")
 		bottom, ok2 := tt.Find("底部固定")
@@ -484,7 +485,7 @@ func TestVideoSettingsRhythm(t *testing.T) {
 			Theme: th, Title: "测试稿件 · 第一部分", Pl: pl, Win: newVideoStubWindow(),
 			Set: set, Danmaku: true, DanmakuSettings: danmaku.DefaultSettings(), NativeVideo: true,
 		}
-		tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 900, 1000)
+		tt := ui.NewTester(func() { ch.View() }, 900, 1000)
 		tt.Frame()
 		openVideoSettings(t, tt)
 

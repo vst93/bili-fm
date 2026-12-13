@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,7 +44,7 @@ func TestSeekBubbleGeometryTokens(t *testing.T) {
 		t.Errorf("textLineBox(10,1.4) = %v/%v，应为 14/（14−自然行盒）/2", h, sh)
 	}
 	// 顶内高光：inset 0 1px 1px 白 .95。
-	if got := seekBubbleTopHighlight(); got != ui.Hex("#ffffff").Alpha(0.95) {
+	if got := seekBubbleTopHighlight(); got != style.Hex("#ffffff").Alpha(0.95) {
 		t.Errorf("顶内高光 = %v，应为白 .95（inset 0 1px 1px）", got)
 	}
 }
@@ -88,14 +89,16 @@ func TestSeekBubbleWidthMeasured(t *testing.T) {
 	a, bar, lbl, _ := seekBubbleProbe2(t)
 
 	var tw float32
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
 		// 量宽必须与气泡实际渲染同一套字体：气泡画在设过主题的播放栏里
 		// （Shell 会给 ui.Theme.Font = fontStack），而 MeasureText 的默认族
 		// 取自**当前帧主题**。不设主题时，量的是本机默认无衬线字体 ——
 		// 本机恰好与 Inter 同宽就绿，CI（DejaVu）上就是 25 vs 21 的假红。
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
 		tw, _ = c.MeasureText(0, ui.Span{
-			Text: a.seekBubbleLabel, Size: seekBubbleFont, Weight: 650, Features: tabularNums[0],
+			Text: a.seekBubbleLabel, Style: style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])),
 		})
 	}, 100, 100)
 	tst.Frame()
@@ -124,7 +127,7 @@ func TestSeekBubbleWidthMeasured(t *testing.T) {
 
 // bubbleFrame 渲染一帧悬停气泡，返回该帧的拷贝、气泡盒矩形与顶/底两条取样带
 // （盒内 y 方向：顶部 1px 内高光 vs 底部 1px）。
-func bubbleFrame(t *testing.T, highlight func() ui.Color) (*image.RGBA, image.Rectangle, image.Rectangle) {
+func bubbleFrame(t *testing.T, highlight func() style.Color) (*image.RGBA, image.Rectangle, image.Rectangle) {
 	t.Helper()
 	orig := seekBubbleTopHighlight
 	seekBubbleTopHighlight = highlight
@@ -143,8 +146,8 @@ func bubbleFrame(t *testing.T, highlight func() ui.Color) (*image.RGBA, image.Re
 // seekBubbleTopHighlight 换成全透明，气泡**顶缘内侧**那一条明显变暗，而底缘
 // 附近几乎不变（原版这层 inset 只压在顶缘、没有底部对应项）。
 func TestSeekBubbleTopHighlightWired(t *testing.T) {
-	real, top, bottom := bubbleFrame(t, func() ui.Color { return ui.Hex("#ffffff").Alpha(0.95) })
-	stub, _, _ := bubbleFrame(t, func() ui.Color { return ui.Transparent })
+	real, top, bottom := bubbleFrame(t, func() style.Color { return style.Hex("#ffffff").Alpha(0.95) })
+	stub, _, _ := bubbleFrame(t, func() style.Color { return style.Transparent })
 
 	if n := regionDiff(real, stub, top); n == 0 {
 		t.Error("顶缘像素与去掉内高光时完全一致：inset 0 1px 1px 白 .95 没接上")

@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -191,18 +192,25 @@ func TestDanmakuRefreshKeySpinnerRenders(t *testing.T) {
 // 抽屉表头刷新键（HeroUI Button）禁用时**不写**元素不透明度，框架正好给到 .5；
 // 不能像 `.nav-icon-btn:disabled` 那样按 .34 近似（那样会暗掉一截）。
 func TestFrameworkDisabledOpacityIsHalf(t *testing.T) {
-	ink := ui.Hex("#333333")
+	ink := s.Hex("#333333")
 	paint := func(opts func(b ui.Element)) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.Hex("#ffffff"))
-			b := ui.Box(c).Absolute().Left(4).Top(4).Size(32, 32).Center()
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(s.Hex("#ffffff")))
+			b := ui.Box().Style(s.Position(s.Absolute), s.Left(4), s.Top(4), s.Width(32), s.Height(32), s.Align(s.Center), s.Justify(s.Center))
 			opts(b)
-			b.Children(func() { ui.Icon(c, iconRefresh).Size(20, 20).TextColor(ink) })
+			b.Children(func() { ui.Icon(iconRefresh).Style(s.Width(20), s.Height(20), s.TextColor(ink)) })
 		}, 40, 40, 1)
 	}
 	disabled := paint(func(b ui.Element) { b.Disabled(true) })
-	half := paint(func(b ui.Element) { b.Opacity(0.5) })
-	third := paint(func(b ui.Element) { b.Opacity(0.34) })
+	half := paint(func(b ui.Element) {
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.5))
+	})
+	third := paint(func(b ui.Element) {
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.34))
+	})
 	r := ui.Rect{X: 4, Y: 4, W: 32, H: 32}
 	if d, _ := diffInRect(disabled, half, r); d != 0 {
 		t.Errorf("禁用渲染与显式 .5 不透明度有 %d 像素差异，框架的禁用系数不是 .5？", d)

@@ -21,7 +21,7 @@ func paginationComments(start, count int) []Comment {
 func commentsPaginationTester(t *testing.T, a *App) *ui.Tester {
 	t.Helper()
 	a.Drawer, a.DanmakuTab = DrawerDanmaku, TabReply
-	return settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	return settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 }
 
 // API 按热度分页，下一页的发布时间可能更新；新页不能插入正在阅读的旧页。

@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,15 +43,17 @@ func TestKeepScrollbarsShowsWithoutHover(t *testing.T) {
 	// thumbPixels 返回「明显比行底色暗」的右缘像素数：拇指是
 	// rgba(100,116,139,.30) 压在行底色上，比 #e2e8f0 的 231 暗一大截。
 	thumbPixels := func(keep bool) int {
-		tst := ui.NewTester(func(c *ui.Context) {
+		tst := ui.NewTester(func() {
+			c := ui.Current()
 			c.SetTheme(ThemeFor(PeriodAt(12)).uiTheme())
 			// 背景必须由**父容器**铺：直接并列一个 Fill() 的 Box 会把列表挤到
 			// 可视区之外（列表的高度变成 0，什么都画不出来）。
-			ui.Column(c).Fill().Background(ui.Hex("#ffffff")).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff"))).Children(func() {
+				// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 				st := &ui.ListState{}
-				ui.List(c, st, 40, func(i int) {
-					ui.Box(c).FillWidth().Height(30).Background(ui.Hex("#e2e8f0"))
-				}).FillWidth().Grow(1).KeepScrollbars(keep)
+				ui.List(st, 40, func(i int) {
+					ui.Box().Style(s.Width(s.Fill), s.Height(30), s.Background(s.Hex("#e2e8f0")))
+				}).Style(s.Width(s.Fill), s.Grow(1)).KeepScrollbars(keep)
 			})
 		}, 120, 100)
 		tst.Frame()

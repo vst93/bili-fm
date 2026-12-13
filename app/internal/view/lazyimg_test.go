@@ -83,7 +83,7 @@ func TestCardGridLazyLoadsVisibleCovers(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900)
+	tst := ui.NewTester(func() { a.Shell() }, 1400, 900)
 	// 等首屏封面抓完（v0.5.5 冻结时钟：逐帧 Advance 让抽屉入场走完、列表布局）。
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -137,12 +137,14 @@ func TestCardGridPrefetchWindow(t *testing.T) {
 	asked := newRecordingCache()
 	a.Images = asked
 
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	var st ui.ListState
 	a.ListFor("feed").Cards = cards
 
 	// 未布局（Visible 返回 0,-1）：只预取初始行（含 overscan 余量）。
 	const cols = 3
-	a.prefetchCardCovers(nil, &st, nil, cards, cols)
+	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	a.prefetchCardCovers(&st, nil, cards, cols)
 	got := asked.unique()
 	want := (initialCardRows + 1) * cols
 	if got != want {
@@ -315,7 +317,7 @@ func TestOffScreenCardsUseGetNotFetch(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900))
+	settleTester(ui.NewTester(func() { a.Shell() }, 1400, 900))
 	// 只有预取窗口的卡片被 Bitmap（发起抓取）：不该是 50 张全请求。
 	// Lazy 构建期会对全表 Get（只读、零请求），所以这里按 Bitmap 口径断言。
 	if got := asked.unique(); got >= len(cards) {
@@ -337,7 +339,7 @@ func TestScrollCancelsOffscreenPrefetch(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 1400, 900))
 	// 首屏卡片 0 在预取窗口内（不该被取消）。
 	if asked.canceledURL("cover0") {
 		t.Fatal("首屏可见的 cover0 不该被 Cancel")

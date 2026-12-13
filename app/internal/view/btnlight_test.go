@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,7 +50,7 @@ func TestBtnLightStops(t *testing.T) {
 			if s.At != w.at {
 				t.Errorf("%s 第 %d 个停靠点位置 = %v，应为 %v", tc.name, i, s.At, w.at)
 			}
-			if s.C != ui.Hex("#ffffff").Alpha(w.alpha) {
+			if s.C != style.Hex("#ffffff").Alpha(w.alpha) {
 				t.Errorf("%s 第 %d 个停靠点颜色 = %v，应为白 .%v", tc.name, i, s.C, w.alpha)
 			}
 		}
@@ -114,8 +115,8 @@ func TestTitleBarBtnLight(t *testing.T) {
 // 回到底色；按下那条则正中亮、四角淡。
 func TestBtnLightRendered(t *testing.T) {
 	probe := func(l btnLight) *image.RGBA {
-		tst := ui.NewTester(func(c *ui.Context) {
-			box := ui.Box(c).Size(64, 64).Radius(8).Background(ui.Hex("#404040")).Clip()
+		tst := ui.NewTester(func() {
+			box := ui.Box().Style(style.Width(64), style.Height(64), style.Radius(8), style.Background(style.Hex("#404040")), style.Overflow(style.Clip))
 			l.draw(box, 8)
 		}, 80, 80)
 		tst.Frame()
@@ -179,7 +180,7 @@ func TestBtnLightWired(t *testing.T) {
 				if tc.setup != nil {
 					tc.setup(a)
 				}
-				tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+				tt := ui.NewTester(func() { a.Shell() }, 800, 600)
 				tt.Frame()
 				tt.Frame()
 				r, ok := tt.Find(tc.label)
@@ -192,7 +193,7 @@ func TestBtnLightWired(t *testing.T) {
 			}
 
 			saved := *tc.fam
-			*tc.fam = newBtnLight(0.30, 0.08, 0.80, 1.10, gradStop{0, ui.Hex("#ffffff").Alpha(0)})
+			*tc.fam = newBtnLight(0.30, 0.08, 0.80, 1.10, gradStop{0, style.Hex("#ffffff").Alpha(0)})
 			defer func() { *tc.fam = saved }()
 			off, _, _ := frame()
 

@@ -5,12 +5,12 @@ go 1.27.3
 require (
 	github.com/ebitengine/oto/v3 v3.5.1
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v0.11.1
+	github.com/egoist/mygo v1.0.0-beta.12
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/tphakala/go-aac v0.7.1
 	github.com/tphakala/go-m4a v0.7.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -19,7 +19,7 @@ require (
 	github.com/go-text/typesetting v0.3.5 // indirect
 	github.com/jfreymuth/pulse v0.1.3 // indirect
 	github.com/klauspost/compress v1.18.7 // indirect
-	github.com/tphakala/simd v1.11.0 // indirect
+	github.com/tphakala/simd v1.16.0 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
@@ -29,5 +29,3 @@ require (
 )
 
 tool github.com/egoist/mygo/cmd/mygo
-
-replace github.com/egoist/mygo => github.com/vst93/mygo v0.10.1-avf.8.0.20261202040111-1b858dcfc88f

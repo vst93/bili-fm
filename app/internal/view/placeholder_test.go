@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,10 +41,11 @@ func TestCardPlaceholderDarkNotWhite(t *testing.T) {
 			Lazy:   true,
 			Fields: [cardFieldsMax]cardField{{Kind: fieldAuthor, Text: "UP主"}}, NFields: 1,
 		}
-		img := ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(90, 90, 90))
-			ui.Box(c).Absolute().Left(20).Top(20).Size(220, 170).Children(func() {
-				a.renderCard(c, spec)
+		img := ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(s.RGB(90, 90, 90)))
+			ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(220), s.Height(170)).Children(func() {
+				a.renderCard(spec)
 			})
 		}, 300, 260, 1)
 		p := img.RGBAAt(30, 30) // 封面左上，台标之外
@@ -64,7 +66,7 @@ func TestDefaultCoverDarkIsNotWhite(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.SetAppearance("dark", 0)
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"} // 无 Cover
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	r, ok := tst.Find("播放")
 	if !ok {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -91,13 +92,13 @@ func TestFieldStyle(t *testing.T) {
 		basis float32
 		grow  float32
 		minW  float32
-		align ui.Align
+		align style.Alignment
 	}{
-		{fieldAuthor, 40, 4, 0, ui.Start},
-		{fieldViews, 30, 3, 150, ui.End},
-		{fieldPubdate, 30, 4, 200, ui.End}, // 日期列 grow 4，可从富余里「借」宽
-		{fieldDuration, 30, 3, 240, ui.End},
-		{fieldExtra, 30, 3, 260, ui.End},
+		{fieldAuthor, 40, 4, 0, style.Start},
+		{fieldViews, 30, 3, 150, style.End},
+		{fieldPubdate, 30, 4, 200, style.End}, // 日期列 grow 4，可从富余里「借」宽
+		{fieldDuration, 30, 3, 240, style.End},
+		{fieldExtra, 30, 3, 260, style.End},
 	}
 	for _, c := range cases {
 		basis, grow, minW, align := fieldStyle(c.kind)
@@ -329,7 +330,7 @@ func TestCardGridVirtualized(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	if !tst.HasText("视频标题0") {
 		t.Fatal("首屏应构建第一排卡片")
@@ -371,7 +372,7 @@ func TestPartsGridVirtualized(t *testing.T) {
 	a.Info = newPartsInfo(300, "cover")
 	a.Drawer = DrawerParts
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("选集标题0") {
 		t.Fatal("首屏应构建第一排分集卡片")
 	}
@@ -434,7 +435,7 @@ func TestPartsLocateScrollsGrid(t *testing.T) {
 	a.locateNow = true
 	a.locatePartIndex = 250 // 第 83 行，远在屏外
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("选集标题250") {
 		t.Fatal("定位应把目标分集滚进视野")
 	}
@@ -452,7 +453,7 @@ func TestPartsGridLazyLoadsVisibleCovers(t *testing.T) {
 	a.Info = newPartsInfo(300, cs.URL)
 	a.Drawer = DrawerParts
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 1400, 900))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tst.Frame()
@@ -489,7 +490,7 @@ func TestCardTitleBadge(t *testing.T) {
 		{Bvid: "BV1", Title: "充电视频", Badge: "充电专属", Up: "UP主"},
 	}
 	a.Drawer = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 	if !tst.HasText("充电专属") {
 		t.Fatal("带 Badge 的卡片应画出标题前胶囊")
@@ -501,7 +502,7 @@ func TestCardTitleBadge(t *testing.T) {
 	b := NewApp(func() {})
 	b.ListFor("feed").Cards = []Card{{Bvid: "BV2", Title: "普通视频", Up: "UP主"}}
 	b.Drawer = "feed"
-	tst2 := ui.NewTester(func(c *ui.Context) { b.Shell(c) }, 980, 720)
+	tst2 := ui.NewTester(func() { b.Shell() }, 980, 720)
 	tst2.Frame()
 	if tst2.HasText("充电专属") {
 		t.Fatal("没有 Badge 的卡片不该画出胶囊")
@@ -541,7 +542,7 @@ func TestDrawerBackdropLayers(t *testing.T) {
 		l.Cards[i] = Card{Bvid: fmt.Sprintf("BV%02d", i), Title: fmt.Sprintf("标题%d", i)}
 	}
 	a.Drawer = "feed"
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	BackdropLayers() // 丢掉轮询期的计数，只量稳定后的这一帧
 	tst.Frame()
 	if got := BackdropLayers(); got > 3 {
@@ -570,7 +571,7 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	a.Drawer = "feed"
 	a.drawerShown = "feed"
 	a.drawerOpenKey = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 320, 220)
+	tst := ui.NewTester(func() { a.Shell() }, 320, 220)
 
 	// 入场起手：时间戳在未来，面板停在窗口下方（偏移 h），标题应远低于就位位。
 	a.drawerEnterAt = tst.Now().Add(time.Second)
@@ -620,7 +621,7 @@ func TestDrawerExitKeepsPanel(t *testing.T) {
 
 	// 小窗口让每帧足够快：settle 的 20 帧远达不到动效时长，所以帧末面板仍在
 	// 过渡中。
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 320, 220)
+	tst := ui.NewTester(func() { a.Shell() }, 320, 220)
 	tst.Frame()
 	if !tst.HasText("标题0") {
 		t.Fatal("抽屉打开时应有卡片")
@@ -649,7 +650,7 @@ func TestDrawerExitState(t *testing.T) {
 	l.Cards = []Card{{Bvid: "BV1", Title: "标题"}}
 	a.Drawer = "feed"
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 500, 400))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 500, 400))
 
 	a.Drawer = ""
 	tst.Frame()
@@ -746,7 +747,7 @@ func newFeedList(t *testing.T, n int) (*App, *List) {
 // 行（原版 historyList 的 .history-load-more-retry），错误态清掉后又消失。
 func TestLoadMoreErrorShowsRetryRow(t *testing.T) {
 	a, l := newFeedList(t, 30)
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if tst.HasText("加载失败，点击重试") {
 		t.Fatal("没有加载失败时不该有重试行")
 	}
@@ -774,7 +775,7 @@ func TestLoadMoreErrorStopsAutoRetry(t *testing.T) {
 	calls := 0
 	a.Act.LoadMore = func() { calls++; l.Loading = true }
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	// 滚到底：第一次自动翻页。
 	tst.Scroll(490, 400, 0, 100000)
@@ -876,7 +877,7 @@ func TestCollectScrollIconSize(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = "favorite"
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	r := mustFind(t, tst, "向右滚动")
 	img := tst.Image()
 	// 常态墨 #475569（亮背景上明显更暗）；数滚动键矩形内的墨迹像素。
@@ -945,7 +946,7 @@ func TestCardGridAutoLoadsAtBottom(t *testing.T) {
 				// 模拟控制器已发出请求：后续帧不应继续重复触发。
 				l.Loading = true
 			}
-			tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+			tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 			tst.Scroll(490, 400, 0, 100000)
 			tst.Frame()
 			if calls == 0 {
@@ -984,12 +985,15 @@ func TestPrefetchGateWaitsForStableWindow(t *testing.T) {
 		cards[i] = Card{Bvid: fmt.Sprintf("BV%04d", i), Cover: fmt.Sprintf("cover%d", i)}
 	}
 	l := a.ListFor("feed")
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	var st ui.ListState
-	a.prefetchCardCovers(nil, &st, &l.prefetch, cards, 3)
+	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	a.prefetchCardCovers(&st, &l.prefetch, cards, 3)
 	if got := asked.unique(); got != 0 {
 		t.Fatalf("第一帧预取 %d 张，want 0（窗口还没稳定）", got)
 	}
-	a.prefetchCardCovers(nil, &st, &l.prefetch, cards, 3)
+	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	a.prefetchCardCovers(&st, &l.prefetch, cards, 3)
 	if got := asked.unique(); got == 0 {
 		t.Fatal("窗口稳定后仍没有请求封面")
 	}
@@ -1233,7 +1237,7 @@ func TestFavoriteGridLoadsSuccessivePages(t *testing.T) {
 	l.HasMore = true
 	calls := 0
 	a.Act.LoadMore = func() { calls++; l.Loading = true }
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	for page := 2; page <= 3; page++ {
 		tst.Scroll(490, 400, 0, 100000)
 		tst.Frame()

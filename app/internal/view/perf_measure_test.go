@@ -61,7 +61,7 @@ func perfApp(t *testing.T, n int, scale float32, ambient bool) (*App, *ui.Tester
 	}
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	tst.SetScale(scale)
 	return a, tst, srv
 }
@@ -175,7 +175,7 @@ func perfNoCovers(t *testing.T, scale float32) {
 	}
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	tst.SetScale(scale)
 	for i := 0; i < 20; i++ {
 		tst.Frame()
@@ -210,10 +210,10 @@ func TestPerfScrollHold(t *testing.T) {
 		a.ListFor("feed").Cards = cards
 		a.Drawer = "feed"
 		var pass, held, lift int64
-		tst := ui.NewTester(func(c *ui.Context) {
+		tst := ui.NewTester(func() {
 			pass++
 			a.liftChannels.Store(0)
-			a.Shell(c)
+			a.Shell()
 			if a.scrollHoldHeld {
 				held++
 			}
@@ -254,7 +254,7 @@ func BenchmarkDrawerFrameAllocs(b *testing.B) {
 	}
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	for i := 0; i < 20; i++ {
 		tst.Frame()
 	}

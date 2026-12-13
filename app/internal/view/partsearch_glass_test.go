@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,11 +27,13 @@ import (
 func freezePartSearchFades(t *testing.T) {
 	t.Helper()
 	fade, rim, icon, shadow := partSearchFade, partSearchRimOpacity, partSearchIconFade, partSearchShadow
-	partSearchFade = func(b ui.Element, key string, target ui.Color) ui.Color { return target }
+	partSearchFade = func(b ui.Element, key string, target style.Color) style.Color { return target }
 	partSearchRimOpacity = func(b ui.Element, target float32) float32 { return target }
-	partSearchIconFade = func(b ui.Element, key string, target ui.Color) ui.Color { return target }
+	partSearchIconFade = func(b ui.Element, key string, target style.Color) style.Color { return target }
 	partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec { return s }
-	t.Cleanup(func() { partSearchFade, partSearchRimOpacity, partSearchIconFade, partSearchShadow = fade, rim, icon, shadow })
+	t.Cleanup(func() {
+		partSearchFade, partSearchRimOpacity, partSearchIconFade, partSearchShadow = fade, rim, icon, shadow
+	})
 }
 
 // TestPartSearchAnimTokens 钉住过渡参数：0.2s + CSS ease。
@@ -77,13 +80,13 @@ func TestPartSearchIconAnimTokens(t *testing.T) {
 // 以「过渡」而非「瞬时」落到 AnimateColor / AnimateTo：换目标的那一帧曲线 t=0
 // ⇒ 返回**上一帧的值**；直接铺目标色会当帧跳到新值。
 func TestPartSearchFadeWired(t *testing.T) {
-	colA, colB := ui.Hex("#0f172a").Alpha(0.035), ui.Hex("#ffffff").Alpha(0.30)
+	colA, colB := style.Hex("#0f172a").Alpha(0.035), style.Hex("#ffffff").Alpha(0.30)
 	cur := colA
 	rimTarget := float32(0.5)
-	var cols []ui.Color
+	var cols []style.Color
 	var rims []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		cols = append(cols, partSearchFade(b, "probe", cur))
 		rims = append(rims, partSearchRimOpacity(b, rimTarget))
 	}, 60, 60)
@@ -119,11 +122,11 @@ func TestPartSearchFadeWired(t *testing.T) {
 // 的那一帧返回**上一帧颜色**。把 partsHeader 里的放大镜改回直接铺 paint.Icon 后，
 // 本测试即红。
 func TestPartSearchIconFadeWired(t *testing.T) {
-	colA, colB := ui.Hex("#475569"), ui.Hex("#0284c7")
+	colA, colB := style.Hex("#475569"), style.Hex("#0284c7")
 	cur := colA
-	var cols []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	var cols []style.Color
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		cols = append(cols, partSearchIconFade(b, "probe", cur))
 	}, 60, 60)
 	tt.Frame()
@@ -152,11 +155,11 @@ func TestPartSearchIconFadeWiring(t *testing.T) {
 	freezePartSearchFades(t)
 	savedIcon, savedFade := partSearchIconFade, partSearchFade
 	var iconKeys, boxKeys []string
-	partSearchIconFade = func(b ui.Element, key string, target ui.Color) ui.Color {
+	partSearchIconFade = func(b ui.Element, key string, target style.Color) style.Color {
 		iconKeys = append(iconKeys, key)
 		return savedIcon(b, key, target)
 	}
-	partSearchFade = func(b ui.Element, key string, target ui.Color) ui.Color {
+	partSearchFade = func(b ui.Element, key string, target style.Color) style.Color {
 		boxKeys = append(boxKeys, key)
 		return savedFade(b, key, target)
 	}
@@ -188,8 +191,8 @@ func TestPartSearchShadowInflightWired(t *testing.T) {
 	next := shadowSpec{0, 16, 38, 0, shadowInk.Alpha(0.11)}
 	cur := start
 	var got []shadowSpec
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		got = append(got, partSearchShadow(b, "probe", cur))
 	}, 60, 60)
 	tt.Frame()
@@ -217,8 +220,8 @@ func TestPartSearchShadowInflightWired(t *testing.T) {
 func TestPartSearchShadowGrowsFromNone(t *testing.T) {
 	cur := shadowSpec{}
 	var got []shadowSpec
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		got = append(got, partSearchShadow(b, "probe", cur))
 	}, 60, 60)
 	tt.Frame() // 首帧：零
@@ -242,7 +245,7 @@ func TestPartSearchShadowWiring(t *testing.T) {
 		shadowKeys = append(shadowKeys, key)
 		return savedShadow(b, key, s)
 	}
-	partSearchFade = func(b ui.Element, key string, target ui.Color) ui.Color {
+	partSearchFade = func(b ui.Element, key string, target style.Color) style.Color {
 		fadeKeys = append(fadeKeys, key)
 		return savedFade(b, key, target)
 	}
@@ -274,10 +277,11 @@ func TestPartSearchShadowWiring(t *testing.T) {
 // 圆角框上叠 sheen + rim 后，框域里有明显像素被改动（画的是光泽/描边，不是空操作）。
 func TestPartSearchGlassPaint(t *testing.T) {
 	render := func(glass bool) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
+		return ui.Render(func() {
 			// 深底：sheen / rim 都是白色光泽，铺在白底上量不出差别。
-			c.Root().Background(ui.Hex("#334155"))
-			b := ui.Row(c).Width(180).Height(32).Radius(Radius)
+			c := ui.Current()
+			c.Root().Style(style.Background(style.Hex("#334155")))
+			b := ui.Row().Style(style.Width(180), style.Height(32), style.Radius(Radius))
 			if glass {
 				b = partSearchGlass(b, 0.5)
 			}
@@ -308,7 +312,7 @@ func partSearchBoxFrame(t *testing.T) (*ui.Tester, ui.Rect) {
 	a.Info = newPartsInfo(3, "cover")
 	a.Track = &Track{Bvid: "BV1", Cid: 1000, Title: "视频"}
 	a.Drawer = DrawerParts
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tt := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tt.Frame()
 	r, ok := tt.Find("搜索选集")
 	if !ok {

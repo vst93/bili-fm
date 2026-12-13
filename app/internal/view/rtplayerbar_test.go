@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,7 +33,7 @@ func rtShellProbe(t *testing.T, rt bool) *ui.Tester {
 	a := NewApp(func() {})
 	a.SetReduceTransparency(rt)
 	a.SetAppearance("light", 0)
-	tt := ui.NewTesterWith(func(c *ui.Context) { a.Shell(c) },
+	tt := ui.NewTesterWith(func() { a.Shell() },
 		800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: rt}})
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
@@ -94,9 +95,10 @@ func TestPlayerBarEdgeNotOpaqueUnderReducedTransparency(t *testing.T) {
 	a := NewApp(func() {})
 	a.SetReduceTransparency(true)
 	a.SetAppearance("light", 0)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#00ff00")) // 底下垫纯绿，被盖住就看不到
-		a.playerBar(c)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#00ff00"))) // 底下垫纯绿，被盖住就看不到
+		a.playerBar()
 	}, 400, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
@@ -151,7 +153,7 @@ func TestMiniPlayerBarVisibleUnderReducedTransparency(t *testing.T) {
 	a.SetAppearance("light", 0)
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	w, h := MiniSize()
-	tt := ui.NewTesterWith(func(c *ui.Context) { a.Shell(c) },
+	tt := ui.NewTesterWith(func() { a.Shell() },
 		w, h, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)

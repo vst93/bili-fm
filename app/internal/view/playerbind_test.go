@@ -28,7 +28,7 @@ func playerBindApp(t *testing.T) (*App, *ui.Tester) {
 	a.Volume = 0.5
 	a.LastVolume = 0.5
 	a.PlayerSettings.Ensure()
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	return a, tst
@@ -45,7 +45,7 @@ func playerBindVideo(t *testing.T, set *PlayerSettings) (*VideoChrome, *videoStu
 		Win:   newVideoStubWindow(),
 		Set:   set,
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 900, 500)
+	tt := ui.NewTester(func() { ch.View() }, 900, 500)
 	tt.Frame()
 	return ch, pl, tt
 }

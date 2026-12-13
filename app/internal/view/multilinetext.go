@@ -4,6 +4,7 @@ import (
 	"math"
 	"unicode/utf16"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,6 +31,7 @@ func wrapTextLines(s string, font ui.Font, width float32, maxLines int) []string
 	if width <= 0 {
 		return []string{s}
 	}
+	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 	layout := ui.ShapeText(s, font, width)
 	runes := []rune(s)
 	// ShapeText 的 Caret 用 UTF-16 索引，先把每个 rune 边界映射过去，逐 rune
@@ -76,6 +78,7 @@ func wrapHangingFirst(body string, font ui.Font, firstW float32) (first, rest st
 	if body == "" || firstW <= 0 {
 		return "", body
 	}
+	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 	layout := ui.ShapeText(body, font, firstW)
 	runes := []rune(body)
 	units := make([]int, len(runes)+1)
@@ -126,6 +129,7 @@ func textWidth(s string, font ui.Font) float32 {
 	if s == "" {
 		return 0
 	}
+	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 	w, _ := ui.ShapeText(s, font, 0).Size()
 	return w
 }
@@ -134,7 +138,7 @@ func textWidth(s string, font ui.Font) float32 {
 // linePitch（px）。每一行都单独成型成单行布局，再套上负 half-leading 位移
 // （与 textLineBox 同一套换算），字形落点因此由 linePitch 决定，而不是框架的
 // 自然行盒 —— 这正是多行文本行距压不下去的绕过办法。
-func paintTextLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, linePitch float32, c ui.Color) {
+func paintTextLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, linePitch float32, c style.Color) {
 	if linePitch <= 0 {
 		return
 	}
@@ -143,6 +147,7 @@ func paintTextLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, line
 		if s == "" {
 			continue
 		}
+		// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 		p.TextLayout(ui.ShapeText(s, font, 0), r.X, r.Y+float32(i)*linePitch+shift, c)
 	}
 }
@@ -150,7 +155,7 @@ func paintTextLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, line
 // paintHangingLines 同 paintTextLines，但首行与续行的**左缘不同**：首行在盒
 // 左缘（盒左缘就是容器左缘 + 昵称宽 + 4），续行向左回退 indent（= 昵称宽 + 4）
 // 到容器左缘 —— 复现原版楼中楼「昵称: 正文」两个 inline span 的悬挂缩进。
-func paintHangingLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, linePitch, indent float32, c ui.Color) {
+func paintHangingLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, linePitch, indent float32, c style.Color) {
 	if linePitch <= 0 {
 		return
 	}
@@ -163,6 +168,7 @@ func paintHangingLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, l
 		if i > 0 {
 			x = r.X - indent
 		}
+		// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 		p.TextLayout(ui.ShapeText(s, font, 0), x, r.Y+float32(i)*linePitch+shift, c)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,7 +26,7 @@ func collabProbe(t *testing.T, hour int) (*App, *ui.Tester) {
 			{Mid: 300, Name: "乙"},
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.Frame()
 	return a, tt
 }
@@ -75,7 +76,7 @@ func TestCollabMenuWidthFor(t *testing.T) {
 //	按下  --glass-bg-active + inset 0 2px 4px rgba(15,23,42,.08) + scale .98
 func TestCollabItemStyleFor(t *testing.T) {
 	th := ThemeFor(PeriodAt(12))
-	navy := ui.Hex(collabItemInk)
+	navy := style.Hex(collabItemInk)
 
 	normal := collabItemStyleFor(th, false, false, false)
 	if normal.Bg.A != 0 || normal.Ink != navy || normal.InsetInk.A != 0 || normal.Scale != 1 {
@@ -98,7 +99,7 @@ func TestCollabItemStyleFor(t *testing.T) {
 	}
 
 	pressed := collabItemStyleFor(th, false, true, true)
-	wantInk := ui.Hex(collabPressedInk).Alpha(collabPressedAlpha)
+	wantInk := style.Hex(collabPressedInk).Alpha(collabPressedAlpha)
 	if pressed.Bg != th.GlassActive || pressed.InsetInk != wantInk ||
 		pressed.InsetDy != 2 || pressed.InsetBlur != 4 || pressed.Scale != 0.98 {
 		t.Errorf("按下 = %+v，应为 --glass-bg-active + 2/4 深内影 + scale .98", pressed)
@@ -114,7 +115,7 @@ func TestCollabItemStyleFor(t *testing.T) {
 // 常态透明 + #475569；展开铺玻璃底 + 内高光且图标转蓝；按下走 active 底。
 func TestCollabTriggerStyleFor(t *testing.T) {
 	th := ThemeFor(PeriodAt(12))
-	neutral := ui.Hex(collabTriggerInk)
+	neutral := style.Hex(collabTriggerInk)
 
 	rest := collabTriggerStyleFor(th, false, false, false)
 	if rest.Bg.A != 0 || rest.Ink != neutral || rest.InsetInk.A != 0 {

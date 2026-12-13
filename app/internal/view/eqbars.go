@@ -3,6 +3,7 @@ package view
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,12 +55,16 @@ func fracPhase(v float32) float32 {
 }
 
 // eqBars 画三根均衡器小柱；phase 是循环进度（来自 Loop）。
-func eqBars(c *ui.Context, phase float32) {
-	ui.Row(c).Gap(1.5).Height(10).AlignItems(ui.End).Children(func() {
+func eqBars(phase float32) {
+	ui.Row().Style(s.Gap(1.5), s.Height(10), s.Align(s.End)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, h := range eqBarHeights {
-			bar := ui.Box(c).Width(2).Height(h).Radius(1).Background(ui.Hex("#7dd3fc"))
+			// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			bar := ui.Box().Style(s.Width(2), s.Height(h), s.Radius(1), s.Background(s.Hex("#7dd3fc")))
 			// transform-origin 在底边中点（原版 .part-playing-eq i 的
 			// transform-origin: bottom），scaleY 让柱子向上伸缩。
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+			// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
 			bar.TransformOrigin(0.5, 1).Scale(1, eqBarScale(phase, i))
 		}
 	})

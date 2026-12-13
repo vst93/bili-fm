@@ -63,7 +63,7 @@ func TestDiscCornersAreNotClickable(t *testing.T) {
 	plays := 0
 	a.Act.TogglePlay = func() { plays++ }
 
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	rect, ok := tt.Find("播放")
 	if !ok {
 		t.Fatal("找不到唱片（标签「播放」）")

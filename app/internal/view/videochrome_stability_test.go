@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/danmaku"
@@ -115,9 +116,9 @@ func TestVideoChromeButtonSurvivesDanmakuChanges(t *testing.T) {
 func TestVideoChromeHiddenSkipsControlsAndRestoresProgress(t *testing.T) {
 	ch, pl, _, tt := videoChromeProbe(t, 640, 360)
 	contentFrames := 0
-	ch.Content = func(c *ui.Context) ui.Element {
+	ch.Content = func() ui.Element {
 		contentFrames++
-		return ui.Box(c).Fill()
+		return ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 	}
 	tt.Advance(4 * time.Second)
 	if ch.idle.alpha != 0 {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/imagecache"
@@ -30,14 +31,14 @@ const playlistAccentRadius = 0
 const playlistRowPadL = 8
 
 // playlistTabs 是播放列表抽屉的表头。
-func (a *App) playlistTabs(c *ui.Context) {
+func (a *App) playlistTabs() {
 	// 两个 tab 始终展示：合集列表为空时正文提示「合集列表为空…」，
 	// 不能因为列表空了就把 tab 藏掉、让表头宽度/位置跳变。
 	tabs := []tabItem{
 		{Key: ListUser, Label: fmt.Sprintf("我的列表(%d)", len(a.Playlist))},
 		{Key: ListSeries, Label: fmt.Sprintf("合集列表(%d)", len(a.SeriesPlaylist))},
 	}
-	a.tabs(c, "playlist", tabs, a.PlaylistTab, func(k string) {
+	a.tabs("playlist", tabs, a.PlaylistTab, func(k string) {
 		a.PlaylistTab = k
 		if a.Act.SwitchPlaylistTab != nil {
 			a.Act.SwitchPlaylistTab(k)
@@ -47,13 +48,13 @@ func (a *App) playlistTabs(c *ui.Context) {
 	// 定位到当前播放的记录：只在当前 tab 就是正在播放的来源时有效。
 	if a.PlayingPlaylist == a.PlaylistTab {
 		if items := a.playlistActive(a.PlaylistTab); a.Index >= 0 && a.Index < len(items) {
-			a.headerButton(c, "playlist-locate", "定位到当前播放的记录", iconLocate, 18, ui.Hex("#888888"), func() {
+			a.headerButton("playlist-locate", "定位到当前播放的记录", iconLocate, 18, style.Hex("#888888"), func() {
 				a.locateNow = true
 			})
 		}
 	}
 
-	a.playModeButton(c)
+	a.playModeButton()
 
 	// 两个来源列表都可以清空；合集列表此前没有清空入口。
 	count := 0
@@ -63,7 +64,7 @@ func (a *App) playlistTabs(c *ui.Context) {
 		count = len(a.SeriesPlaylist)
 	}
 	if count > 0 {
-		a.headerButton(c, "playlist-clear", "清空播放列表", iconDelete, 18, ui.Hex("#888888"), func() {
+		a.headerButton("playlist-clear", "清空播放列表", iconDelete, 18, style.Hex("#888888"), func() {
 			if a.Act.ClearPlaylist != nil {
 				a.Act.ClearPlaylist(a.PlaylistTab)
 			}
@@ -74,15 +75,15 @@ func (a *App) playlistTabs(c *ui.Context) {
 // playModeIconInk 解析播放模式图标的颜色（原版 playlist.tsx）：顺序用 Order，
 // fill="#888"；单曲循环 LoopOnce 与随机 Shuffle 都是 fill="#3b82f6"（蓝）。
 // 此前三种模式统一用抽屉表头的 #475569、非顺序才转主题蓝，色值都不对。
-func playModeIconInk(mode string) ui.Color {
+func playModeIconInk(mode string) style.Color {
 	if mode == PlayModeSequence {
-		return ui.Hex("#888888")
+		return style.Hex("#888888")
 	}
-	return ui.Hex("#3b82f6")
+	return style.Hex("#3b82f6")
 }
 
 // playModeButton 是播放模式开关（顺序 → 单曲循环 → 随机 → 顺序）。
-func (a *App) playModeButton(c *ui.Context) {
+func (a *App) playModeButton() {
 	ic := iconOrder
 	label := "当前：顺序播放"
 	switch a.PlayMode {
@@ -91,14 +92,16 @@ func (a *App) playModeButton(c *ui.Context) {
 	case PlayModeShuffle:
 		ic, label = iconShuffle, "当前：随机播放"
 	}
-	b := ui.ButtonBase(c.Key("play-mode")).Size(32, 32).Radius(Radius).Center().
+	b := ui.ButtonBase().Key("play-mode").Style(style.Width(32), style.Height(32), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
 	// 和旁边这一排的键（定位 / 清空）同一套表头材质与按压手感：
 	// Theme.headerAction，浅色 / 深色主题、常态 / 悬停 / 按下都一致。
-	a.Theme.headerAction(c, b, false, Radius)
+	a.Theme.headerAction(b, false, Radius)
 	b.Children(func() {
-		ui.Icon(c, ic).Size(18, 18).TextColor(a.Theme.text(playModeIconInk(a.PlayMode)))
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(playModeIconInk(a.PlayMode))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(ic).Style(style.Width(18), style.Height(18), style.TextColor(a.Theme.text(playModeIconInk(a.PlayMode))))
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if b.Clicked() && a.Act.CyclePlayMode != nil {
 		a.Act.CyclePlayMode()
 	}
@@ -110,9 +113,10 @@ func (a *App) playModeButton(c *ui.Context) {
 // 调一次 Bitmap，上百张 192w 缩略图每帧争抢缓存、互相把对方挤出 64 条 LRU
 // （实测 100 行 352 次重复抓取、可见缩略图只剩 1 张），用户报「左侧图标不
 // 显示」。改成只建可见行 + 只预取可见窗口后，抓取次数回落到与可见行同阶。
-func (a *App) playlistBody(c *ui.Context) {
+func (a *App) playlistBody() {
 	t := a.Theme
 	items := a.playlistActive(a.PlaylistTab)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(items) == 0 {
 		// 原版 playlist.tsx 的空态（两个 tab 共用同一块）：
 		//
@@ -128,22 +132,27 @@ func (a *App) playlistBody(c *ui.Context) {
 		//
 		// 两行的行盒按原版压回：text-sm 是 14/20、text-xs 是 12/16（见
 		// linebox.go），副行与原版一样 `mt-1` = 4 的间距。
-		ui.Row(c).FillWidth().Grow(1).Padding(8, 24).Center().Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			if a.PlaylistTab == ListSeries {
 				// 本 fork 为「合集列表」tab 单独写的一句（原版两个 tab 共用上面那段
 				// 「播放列表为空」文案，对合集 tab 是错的）。位置与主列表空态一致：
 				// 正文里居中。合集列表非空时才会出现该 tab，所以这一支只在「切到
 				// 合集 tab 后列表被清空」的边缘场景可见。
-				ui.Text(c, "合集列表为空（在合集里点「播放全部」加载）").FontSize(12).TextColor(t.Faint)
+				// TODO(mygo 1.0): .TextColor(t.Faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("合集列表为空（在合集里点「播放全部」加载）").Style(style.FontSize(12), style.TextColor(t.Faint))
 				return
 			}
 			th, tsh := textLineBox(14, textSmLH)
 			mh, msh := textLineBox(12, textXsLH)
-			ui.Column(c).Gap(4).Center().Children(func() {
-				ui.Text(c, "播放列表为空").FontSize(14).TextColor(t.Faint).
-					Height(th).Padding(tsh, 0, 0, 0)
-				ui.Text(c, "从选集列表中点击 + 添加选集到播放列表").FontSize(12).
-					TextColor(t.Faint).Height(mh).Padding(msh, 0, 0, 0)
+			ui.Column().Style(style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(t.Faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Height(th) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Padding(tsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("播放列表为空").Style(style.FontSize(14), style.TextColor(t.Faint), style.Height(th), style.Padding(tsh, 0, 0, 0))
+				// TODO(mygo 1.0): .TextColor(t.Faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Height(mh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Padding(msh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("从选集列表中点击 + 添加选集到播放列表").Style(style.FontSize(12), style.TextColor(t.Faint), style.Height(mh), style.Padding(msh, 0, 0, 0))
 			})
 		})
 		return
@@ -158,12 +167,12 @@ func (a *App) playlistBody(c *ui.Context) {
 	st.MoveAnimation = &playlistRowMoveAnim
 	// 定位当前：屏外的行不构建，把目标行交给 ListState 让它布局时滚过去。
 	if a.locateNow && a.Index >= 0 && a.Index < len(items) {
-		st.ScrollTo(a.Index, ui.Start)
+		st.ScrollTo(a.Index, style.Start)
 	}
-	a.prefetchPlaylistCovers(c, st, &l.rowsPrefetch, items)
-	a.holdListScroll(c, &a.playlistHold, st, &l.RowsScroll, true)
-	ui.List(c, st, len(items), func(i int) { a.playlistRow(c, i, items[i]) }).
-		FillWidth().Grow(1).Gap(4).Padding(8, 24).TrackScroll(&l.RowsScroll).
+	a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items)
+	a.holdListScroll(&a.playlistHold, st, &l.RowsScroll, true)
+	ui.List(st, len(items), func(i int) { a.playlistRow(i, items[i]) }).
+		Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).TrackScroll(&l.RowsScroll).
 		// 播放列表常常上百条（用户报过「历史添加的作品左侧图标不显示」的那个
 		// 长列表场景），而框架的滚动条默认只在悬停时出现 —— 一眼看不出自己在
 		// 这一百多条里的哪个位置，也就没法判断「滚到底了没有」。
@@ -185,6 +194,7 @@ func playlistCoverURL(it PlayItem) string {
 // playlistInitialRows 是播放列表还没布局过时预取的初始行数。
 const playlistInitialRows = 8
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // prefetchPlaylistCovers 只给可见行（外加上下几行 overscan）预取缩略图。
 // 与 prefetchCardCovers 同一思路：构建只 Get，请求只按上一帧的可见窗口发。
 //
@@ -196,7 +206,8 @@ const playlistInitialRows = 8
 // `<img loading="lazy">` 对滚出视口的图会取消加载；main 轮 31 也给播放列表
 // 行补了位图卸载）。Cancel 只退还在排队的请求，在途的照常入库，滚回来
 // 仍能直接命中。
-func (a *App) prefetchPlaylistCovers(c *ui.Context, st *ui.ListState, gate *prefetchGate, items []PlayItem) {
+func (a *App) prefetchPlaylistCovers(st *ui.ListState, gate *prefetchGate, items []PlayItem) {
+	c := ui.Current()
 	n := len(items)
 	first, last := st.Visible()
 	if last < first {
@@ -218,6 +229,7 @@ func (a *App) prefetchPlaylistCovers(c *ui.Context, st *ui.ListState, gate *pref
 			a.Images.Bitmap(playlistCoverURL(items[i]), imagecache.WidthPlaylist)
 		}
 	} else if c != nil {
+		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 		c.AnimationFrame() // 让稳定窗口的下一帧一定到来（同 prefetchWindowCovers）
 	}
 	// 窗口为空（n==0）时视为「没有请求过」，不取消 —— 与 cancelOffscreen
@@ -271,22 +283,22 @@ func (a *App) prefetchPlaylistCovers(c *ui.Context, st *ui.ListState, gate *pref
 // （压在暗面板上时两段近似会明显偏白）。见 playlistCurrentHoverStops。
 // 拖拽态原版本身就是两段（.24→白 .56），不动。
 type playlistPaint struct {
-	From, To ui.Color // 渐变/纯色底；Gradient 为假时只用 From
+	From, To style.Color // 渐变/纯色底；Gradient 为假时只用 From
 	Gradient bool
 	// Stops 非空时替代 From/To（多停靠点渐变，逐值对应原版 CSS）。
 	Stops       []ui.GradientStop
-	Border      ui.Color
-	Accent      ui.Color // 左缘强调条；AccentWidth 为 0 表示不画
+	Border      style.Color
+	Accent      style.Color // 左缘强调条；AccentWidth 为 0 表示不画
 	AccentW     float32
-	InsetTop    ui.Color
-	InsetBot    ui.Color
-	Shadow      ui.Color
+	InsetTop    style.Color
+	InsetBot    style.Color
+	Shadow      style.Color
 	ShadowY     float32
 	ShadowBlur  float32
 	Ring        bool // hover 的 1px 天蓝环
-	PartInk     ui.Color
+	PartInk     style.Color
 	PartWeight  int
-	TitleInk    ui.Color
+	TitleInk    style.Color
 	TitleWeight int
 }
 
@@ -298,9 +310,9 @@ type playlistPaint struct {
 // 声明成 var 便于测试换桩退回旧的两段近似做反证。
 var playlistCurrentHoverStops = func() []ui.GradientStop {
 	return []ui.GradientStop{
-		{Color: ui.Hex("#0ea5e9").Alpha(0.36), At: 0},
-		{Color: ui.Hex("#0ea5e9").Alpha(0.20), At: 0.42},
-		{Color: ui.Hex("#ffffff").Alpha(0.62), At: 1},
+		{Color: style.Hex("#0ea5e9").Alpha(0.36), At: 0},
+		{Color: style.Hex("#0ea5e9").Alpha(0.20), At: 0.42},
+		{Color: style.Hex("#ffffff").Alpha(0.62), At: 1},
 	}
 }
 
@@ -347,9 +359,10 @@ const (
 //     系统默认族），不重复主题里的族名。
 //
 // 声明成 var 便于测试换桩做「有/没有压印」的因果对照（同 playerIconShadowFn）。
-var playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink ui.Color) ui.Element {
+var playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink style.Color) ui.Element {
 	return b.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, 0, func() {
+			// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 			p.TextLayout(ui.ShapeText(s, font, r.W), r.X, r.Y+playlistPartShadowY, ink)
 		})
 	})
@@ -360,60 +373,60 @@ var playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink ui.Color
 func playlistRowPaint(current, hovered, dragging, pressed bool) playlistPaint {
 	const white = "#ffffff"
 	p := playlistPaint{
-		From:        ui.Hex(white).Alpha(0.42),
-		Border:      ui.Hex(white).Alpha(0.28),
-		InsetTop:    ui.Hex(white).Alpha(0.42),
-		Shadow:      ui.Hex("#0f172a").Alpha(0.04),
+		From:        style.Hex(white).Alpha(0.42),
+		Border:      style.Hex(white).Alpha(0.28),
+		InsetTop:    style.Hex(white).Alpha(0.42),
+		Shadow:      style.Hex("#0f172a").Alpha(0.04),
 		ShadowY:     2,
 		ShadowBlur:  8,
-		PartInk:     ui.Hex("#1e293b"),
+		PartInk:     style.Hex("#1e293b"),
 		PartWeight:  600,
-		TitleInk:    ui.Hex("#64748b"),
+		TitleInk:    style.Hex("#64748b"),
 		TitleWeight: 400,
 	}
 	switch {
 	case dragging:
-		p.From = ui.Hex("#0ea5e9").Alpha(0.24)
-		p.To = ui.Hex(white).Alpha(0.56)
+		p.From = style.Hex("#0ea5e9").Alpha(0.24)
+		p.To = style.Hex(white).Alpha(0.56)
 		p.Gradient = true
-		p.InsetTop = ui.Hex(white).Alpha(0.60)
-		p.Shadow = ui.Hex("#0284c7").Alpha(0.12)
+		p.InsetTop = style.Hex(white).Alpha(0.60)
+		p.Shadow = style.Hex("#0284c7").Alpha(0.12)
 		p.ShadowY, p.ShadowBlur = 4, 14
 	case current:
-		p.From = ui.Hex("#0284c7").Alpha(0.16)
-		p.Border = ui.Hex("#0284c7").Alpha(0.46)
-		p.InsetTop = ui.Hex(white).Alpha(0.64)
-		p.InsetBot = ui.Hex("#0284c7").Alpha(0.16)
-		p.Shadow = ui.Hex("#0284c7").Alpha(0.14)
+		p.From = style.Hex("#0284c7").Alpha(0.16)
+		p.Border = style.Hex("#0284c7").Alpha(0.46)
+		p.InsetTop = style.Hex(white).Alpha(0.64)
+		p.InsetBot = style.Hex("#0284c7").Alpha(0.16)
+		p.Shadow = style.Hex("#0284c7").Alpha(0.14)
 		p.ShadowY, p.ShadowBlur = 8, 22
-		p.PartInk = ui.Hex("#064e7a")
+		p.PartInk = style.Hex("#064e7a")
 		p.PartWeight = 800
-		p.TitleInk = ui.Hex("#334155")
+		p.TitleInk = style.Hex("#334155")
 		p.TitleWeight = 600
 		if hovered {
-			p.From = ui.Hex("#0ea5e9").Alpha(0.36)
-			p.To = ui.Hex(white).Alpha(0.62)
+			p.From = style.Hex("#0ea5e9").Alpha(0.36)
+			p.To = style.Hex(white).Alpha(0.62)
 			p.Gradient = true
 			p.Stops = playlistCurrentHoverStops()
-			p.Border = ui.Hex("#0284c7").Alpha(0.58)
+			p.Border = style.Hex("#0284c7").Alpha(0.58)
 		}
 	case hovered:
-		p.From = ui.Hex(white).Alpha(0.55)
-		p.Border = ui.Hex("#0ea5e9").Alpha(0.34)
-		p.InsetTop = ui.Hex(white).Alpha(0.70)
-		p.Shadow = ui.Hex("#0f172a").Alpha(0.10)
+		p.From = style.Hex(white).Alpha(0.55)
+		p.Border = style.Hex("#0ea5e9").Alpha(0.34)
+		p.InsetTop = style.Hex(white).Alpha(0.70)
+		p.Shadow = style.Hex("#0f172a").Alpha(0.10)
 		p.ShadowY, p.ShadowBlur = 8, 22
 		p.Ring = true
 	}
 	if pressed {
 		p.Gradient = false
 		p.Stops = nil
-		p.To = ui.Transparent
+		p.To = style.Transparent
 		p.Ring = false
 		if current {
-			p.From = ui.Hex("#0284c7").Alpha(0.10)
+			p.From = style.Hex("#0284c7").Alpha(0.10)
 		} else {
-			p.From = ui.Hex(white).Alpha(0.30)
+			p.From = style.Hex(white).Alpha(0.30)
 		}
 	}
 	return p
@@ -515,7 +528,7 @@ func playlistDragOver(selfDragging, over bool) bool {
 }
 
 // playlistRow 是一条记录。我的列表支持拖拽排序（拖到别的行上即插入到那个位置）。
-func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
+func (a *App) playlistRow(index int, item PlayItem) {
 	current := a.PlayingPlaylist == a.PlaylistTab && a.Index == index
 	// 滚动锁：滚动中把悬停态一起冻住（与抽屉卡片同一约定，见 renderCard）。
 	// 行在指针下滑过时 row.Hovered() 会在相邻行间跳，底/边/删除键显隐每帧翻转。
@@ -528,26 +541,30 @@ func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
 	// playlistRowPaint），左内边距却没收回来——当前项的缩略图直接贴在行左缘
 	// （用户报「当前播放项的左侧图片贴边了」）。既然不画强调条，当前项就与
 	// 普通项一样吃 8px 左内边距（内容起点 1px 边框 + 8 = 9），封面不再贴边。
-	row := ui.Row(c.Key("pl-"+item.ID)).FillWidth().Padding(8, 8, 8, playlistRowPadL).
-		Radius(playlistRowRadius).Gap(8).AlignItems(ui.Center)
+	row := ui.Row().Key("pl-"+item.ID).Style(style.Width(style.Fill), style.Padding(8, 8, 8, playlistRowPadL), style.Radius(playlistRowRadius), style.Gap(8), style.Align(style.Center))
 
 	// 拖拽排序：拖自己（值=记录 id），放到别的行上就插入到那个位置。
 	editable := a.PlaylistTab == ListUser
 	if editable {
 		row.Drag(item.ID)
 	}
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
 	_, dragOver := ui.DragOver[string](row)
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
 	droppedID, dropped := ui.Drop[string](row)
 
 	// 原版把「拖拽悬停」与「自身正在被拖」分开：`isDragOver` 只在
 	// dragIndex !== index 时置位，所以被拖的那一行即使指针回到自己身上也
 	// 不会切成 bg-blue-50；它只带 `opacity-40`。mygo 的 DragOver 不排除
 	// 源行，这里显式压掉。
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	selfDragging := editable && row.Dragging()
 	dragOver = playlistDragOver(selfDragging, dragOver)
 	// 原版 `${isDragging ? "opacity-40" : ""}`：被拖的整行瞬时变 40% 不透明。
-	row.Opacity(playlistRowOpacity(selfDragging))
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	row.Style(ui.LiveOpacity(playlistRowOpacity(selfDragging)))
 
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	rowHovered := !locked && row.Hovered()
 	if rowHovered {
 		a.hoverChannels.Add(1)
@@ -557,14 +574,18 @@ func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
 	// 通道首次建立时以**第一个目标**为初值，所以先按静息态把 k 种到 0 —— 否则
 	// 第一次悬停会瞬亮（见 cardglow.go 里同一处坑）。渐隐结束后把通道钉回 0，
 	// 下一次悬停才是从 0 起跳。
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	rest := playlistRowPaint(current, false, dragOver, row.Pressed())
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	hover := playlistRowPaint(current, true, dragOver, row.Pressed())
 	target := float32(0)
 	if rowHovered {
 		target = 1
 	}
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	k := row.AnimateTo("pl-row-hover", target, playlistRowHoverAnim)
 	if target == 0 && k < 0.01 {
+		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 		k = row.Jump("pl-row-hover", 0)
 	}
 	p := playlistRowPaintAt(rest, hover, k)
@@ -572,10 +593,11 @@ func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
 		t := a.Theme
 		p.Stops, p.Gradient = nil, false
 		p.From = t.Glass.Mix(t.GlassHover, k)
-		p.Border, p.InsetTop, p.InsetBot = t.GlassBorder, t.Highlight, ui.Transparent
+		p.Border, p.InsetTop, p.InsetBot = t.GlassBorder, t.Highlight, style.Transparent
 		if current || dragOver {
-			p.From, p.Border = t.surface(ui.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
+			p.From, p.Border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
 		}
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 		if row.Pressed() {
 			p.From = t.GlassActive
 		}
@@ -583,29 +605,39 @@ func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
 	switch {
 	case len(p.Stops) > 0:
 		// 原版 .playlist-current:hover 的三段蓝→白渐变（逐值见停靠点函数）。
+		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
 		row.LinearGradient(ui.LinearGradient{Angle: 90, Stops: p.Stops})
 	case p.Gradient:
 		// 拖拽悬停：原版 `.bg-blue-50` 覆写为两段天蓝→白渐变。
+		// TODO(mygo 1.0): .Gradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
 		row.Gradient(p.From, p.To, 90)
 	default:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(p.From)
 	}
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	row.Border(1, p.Border).InsetShadow(0, 1, 0, 0, p.InsetTop)
-	if p.InsetBot != ui.Transparent {
+	if p.InsetBot != style.Transparent {
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		row.InsetShadow(0, -1, 0, 0, p.InsetBot)
 	}
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	row.Shadow(0, p.ShadowY, p.ShadowBlur, 0, p.Shadow)
 	if p.Ring && k > 0.002 {
 		// 原版 hover 的第二层投影：0 0 0 1px rgba(14,165,233,.12)。环本身也在
 		// `box-shadow` 的 transition 里，所以它的 alpha 跟着 k 渐显（k=1 时与原值
 		// 逐值相等）。
-		row.Shadow(0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.12*k))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		row.Shadow(0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.12*k))
 	}
 	// 原版 .group:active / .playlist-current:active 的按压缩放（松开回位）。
-	pose := ui.Pose{}
+	pose := style.Transform{}
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if row.Pressed() {
-		pose = ui.Pose{Scale: 0.985}
+		pose = style.Transform{Scale: 0.985}
 	}
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	row.AnimatePose(pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
 	// 定位已交给 playlistBody 的 ListState.ScrollTo（屏外的行不构建，
 	// 行自己的 ScrollIntoView 对虚拟列表无效）。
@@ -620,69 +652,81 @@ func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
 		//
 		// 注意若将来恢复：要用 FillHeight 而不是 Fill —— **Fill() 会把宽度也设成
 		// 100%**，色条会撑满整行、把封面和文字挤成 0 宽。
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.AccentW > 0 {
-			ui.Box(c).Width(p.AccentW).FillHeight().Shrink(0).Radius(playlistAccentRadius).
-				Background(p.Accent)
+			// TODO(mygo 1.0): .Width(p.AccentW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Background(p.Accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(p.AccentW), style.Height(style.Fill), style.NoShrink(true), style.Radius(playlistAccentRadius), style.Background(p.Accent))
 		}
 		// 缩略图 64×36。原版 .bg-gray-200 被覆写成 rgba(226,232,240,.6)。
-		ui.Box(c).Width(64).Height(36).Shrink(0).Radius(4).
-			Background(ui.Hex("#e2e8f0").Alpha(0.6)).Clip().Children(func() {
+		// TODO(mygo 1.0): .Background(style.Hex("#e2e8f0").Alpha(0.6)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(64), style.Height(36), style.NoShrink(true), style.Radius(4), style.Background(style.Hex("#e2e8f0").Alpha(0.6)), style.Overflow(style.Clip)).Children(func() {
 			src := playlistCoverURL(item)
 			// 构建只读缓存：缩略图由 playlistBody 的可见窗口预取负责抓。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if bmp := a.Images.Get(src, imagecache.WidthPlaylist); bmp != nil {
-				ui.Image(c, bmp).Fill().Fit(ui.Cover)
+				ui.Image(bmp).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 			} else if ph := placeholderCoverFor(a.Theme); ph != nil {
 				// 未就绪 / 本来就没缩略图（src 空，原版 RetryImg `src || fallbackSrc`
 				// 同样画 /cover.png）都先铺占位图，与列表卡片同一套渐进式加载。
-				ui.Image(c, ph).Fill().Fit(ui.Cover)
+				ui.Image(ph).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 		})
 
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 			// 原版两行都是 Tailwind 字号类：首行 text-sm（14px / 20px 行高）、
 			// 次行 text-xs（12px / 16px）。框架的自然行盒是 22 / 18，整行因此
 			// 比原版高 4px（行高 54→58）；用显式盒高 + 字形上移压回（见
 			// linebox.go 的 textSmLH / textXsLH）。
 			th, tsh := textLineBox(14, textSmLH)
 			mh, msh := textLineBox(12, textXsLH)
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if current {
 					// 原版 <Play fill="#3b82f6" size={12} theme="filled" />：蓝色圆盘
 					// + 挖白三角，两层色，走逐色 Image。
-					ui.Image(c, iconPlayFilled).Size(12, 12).TextColor(a.Theme.text(ui.Hex("#3b82f6")))
+					// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#3b82f6"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Image(iconPlayFilled).Style(style.Width(12), style.Height(12), style.TextColor(a.Theme.text(style.Hex("#3b82f6"))))
 				}
 				// 原版首行：常态 .text-gray-800（#1e293b/600），当前项
 				// .playlist-current p:first-of-type（#064e7a/800 + 白 .65 压印）。
-				part := ui.Text(c, item.Part).FontSize(14).SingleLine().
-					TextColor(a.Theme.text(p.PartInk)).FontWeight(p.PartWeight).
-					Height(th).Padding(tsh, 0, 0, 0)
+				// TODO(mygo 1.0): .TextColor(a.Theme.text(p.PartInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .FontWeight(p.PartWeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontWeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Height(th) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Padding(tsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				part := ui.Text(item.Part).Style(style.FontSize(14), style.SingleLine(true), style.TextColor(a.Theme.text(p.PartInk)), style.FontWeight(style.Weight(
+					p.PartWeight)), style.Height(th), style.Padding(tsh, 0, 0, 0))
 				if current && a.Theme.Mode != "dark" {
 					// 压印只属于当前项（CSS 里那条规则挂在 .playlist-current 下）；
 					// 常态行没有任何 text-shadow。Draw 是就地挂 paintFn，返回值不用接。
 					playlistPartEmboss(part, item.Part,
 						fontOf(14, p.PartWeight),
-						ui.Hex("#ffffff").Alpha(playlistPartShadowInk))
+						style.Hex("#ffffff").Alpha(playlistPartShadowInk))
 				}
 			})
 			// 原版次行：常态 .text-gray-400（#64748b），当前项
 			// .playlist-current p:last-of-type（#334155/600）。
-			ui.Text(c, item.Title).FontSize(12).SingleLine().
-				TextColor(a.Theme.text(p.TitleInk)).FontWeight(p.TitleWeight).
-				Height(mh).Padding(msh, 0, 0, 0)
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(p.TitleInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .FontWeight(p.TitleWeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontWeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Height(mh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Padding(msh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(item.Title).Style(style.FontSize(12), style.SingleLine(true), style.TextColor(a.Theme.text(p.TitleInk)), style.FontWeight(style.Weight(
+				p.TitleWeight)), style.Height(mh), style.Padding(msh, 0, 0, 0))
 		})
 
 		// 我的列表才允许删除（排序靠拖拽）。原版那颗键**始终渲染**，靠
 		// `opacity-0 group-hover:opacity-100 transition-opacity` 淡入淡出 ——
 		// 始终占位，悬停不会把文字列抽窄（见 playlistDeleteOpacity）。
 		if editable {
-			a.rowIconButton(c, fmt.Sprintf("pl-del-%s", item.ID), "删除", iconClose,
-				ui.Hex("#999999"), playlistDeleteOpacity(rowHovered), func() {
+			a.rowIconButton(fmt.Sprintf("pl-del-%s", item.ID), "删除", iconClose,
+				style.Hex("#999999"), playlistDeleteOpacity(rowHovered), func() {
 					if a.Act.DeletePlaylistItem != nil {
 						a.Act.DeletePlaylistItem(ListUser, item.ID)
 					}
 				})
 		}
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if row.Clicked() && a.Act.PlayPlaylist != nil {
 		a.Act.PlayPlaylist(a.PlaylistTab, index)
 	}
@@ -704,20 +748,28 @@ func (a *App) playlistRow(c *ui.Context, index int, item PlayItem) {
 // rowIconButton 是记录行右侧的小图标键（row 的子元素，不冒泡触发播放）。
 // opacity 是这一帧的目标不透明度（删除键常态 0、行悬停 1），走
 // playlistDeleteFadeAnim 淡入淡出。
-func (a *App) rowIconButton(c *ui.Context, key, label string, ic *ui.SVG, ink ui.Color, opacity float32, fn func()) {
+func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opacity float32, fn func()) {
 	t := a.Theme
-	b := ui.ButtonBase(c.Key(key)).Size(26, 26).Radius(RadiusSmall).Center().
+	b := ui.ButtonBase().Key(key).Style(style.Width(26), style.Height(26), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(t.GlassActive)
 	} else {
-		b.Background(ui.Transparent)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Background(style.Transparent)
 	}
-	b.Opacity(b.AnimateTo("pl-del-fade", opacity, playlistDeleteFadeAnim))
-	b.Children(func() { ui.Icon(c, ic).Size(16, 16).TextColor(a.Theme.text(ink)) })
-	if b.Clicked() {
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
+	b.Style(ui.LiveOpacity(b.AnimateTo("pl-del-fade", opacity, playlistDeleteFadeAnim)))
+	b.Children(func() {
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(ink)))
+	})
+	b.OnClick(func() {
 		fn()
-	}
+	})
 }
 
 // PlayItemFromPart 把当前详情的某一集转成播放列表记录。

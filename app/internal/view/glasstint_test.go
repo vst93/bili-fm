@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,7 +19,7 @@ func TestCSSGlassMatchesOriginal(t *testing.T) {
 	if liquidBlurRadius != 20 {
 		t.Errorf("模糊半径 = %v，应为 20（原版 --liquid-blur: blur(20px)）", liquidBlurRadius)
 	}
-	if got, want := searchPillVeil(), ui.Hex("#ffffff").Alpha(0.22); got != want {
+	if got, want := searchPillVeil(), s.Hex("#ffffff").Alpha(0.22); got != want {
 		t.Errorf("搜索药丸底色 = %v，应为 %v（原版 --liquid-bg）", got, want)
 	}
 }
@@ -32,14 +33,14 @@ func TestCSSGlassMatchesOriginal(t *testing.T) {
 func TestCSSGlassShowsBackdropThrough(t *testing.T) {
 	// 在深/浅背景上渲染一块面，返回中心点的亮度。
 	luma := func(dark bool, g ui.Material) int {
-		from, to := ui.Hex("#e8eff8"), ui.Hex("#f4f8fc")
+		from, to := s.Hex("#e8eff8"), s.Hex("#f4f8fc")
 		if dark {
-			from, to = ui.Hex("#1a2230"), ui.Hex("#2b3648")
+			from, to = s.Hex("#1a2230"), s.Hex("#2b3648")
 		}
-		tst := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().LinearGradient(ui.LinearGradient{From: from, To: to, Angle: 165}).
+		tst := ui.NewTester(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 165})).
 				Children(func() {
-					ui.Box(c).FillWidth().Height(46).Margin(10).Radius(13).Material(g)
+					ui.Box().Style(s.Width(s.Fill), s.Height(46), s.Margin(10), s.Radius(13)).Material(g)
 				})
 		}, 300, 100)
 		tst.Frame()
@@ -122,10 +123,11 @@ func TestGlassPaneVeilThinAndSheenFollows(t *testing.T) {
 func TestGlassSheenFadePaints(t *testing.T) {
 	th := ThemeFor(PeriodAt(12)).withAppearance("light", .4)
 	luma := func(fade float32) int {
-		tst := ui.NewTester(func(c *ui.Context) {
+		tst := ui.NewTester(func() {
+			c := ui.Current()
 			c.SetTheme(th.uiTheme())
-			c.Root().Background(ui.Hex("#101820"))
-			ui.Box(c).Fill().Material(cssGlassLayer(liquidBlurRadius,
+			c.Root().Style(s.Background(s.Hex("#101820")))
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Material(cssGlassLayer(liquidBlurRadius,
 				th.glassVeil(searchPillVeil().Alpha(glassPaneVeil), "#18273b", glassPaneVeilDark),
 				sheenGlassBaked, fade))
 		}, 200, 80)

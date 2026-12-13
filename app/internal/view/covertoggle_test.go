@@ -51,7 +51,7 @@ func TestCoverToggleOrder(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(cc *ui.Context) { a.Shell(cc) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			a.CoverMode = c.mode

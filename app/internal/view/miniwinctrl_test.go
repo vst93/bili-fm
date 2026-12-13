@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,7 +29,7 @@ func miniPendingProbe(t *testing.T, pending bool) *ui.Tester {
 	a.WindowControlPending = pending
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 	return tst
 }
@@ -44,11 +45,11 @@ func TestMiniControlDisabledStyleTarget(t *testing.T) {
 	t.Cleanup(func() { titleBarBtnFade = orig })
 
 	type call struct {
-		bg, ink ui.Color
+		bg, ink s.Color
 		op      float32
 	}
 	var calls []call
-	titleBarBtnFade = func(b ui.Element, bg, ink ui.Color, opacity float32, reduce bool) (ui.Color, ui.Color, float32) {
+	titleBarBtnFade = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (s.Color, s.Color, float32) {
 		calls = append(calls, call{bg, ink, opacity})
 		return bg, ink, opacity
 	}
@@ -63,7 +64,7 @@ func TestMiniControlDisabledStyleTarget(t *testing.T) {
 	}
 	want := miniControlDisabledOpacity
 	for i, c := range calls {
-		if c.bg != ui.Transparent {
+		if c.bg != s.Transparent {
 			t.Errorf("第 %d 颗键禁用态底色 = %v，应为透明（没有悬停/按压高光）", i, c.bg)
 		}
 		if c.ink != ThemeFor(PeriodAt(12)).Muted {
@@ -88,7 +89,7 @@ func TestMiniControlPendingIgnoresClicks(t *testing.T) {
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Act.SetMini = func(bool) { mini++ }
 		a.Act.TogglePin = func() { pin++ }
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 		tst.Frame()
 
 		for _, label := range []string{"切换到窗口模式", "窗口置顶"} {
@@ -136,7 +137,7 @@ func miniHoverReaction(t *testing.T, pending bool) int {
 		a.WindowControlPending = pending
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 		tst.Frame()
 		return tst
 	}
@@ -190,7 +191,7 @@ func TestMiniControlPendingDimsButton(t *testing.T) {
 		a.WindowControlPending = pending
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 		tst.Frame()
 		r, ok := tst.Find("切换到窗口模式")
 		if !ok {
@@ -226,7 +227,7 @@ func TestMiniControlNoPressScaleWhenPending(t *testing.T) {
 	a.WindowControlPending = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 	before, ok := tst.Find("窗口置顶")
 	if !ok {
@@ -268,7 +269,7 @@ func TestMiniTitleBarWindowControls(t *testing.T) {
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 		tst.Frame()
 		return a, tst
 	}

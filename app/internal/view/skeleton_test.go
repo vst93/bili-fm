@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -174,9 +175,10 @@ func listBodyProbe(drawer string) *ui.Tester {
 	l := a.ListFor(drawer)
 	l.Loading, l.Cards = true, nil
 	a.Drawer = drawer
-	return ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Fill().Padding(0, 24).Children(func() { a.listBody(c) })
+	return ui.NewTester(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 24)).Children(func() { a.listBody() })
 	}, 900, 700)
 }
 

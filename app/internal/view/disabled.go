@@ -50,7 +50,8 @@ const miniControlDisabledOpacity float32 = 0.34
 func setDisabledOpacity(b ui.Element, off bool, target float32) ui.Element {
 	b.Disabled(off).DimDisabled(false)
 	if off && target > 0 {
-		b.Opacity(target)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(target))
 	}
 	return b
 }

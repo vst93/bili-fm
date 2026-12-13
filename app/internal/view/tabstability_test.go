@@ -14,7 +14,7 @@ func TestChapterTabAlwaysShown(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerDanmaku
 	a.DanmakuTab = TabDanmaku
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tt := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 
@@ -37,7 +37,7 @@ func TestSubtitleTabAlwaysShown(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerDanmaku
 	a.DanmakuTab = TabDanmaku
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tt := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 
@@ -60,7 +60,7 @@ func TestPlaylistSeriesTabAlwaysShown(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerPlaylist
 	a.PlaylistTab = ListUser
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tt := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 

@@ -21,7 +21,7 @@ func TestWindowHiddenReachesAppState(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	tst.Frame()
 	if a.WindowHidden {
 		t.Fatal("窗口可见时 WindowHidden 不该为 true")
@@ -58,7 +58,7 @@ func TestWindowHiddenSameInMiniShell(t *testing.T) {
 	a.Mini = true
 	a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题"}
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 	a.SetBackground(true) // 模拟 OnHide（顺序说明见上一条测试）
 	tst.SetWindowHidden(true)
@@ -80,7 +80,7 @@ func TestShellSkipsBuildWhenWindowHidden(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	tst.Frame()
 	if _, ok := tst.Find("设置"); !ok {
 		t.Fatal("窗口可见时应画出标题栏设置键")

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 
@@ -282,6 +283,7 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 // invalidate 让窗口重画一帧（外壳每帧读 IsFullScreen 校正状态）。
 func (n *nativeWindow) invalidate() {
 	if n.win != nil {
+		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		n.win.Invalidate()
 	}
 }
@@ -476,7 +478,7 @@ func (n *nativeWindow) focus() {
 //  1. 把窗口自己持有的状态（播放器、倍速、音量、静音）同步给外壳 —— 主窗的
 //     音量键 / 倍速菜单也会改它们，两边必须同源；
 //  2. 每帧把状态回传主窗（约每秒一次，见 report）。
-func (n *nativeWindow) view(c *ui.Context) {
+func (n *nativeWindow) view() {
 	ch := n.chromeFor()
 	n.prepareFastPlayback()
 	ch.Title = n.title
@@ -504,7 +506,7 @@ func (n *nativeWindow) view(c *ui.Context) {
 	ch.HeatOn = n.heatOn
 	ch.Pinned = n.pinned
 	ch.NativeVideo = n.nativeVideo
-	ch.View(c)
+	ch.View()
 	// 外壳自己会在 init 里把零值主题按当前时段补齐（直接构造 nativeWindow 的
 	// 测试 / 独立使用）：回写一份，下一帧「ch.Theme = n.theme」才不会把它清回
 	// 零值导致第二帧掉回无主题。
@@ -550,8 +552,8 @@ func (n *nativeWindow) chromeFor() *view.VideoChrome {
 		},
 		// 「播完再点播放」要把「已报过播完」的闩复位（见 VideoChrome.OnReplay）。
 		OnReplay: func() { n.endedFired = false },
-		Content: func(c *ui.Context) ui.Element {
-			return ui.Video(c, n.player()).Fill().Fit(ui.Contain)
+		Content: func() ui.Element {
+			return ui.Video(n.player()).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 		},
 		// 弹幕：条目层由 internal/danmaku 管，外壳只负责按 Sprites 画字。
 		Danmaku:         n.dmOn,

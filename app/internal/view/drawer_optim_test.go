@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,8 +55,8 @@ func TestDrawerCardCursorIsDefault(t *testing.T) {
 	}
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if got := tt.Cursor(); got != ui.CursorDefault {
-		t.Errorf("抽屉卡片悬停光标 = %v, want 默认箭头（%v）", got, ui.CursorDefault)
+	if got := tt.Cursor(); got != s.CursorDefault {
+		t.Errorf("抽屉卡片悬停光标 = %v, want 默认箭头（%v）", got, s.CursorDefault)
 	}
 }
 
@@ -72,8 +73,8 @@ func TestPlaylistRowCursorIsDefault(t *testing.T) {
 	}
 	tt.Move(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if got := tt.Cursor(); got != ui.CursorDefault {
-		t.Errorf("播放列表行悬停光标 = %v, want 默认箭头（%v）", got, ui.CursorDefault)
+	if got := tt.Cursor(); got != s.CursorDefault {
+		t.Errorf("播放列表行悬停光标 = %v, want 默认箭头（%v）", got, s.CursorDefault)
 	}
 }
 
@@ -107,10 +108,11 @@ func TestCoverPlaceholderDrawnWhileLoading(t *testing.T) {
 				Lazy:   true, // 只读缓存：拿不到真图 → 走占位图分支
 				Fields: [cardFieldsMax]cardField{{Kind: fieldAuthor, Text: "UP主"}}, NFields: 1,
 			}
-			img := ui.Render(func(c *ui.Context) {
-				c.Root().Background(ui.RGB(90, 90, 90))
-				ui.Box(c).Absolute().Left(20).Top(20).Size(220, 170).Children(func() {
-					a.renderCard(c, spec)
+			img := ui.Render(func() {
+				c := ui.Current()
+				c.Root().Style(s.Background(s.RGB(90, 90, 90)))
+				ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(220), s.Height(170)).Children(func() {
+					a.renderCard(spec)
 				})
 			}, 300, 260, 1)
 
@@ -212,7 +214,7 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 	a.Drawer = DrawerPlaylist
 	a.PlaylistTab = ListUser
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("记录0") {
 		t.Fatal("首屏应构建第一条记录行")
 	}
@@ -259,7 +261,7 @@ func TestPlaylistCoverPrefetchVisibleOnly(t *testing.T) {
 	a.Drawer = DrawerPlaylist
 	a.PlaylistTab = ListUser
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tst.Frame()

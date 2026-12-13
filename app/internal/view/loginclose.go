@@ -1,6 +1,6 @@
 package view
 
-import "github.com/egoist/mygo/ui"
+import s "github.com/egoist/mygo/style"
 
 // 登录面板右上角的关闭键（原版 index.tsx 的 `.login-close-btn`，样式在
 // globals.css）。原样：
@@ -33,8 +33,8 @@ const (
 // 所以三态各自整组给出，不能「先铺常态再叠悬停」；内影（inset）与外投影分开
 // 两组，因为两者走的是不同的原语（InsetShadow / Shadow）。
 type loginClosePaint struct {
-	BG     ui.Color
-	Border ui.Color
+	BG     s.Color
+	Border s.Color
 	Inset  []shadowSpec
 	Outer  []shadowSpec
 	// Scale 是按下时的缩放（原版 :active 的 scale(.92)），其余状态为 1。
@@ -51,24 +51,24 @@ func loginClosePaintFor(hovered, pressed bool) loginClosePaint {
 // loginClosePaintFn 是 loginClosePaintFor 的实际取值（测试可换成「裸图标」做反证）。
 var loginClosePaintFn = func(hovered, pressed bool) loginClosePaint {
 	p := loginClosePaint{
-		BG:     ui.Hex("#ffffff").Alpha(0.20),
-		Border: ui.Hex("#ffffff").Alpha(0.30),
+		BG:     s.Hex("#ffffff").Alpha(0.20),
+		Border: s.Hex("#ffffff").Alpha(0.30),
 		Inset: []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.35)},
+			{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.35)},
 		},
 		Outer: []shadowSpec{
-			{0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.12)},
+			{0, 4, 12, 0, s.Hex("#0f172a").Alpha(0.12)},
 		},
 		Scale: 1,
 	}
 	if hovered {
-		p.BG = ui.Hex("#ffffff").Alpha(0.28)
-		p.Border = ui.Hex("#ffffff").Alpha(0.40)
+		p.BG = s.Hex("#ffffff").Alpha(0.28)
+		p.Border = s.Hex("#ffffff").Alpha(0.40)
 		p.Inset = []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.40)},
+			{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.40)},
 		}
 		p.Outer = []shadowSpec{
-			{0, 6, 16, 0, ui.Hex("#0f172a").Alpha(0.15)},
+			{0, 6, 16, 0, s.Hex("#0f172a").Alpha(0.15)},
 		}
 	}
 	if pressed {

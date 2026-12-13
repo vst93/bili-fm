@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,13 +40,13 @@ func TestTopToolColorFadeWired(t *testing.T) {
 		}
 	}
 
-	bgA, bgB := ui.Hex("#3b82f6"), ui.Hex("#f8fafc")
+	bgA, bgB := s.Hex("#3b82f6"), s.Hex("#f8fafc")
 	opA, opB := float32(0.3), float32(1)
 	curBg, curOp := bgA, opA
-	var bgSamples []ui.Color
+	var bgSamples []s.Color
 	var opSamples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		bgSamples = append(bgSamples, topToolBgColor(b, curBg))
 		opSamples = append(opSamples, topToolFadeValue(b, curOp))
 	}, 60, 60)
@@ -105,7 +106,7 @@ func TestTopToolFadeWired(t *testing.T) {
 	// 底色 —— 悬停态。
 	on, rect := topToolSubject(t, true)
 	savedBg := topToolBgTo
-	topToolBgTo = func(b ui.Element, target ui.Color) ui.Element { return b }
+	topToolBgTo = func(b ui.Element, target s.Color) ui.Element { return b }
 	off, _ := topToolSubject(t, true)
 	topToolBgTo = savedBg
 	diff, total := diffInRect(on, off, rect)
@@ -145,11 +146,11 @@ func TestTopToolInkFadeWired(t *testing.T) {
 		}
 	}
 
-	inkA, inkB := ui.Hex("#64748b"), ui.Hex("#0284c7")
+	inkA, inkB := s.Hex("#64748b"), s.Hex("#0284c7")
 	cur := inkA
-	var samples []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	var samples []s.Color
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		samples = append(samples, topToolInkColor(b, cur))
 	}, 60, 60)
 	tt.Frame()
@@ -181,10 +182,11 @@ func TestTopToolInkFadeWired(t *testing.T) {
 func TestTopToolInkWired(t *testing.T) {
 	saved := topToolInk
 	var seenBlue bool
-	topToolInk = func(b ui.Element, target ui.Color) ui.Element {
-		if target == ui.Hex("#0284c7") {
+	topToolInk = func(b ui.Element, target s.Color) ui.Element {
+		if target == s.Hex("#0284c7") {
 			seenBlue = true
 		}
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 		return b.TextColor(target)
 	}
 	defer func() { topToolInk = saved }()
@@ -210,12 +212,12 @@ func TestTopToolInkWired(t *testing.T) {
 func TestTopToolPoseFor(t *testing.T) {
 	for _, tc := range []struct {
 		pressed, hovered bool
-		want             ui.Pose
+		want             s.Transform
 	}{
-		{false, false, ui.Pose{}},
-		{false, true, ui.Pose{Y: -1}},
-		{true, false, ui.Pose{Scale: 0.92}},
-		{true, true, ui.Pose{Scale: 0.92}},
+		{false, false, s.Transform{}},
+		{false, true, s.Transform{Y: -1}},
+		{true, false, s.Transform{Scale: 0.92}},
+		{true, true, s.Transform{Scale: 0.92}},
 	} {
 		if got := topToolPoseFor(tc.pressed, tc.hovered); got != tc.want {
 			t.Errorf("topToolPoseFor(%v,%v) = %+v, want %+v", tc.pressed, tc.hovered, got, tc.want)

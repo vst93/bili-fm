@@ -31,7 +31,7 @@ func miniTitleBarRevealProbe(t *testing.T, hover bool) *ui.Tester {
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 	if hover {
 		tst.Move(miniWidth/2, miniTitleBar/2)
@@ -61,7 +61,7 @@ func miniTitleBarLayerTargets(t *testing.T) (map[string]float32, map[string]floa
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	// 首帧 = 静息（指针还没进过窗）。
 	rest = map[string]float32{}
 	for k, v := range rec {
@@ -178,7 +178,7 @@ func TestMiniTitleBarRevealKeepsDragAndFocus(t *testing.T) {
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Act.SetMini = func(bool) { mini++ }
 	a.Act.TogglePin = func() { pin++ }
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 
 	// 先悬停标题栏（两层被唤出、画在信息行之上），再回信息行点两颗键。

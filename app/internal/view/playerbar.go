@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,11 +24,11 @@ import (
 //
 // 列依次是：传输键（播放 42 + 下一集 32）/ 当前时间 / 进度 / 总时长 /
 // 音量 / 倍速 / 均衡 / 跳过赞助。原版没有封面和标题 —— 那些在主区。
-func (a *App) playerBar(c *ui.Context) {
+func (a *App) playerBar() {
 	t := a.Theme
 	// 后四列里音量 / 倍速两列的句柄：弹层要挂在它们上面（见 playerBar 末尾）。
 	var volumeSlot, speedSlot ui.Element
-	playerBarEdge(t, c)
+	playerBarEdge(t)
 	// 控件本身来自 playerbar_shared.go：与视频窗控件条是同一份代码，只是这里
 	// 的绑定目标是音频引擎（见 appPlayerBind）。热力条也是同一份（playerHeatPainter
 	// + paintHeatBackdrop），数据是本窗的热力桶。
@@ -46,14 +47,14 @@ func (a *App) playerBar(c *ui.Context) {
 	bar := playerBarPaint(t, applyShadows(
 		applyInsetShadows(
 			playerBarMaterial(t,
-				ui.Column(c).FillWidth().Height(PlayerBarHeight).Shrink(0)),
+				ui.Column().Style(style.Width(style.Fill), style.Height(PlayerBarHeight), style.NoShrink(true))),
 			// 原版 --player-shadow 的前两层 inset 内影（顶缘内高光 + 下缘内
 			// 暗线），逐值见 playerBarShadowInsets。框架玻璃的边缘 1px 描光
 			// 是不论上下缘的折光，顶不到这些值、也没有那条下缘暗线。
 			playerBarShadowInsets(t, false)),
 		// 原版 --player-shadow 的第三层：向**上**投到内容区的一道淡影，
 		// 随时段变化（深色更淡）。见 playerBarShadowSpec。
-		[]shadowSpec{playerBarShadowSpec(t, false)}), t.PlayerBorder, playerHeatPainter(c, b.Heat))
+		[]shadowSpec{playerBarShadowSpec(t, false)}), t.PlayerBorder, playerHeatPainter(b.Heat))
 	// `background-image` 的整面洗光 + 顶边 1px（原版 border-top）都由
 	// playerBarPaint 的 Draw 画：Draw 在元素自身的背景/材质之后、**所有子
 	// 元素之前**；Absolute 子盒却在本元素的所有流式子元素之后绘制。进度条
@@ -63,22 +64,21 @@ func (a *App) playerBar(c *ui.Context) {
 	// 控件本身来自 playerbar_shared.go：与视频窗控件条是同一份代码，
 	// 只是这里的绑定目标是音频引擎（见 appPlayerBind）。
 	bar.Children(func() {
-		ui.Row(c).FillWidth().Grow(1).Padding(0, 18).Gap(8).
-			AlignItems(ui.Center).Children(func() {
-			playerTransportItems(c, b)
-			playerTimelineItems(c, b)
+		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Padding(0, 18), style.Gap(8), style.Align(style.Center)).Children(func() {
+			playerTransportItems(b)
+			playerTimelineItems(b)
 			// 后四列：列宽 34/40/34/40，按钮 32×32（原版 grid 列）。
 			// 音量 / 倍速这两列记下句柄：弹层挂在这两列上。
-			playerSettingsItems(c, b, &volumeSlot, &speedSlot)
+			playerSettingsItems(b, &volumeSlot, &speedSlot)
 		})
 	})
 
 	// 倍速 / 音量弹层：与视频窗共用同一份弹层实现。
 	if a.ShowSpeed {
-		playerSpeedPopover(c, a.Theme, &a.PlayerSettings, &a.ShowSpeed, speedSlot, 0, !b.ShowSpeed)
+		playerSpeedPopover(a.Theme, &a.PlayerSettings, &a.ShowSpeed, speedSlot, 0, !b.ShowSpeed)
 	}
 	if a.ShowVolume {
-		playerVolumePopover(c, a.Theme, &a.PlayerSettings, &a.ShowVolume, volumeSlot,
+		playerVolumePopover(a.Theme, &a.PlayerSettings, &a.ShowVolume, volumeSlot,
 			&a.wasVolHeld, !b.ShowVolume, func() {
 				if a.Act.PersistVolume != nil {
 					a.Act.PersistVolume(a.Volume)
@@ -104,8 +104,8 @@ func (a *App) playerBar(c *ui.Context) {
 // 不要透出来 —— 两者本来就矛盾。所以那里改回**自绘一条真正的渐变**：效果比
 // 框架的淡出弱（没有背景采样），但不会遮住任何东西 —— 用户明确说「效果差点
 // 没问题，但是完全看不见肯定不对」。
-func playerBarEdge(t Theme, c *ui.Context) {
-	playerBarEdgeLayer(c, PlayerBarHeight, PlayerBarPad, t.PlayerEdgeFade)
+func playerBarEdge(t Theme) {
+	playerBarEdgeLayer(PlayerBarHeight, PlayerBarPad, t.PlayerEdgeFade)
 }
 
 // playerBarEdgeLayer 是上面那个效果的**共用实现**：主窗与迷你窗各给一组
@@ -114,9 +114,9 @@ func playerBarEdge(t Theme, c *ui.Context) {
 // 抽出来是因为两处踩的是同一个坑（见 playerBarEdge 的说明）：迷你播放栏也
 // 用了 glass.ScrollEdge，在「减少透明度」下同样会被整块刷成不透明，盖住
 // 迷你窗的切曲 / 音量键。
-func playerBarEdgeLayer(c *ui.Context, barHeight, pad float32, ink ui.Color) {
-	edge := ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).
-		Height(barHeight + pad).Shrink(0).PassThrough()
+func playerBarEdgeLayer(barHeight, pad float32, ink style.Color) {
+	c := ui.Current()
+	edge := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(barHeight+pad), style.NoShrink(true)).PassThrough(true)
 	if !c.Preferences().ReduceTransparency {
 		// 淡出色用 --player-edge-fade（浅蓝 24%），不是 --player-surface ——
 		// 后者是个不透明的蓝灰，淡出来是一条明显的灰带。
@@ -148,7 +148,7 @@ func playerBarEdgeLayer(c *ui.Context, barHeight, pad float32, ink ui.Color) {
 // with the window transparency on the stronger pane curve: the user asked for
 // more backdrop than the original .36 / smoked .16, while the control fills
 // and the rim keep the bar readable.
-var playerBarTint = func(t Theme) ui.Color {
+var playerBarTint = func(t Theme) style.Color {
 	if t.ReducedTransparency {
 		return t.PlayerSurface
 	}
@@ -175,6 +175,7 @@ var playerBarTint = func(t Theme) ui.Color {
 // 断言偏好为真时播放栏不再走框架玻璃路径。
 var playerBarMaterial = func(t Theme, b ui.Element) ui.Element {
 	if t.ReducedTransparency {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return b.Background(t.PlayerSurface)
 	}
 	// 原版 #player .player-controls：backdrop-filter blur(20px) + 底色
@@ -227,7 +228,7 @@ var playerBarSheen = func(t Theme) *sheenBaked {
 //
 // topBorder 为透明时不画顶边（mini 的 1px 顶边是单独的子盒，见 miniPlayerBar）。
 // before 在顶边之前画（弹幕热力），与顶边共用同一个 Draw。
-var playerBarPaint = func(t Theme, b ui.Element, topBorder ui.Color, before func(*ui.Painter, ui.Rect)) ui.Element {
+var playerBarPaint = func(t Theme, b ui.Element, topBorder style.Color, before func(*ui.Painter, ui.Rect)) ui.Element {
 	if topBorder.A == 0 && before == nil {
 		return b
 	}
@@ -291,25 +292,25 @@ var playerBarShadowSpec = func(t Theme, mini bool) shadowSpec {
 // 描光」做反证）。
 var playerBarShadowInsets = func(t Theme, mini bool) []shadowSpec {
 	if t.Mode == "dark" {
-		return []shadowSpec{{0, 1, 2, 0, ui.Hex("#bad8ee").Alpha(.10)}, {0, -1, 1, 0, shadowInk.Alpha(.08)}}
+		return []shadowSpec{{0, 1, 2, 0, style.Hex("#bad8ee").Alpha(.10)}, {0, -1, 1, 0, shadowInk.Alpha(.08)}}
 	}
 	if t.ReducedTransparency {
-		return []shadowSpec{{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.72)}}
+		return []shadowSpec{{0, 1, 0, 0, style.Hex("#ffffff").Alpha(0.72)}}
 	}
 	if t.Dark {
 		return []shadowSpec{
-			{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.24)},
+			{0, 1, 0, 0, style.Hex("#ffffff").Alpha(0.24)},
 			{0, -1, 0, 0, shadowInk.Alpha(0.08)},
 		}
 	}
 	if mini {
 		return []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)},
+			{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.90)},
 			{0, -1, 1, 0, shadowInk.Alpha(0.04)},
 		}
 	}
 	return []shadowSpec{
-		{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.88)},
+		{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.88)},
 		{0, -1, 1, 0, shadowInk.Alpha(0.05)},
 	}
 }
@@ -343,11 +344,11 @@ const (
 
 // rtButtonFill 返回减少透明度下键面实底。active 为真表示该键处于「激活 / 打开」
 // （EQ / 恰饭激活、音量 / 倍速弹层打开），走 #d9eef9；否则白 .88。
-func rtButtonFill(active bool) ui.Color {
+func rtButtonFill(active bool) style.Color {
 	if active {
-		return ui.Hex(rtButtonActive)
+		return style.Hex(rtButtonActive)
 	}
-	return ui.Hex(rtButtonFillHex).Alpha(rtButtonFillA)
+	return style.Hex(rtButtonFillHex).Alpha(rtButtonFillA)
 }
 
 // buttonSurface 给按钮上「半透明填充」材质：半透明底 + 1px 玻璃边 +
@@ -361,18 +362,22 @@ func rtButtonFill(active bool) ui.Color {
 // macOS 上每次按钮一个 render pass + 重读目标，一排按钮就是十几次——
 // 与卡片同一个坑（见 renderCard 的注释），也是抽屉每帧 backdrop 数目
 // 居高不下的另一半。填充分法与原版一致，观感不变。
-func buttonSurface(b ui.Element, active, hovered bool, activeTint, hoverTint ui.Color) ui.Element {
-	fill := ui.Hex("#ffffff").Alpha(0.22) // --liquid-bg
+func buttonSurface(b ui.Element, active, hovered bool, activeTint, hoverTint style.Color) ui.Element {
+	fill := style.Hex("#ffffff").Alpha(0.22) // --liquid-bg
 	switch {
 	case active && activeTint.A > 0:
 		fill = activeTint
 	case hovered && hoverTint.A > 0:
 		fill = hoverTint
 	}
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	return b.Background(fill).
-		Border(1, ui.Hex("#ffffff").Alpha(0.55)).
-		InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.55)).
-		Shadow(0, 2, 7, 0, ui.Hex("#0f172a").Alpha(0.045))
+		Border(1, style.Hex("#ffffff").Alpha(0.55)).
+		InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.55)).
+		Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(0.045))
 }
 
 // playerFadeAnim 是原版 `#player .player-button` 的
@@ -395,10 +400,11 @@ var playerFadeAnim = ui.Animation{
 // 桌面要求减少动态效果时原版对 `#player .player-button` / 音量弹层 /
 // 滑杆拇指写了 `transition: none`（globals.css 的 prefers-reduced-motion
 // 块），这里直接铺目标色（当帧到位）。
-var playerFadeColor = func(c *ui.Context, b ui.Element, key string, target ui.Color) ui.Color {
-	if reduceMotion(c) {
+var playerFadeColor = func(b ui.Element, key string, target style.Color) style.Color {
+	if reduceMotion() {
 		return target
 	}
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	return b.AnimateColor(key, target, playerFadeAnim)
 }
 
@@ -457,13 +463,13 @@ func (k playerToolKey) hcBlueActive(active bool) bool {
 // (1,4,1) 单独重声明为蓝调（见 playerHCActive*）；② 播放键的「播放中悬停」
 // 那条 (1,4,0) 也高过这条，仍走浅色悬停的蓝 .40 / #0369a1。
 var (
-	playerHCBorder = ui.Hex("#334155").Alpha(0.44)
-	playerHCInk    = ui.Hex("#1e293b")
+	playerHCBorder = style.Hex("#334155").Alpha(0.44)
+	playerHCInk    = style.Hex("#1e293b")
 	// 原版另给 EQ / 恰饭的激活态重声明了蓝调 (1,4,1)（否则会被上面那条盖成
 	// 灰色）；它同时压过 EQ 激活悬停 (1,4,0)，所以这两颗键激活时悬停与否
 	// 都是这一对值。
-	playerHCActiveBorder = ui.Hex("#0369a1")
-	playerHCActiveInk    = ui.Hex("#075985")
+	playerHCActiveBorder = style.Hex("#0369a1")
+	playerHCActiveInk    = style.Hex("#075985")
 )
 
 // playerToolSurface 是播放栏工具键（下一集/音量/倍速/均衡/恰饭）的材质，
@@ -481,37 +487,48 @@ var (
 // 按下（pressed）时原版 :active 把整条 box-shadow 换成更深的内压
 // （`inset 0 1px 3px rgba(15,23,42,.1)`）、底色转 `--liquid-bg-active`（白 .16），
 // 描边沿用悬停/激活态（:active 不改 border-color）。
-func playerToolSurface(c *ui.Context, t Theme, key playerToolKey, b ui.Element, active, hovered, pressed bool) ui.Element {
+func playerToolSurface(t Theme, key playerToolKey, b ui.Element, active, hovered, pressed bool) ui.Element {
 	if pressed {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return applyInsetShadows(
 			b.Background(playerPressFillFor(t, active)).Border(1, playerToolBorder(t, key, active, hovered)),
 			playerPressShadowSpecs())
 	}
-	b = b.Background(playerFadeColor(c, b, "player-tool-bg", playerToolFill(t, active, hovered))).
-		Border(1, playerFadeColor(c, b, "player-tool-border", playerToolBorder(t, key, active, hovered))).
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	b = b.Background(playerFadeColor(b, "player-tool-bg", playerToolFill(t, active, hovered))).
+		Border(1, playerFadeColor(b, "player-tool-border", playerToolBorder(t, key, active, hovered))).
 		InsetShadow(0, 1, 1, 0, playerToolInset(t, active, hovered))
 	if t.Mode == "dark" {
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		return b.Shadow(0, 3, 10, 0, shadowInk.Alpha(.12))
 	}
 	if active {
 		// 深色激活态原版整条 box-shadow 只有「顶内高光白 .32 + 外蓝 .12」，
 		// 没有浅色那条 `inset 0 0 0 1px #bae6fd` 的蓝环。
 		if t.Dark && !hovered {
-			return b.Shadow(0, 2, 9, 0, ui.Hex("#0284c7").Alpha(playerDarkActiveGlowA))
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+			return b.Shadow(0, 2, 9, 0, style.Hex("#0284c7").Alpha(playerDarkActiveGlowA))
 		}
-		return b.InsetShadow(0, 0, 0, 1, ui.Hex("#bae6fd").Alpha(0.70)).
-			Shadow(0, 2, 8, 0, ui.Hex("#0284c7").Alpha(0.14))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.InsetShadow(0, 0, 0, 1, style.Hex("#bae6fd").Alpha(0.70)).
+			Shadow(0, 2, 8, 0, style.Hex("#0284c7").Alpha(0.14))
 	}
 	if hovered {
-		return b.Shadow(0, 3, 9, 0, ui.Hex("#0f172a").Alpha(0.06))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.Shadow(0, 3, 9, 0, style.Hex("#0f172a").Alpha(0.06))
 	}
-	return b.Shadow(0, 2, 7, 0, ui.Hex("#0f172a").Alpha(pick(t.Dark, playerDarkShadowA, 0.045)))
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	return b.Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(pick(t.Dark, playerDarkShadowA, 0.045)))
 }
 
 // playerToolFill 是工具键三态的底色：常态 --liquid-bg（白 .22）、悬停白 .34、
 // 激活 rgba(186,230,253,.30)（原版 ::before 的 background-color）；深色时段
 // 常态收成白 .085、激活转 rgba(125,211,252,.16)，悬停不变（hover 规则更特异）。
-func playerToolFill(t Theme, active, hovered bool) ui.Color {
+func playerToolFill(t Theme, active, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		if active {
 			return t.Blue.Alpha(0.22)
@@ -530,22 +547,22 @@ func playerToolFill(t Theme, active, hovered bool) ui.Color {
 	switch {
 	case active:
 		if t.Dark {
-			return ui.Hex("#7dd3fc").Alpha(playerDarkActiveFillA)
+			return style.Hex("#7dd3fc").Alpha(playerDarkActiveFillA)
 		}
-		return ui.Hex("#bae6fd").Alpha(0.30)
+		return style.Hex("#bae6fd").Alpha(0.30)
 	case hovered:
-		return ui.Hex("#ffffff").Alpha(0.34)
+		return style.Hex("#ffffff").Alpha(0.34)
 	case t.Dark:
-		return ui.Hex("#ffffff").Alpha(playerDarkFillA)
+		return style.Hex("#ffffff").Alpha(playerDarkFillA)
 	}
-	return ui.Hex("#ffffff").Alpha(0.22)
+	return style.Hex("#ffffff").Alpha(0.22)
 }
 
 // playerToolBorder 是工具键三态的描边：常态 slate .2、悬停 slate .32、
 // 激活 rgba(2,132,199,.28)；深色时段常态转白 .15、激活转 rgba(125,211,252,.42)。
 // 高对比下由高对比块覆写：EQ / 恰饭激活走蓝调 (1,4,1)，其余走
 // slate .44 (1,3,1)。
-func playerToolBorder(t Theme, key playerToolKey, active, hovered bool) ui.Color {
+func playerToolBorder(t Theme, key playerToolKey, active, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		if t.HighContrast {
 			return t.GlassBorder
@@ -561,32 +578,32 @@ func playerToolBorder(t Theme, key playerToolKey, active, hovered bool) ui.Color
 	switch {
 	case active:
 		if t.Dark {
-			return ui.Hex("#7dd3fc").Alpha(playerDarkActiveBorderA)
+			return style.Hex("#7dd3fc").Alpha(playerDarkActiveBorderA)
 		}
-		return ui.Hex("#0284c7").Alpha(0.28)
+		return style.Hex("#0284c7").Alpha(0.28)
 	case hovered:
-		return ui.Hex("#94a3b8").Alpha(0.32)
+		return style.Hex("#94a3b8").Alpha(0.32)
 	case t.Dark:
-		return ui.Hex("#ffffff").Alpha(playerDarkBorderA)
+		return style.Hex("#ffffff").Alpha(playerDarkBorderA)
 	}
-	return ui.Hex("#94a3b8").Alpha(0.20)
+	return style.Hex("#94a3b8").Alpha(0.20)
 }
 
 // playerToolInset 是工具键的内高光（原版 tool 规则的白 .44，悬停抬到 .56）；
 // 深色常态收成白 .22、深色激活抬到白 .32。
-func playerToolInset(t Theme, active, hovered bool) ui.Color {
+func playerToolInset(t Theme, active, hovered bool) style.Color {
 	if t.Mode == "dark" {
-		return ui.Hex("#bad8ee").Alpha(pick[float32](hovered, .14, .08))
+		return style.Hex("#bad8ee").Alpha(pick[float32](hovered, .14, .08))
 	}
 	switch {
 	case hovered:
-		return ui.Hex("#ffffff").Alpha(0.56)
+		return style.Hex("#ffffff").Alpha(0.56)
 	case t.Dark && active:
-		return ui.Hex("#ffffff").Alpha(playerDarkActiveInsetA)
+		return style.Hex("#ffffff").Alpha(playerDarkActiveInsetA)
 	case t.Dark:
-		return ui.Hex("#ffffff").Alpha(playerDarkInsetA)
+		return style.Hex("#ffffff").Alpha(playerDarkInsetA)
 	}
-	return ui.Hex("#ffffff").Alpha(0.44)
+	return style.Hex("#ffffff").Alpha(0.44)
 }
 
 // playerToolInk 是工具键图标 / 文字的颜色：原版常态 #526174（下一集例外，
@@ -595,7 +612,7 @@ func playerToolInset(t Theme, active, hovered bool) ui.Color {
 // 深色时段常态换成 Theme.PlayerButton（rgba(51,65,85,.84)，那份令牌此前
 // 没有任何使用点），悬停/激活不变（规则更特异）。高对比下由高对比块覆写
 // （EQ / 恰饭激活走蓝调，其余走 #1e293b）。
-func playerToolInk(t Theme, key playerToolKey, active, hovered bool) ui.Color {
+func playerToolInk(t Theme, key playerToolKey, active, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		return pick(active || hovered, t.Blue, t.Ink)
 	}
@@ -607,19 +624,19 @@ func playerToolInk(t Theme, key playerToolKey, active, hovered bool) ui.Color {
 	}
 	switch {
 	case active && hovered:
-		return ui.Hex("#0369a1")
+		return style.Hex("#0369a1")
 	case active || hovered:
-		return ui.Hex("#0284c7")
+		return style.Hex("#0284c7")
 	case t.Dark:
 		return t.PlayerButton
 	}
-	return ui.Hex("#526174")
+	return style.Hex("#526174")
 }
 
 // playerButtonInk 是通用 `.player-button` 的墨色（下一集键用；它没被 tool 规则
 // 覆盖 color）：常态 #334155、悬停 --studio-blue；深色常态走 Theme.PlayerButton。
 // 高对比下统一收成 #1e293b。
-func playerButtonInk(t Theme, hovered bool) ui.Color {
+func playerButtonInk(t Theme, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		return pick(hovered, t.Blue, t.Ink)
 	}
@@ -628,11 +645,11 @@ func playerButtonInk(t Theme, hovered bool) ui.Color {
 	}
 	switch {
 	case hovered:
-		return ui.Hex("#0284c7")
+		return style.Hex("#0284c7")
 	case t.Dark:
 		return t.PlayerButton
 	}
-	return ui.Hex("#334155")
+	return style.Hex("#334155")
 }
 
 // volumeIconFor 返回音量键这一帧的图标。原版 player.tsx 的这颗键（主窗音量、
@@ -664,6 +681,7 @@ func volumeIconFor(muted bool) *ui.SVG {
 // 深色下已静音也**不转蓝**，只靠图标形状区分。
 var playerMuteSurface = func(t Theme, b ui.Element, muted bool) ui.Element {
 	if t.Mode == "dark" {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		return t.darkControl(b, muted, b.Hovered())
 	}
 	// 描边走 playerMuteBorder（它自己处理高对比 / 烟熏玻璃的覆写）。
@@ -671,41 +689,53 @@ var playerMuteSurface = func(t Theme, b ui.Element, muted bool) ui.Element {
 	if t.ReducedTransparency {
 		// 减少透明度下静音键（也在 .player-controls 里）的 ::before 换成实白 .88
 		//（通用规则压过它的基态）；它不在四个激活键名单，不走 #d9eef9。
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return b.Background(rtButtonFill(false)).
 			Border(1, border).
-			InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.44)).
-			Shadow(0, 2, 7, 0, ui.Hex("#0f172a").Alpha(0.045))
+			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.44)).
+			Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(0.045))
 	}
 	if t.Dark {
-		return b.Background(ui.Hex("#ffffff").Alpha(playerDarkFillA)).
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		return b.Background(style.Hex("#ffffff").Alpha(playerDarkFillA)).
 			Border(1, border).
-			InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(playerDarkInsetA)).
-			Shadow(0, 2, 7, 0, ui.Hex("#0f172a").Alpha(playerDarkShadowA))
+			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(playerDarkInsetA)).
+			Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(playerDarkShadowA))
 	}
-	return b.Background(ui.Hex("#ffffff").Alpha(0.22)).
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	return b.Background(style.Hex("#ffffff").Alpha(0.22)).
 		Border(1, border).
-		InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.44)).
-		Shadow(0, 2, 7, 0, ui.Hex("#0f172a").Alpha(0.045))
+		InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.44)).
+		Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(0.045))
 }
 
 // playerMuteBorder 是静音键的描边：常态 slate .2、已静音 studio-blue .28；
 // 深色常态转白 .15（`[data-active]` 在深色下不生效）。高对比下收成 slate .44
 // （高对比通用规则压过 `[data-active]`，所以已静音也不转蓝）。
-func playerMuteBorder(t Theme, muted bool) ui.Color {
+func playerMuteBorder(t Theme, muted bool) style.Color {
 	switch {
 	case t.HighContrast:
 		return playerHCBorder
 	case t.Dark:
-		return ui.Hex("#ffffff").Alpha(playerDarkBorderA)
+		return style.Hex("#ffffff").Alpha(playerDarkBorderA)
 	case muted:
-		return ui.Hex("#0284c7").Alpha(0.28)
+		return style.Hex("#0284c7").Alpha(0.28)
 	}
-	return ui.Hex("#94a3b8").Alpha(0.20)
+	return style.Hex("#94a3b8").Alpha(0.20)
 }
 
 // playerMuteInk 是静音键图标的墨色：常态 #526174、已静音 studio-blue；
 // 深色常态走 Theme.PlayerButton（已静音不转蓝）。高对比下统一 #1e293b。
-func playerMuteInk(t Theme, muted bool) ui.Color {
+func playerMuteInk(t Theme, muted bool) style.Color {
 	if t.Mode == "dark" {
 		return pick(muted, t.Blue, t.Ink)
 	}
@@ -715,9 +745,9 @@ func playerMuteInk(t Theme, muted bool) ui.Color {
 	case t.Dark:
 		return t.PlayerButton
 	case muted:
-		return ui.Hex("#0284c7")
+		return style.Hex("#0284c7")
 	}
-	return ui.Hex("#526174")
+	return style.Hex("#526174")
 }
 
 // playerButtonPressAnim 是 `#player .player-button` 的按压位移参数（原版
@@ -741,29 +771,31 @@ var playerButtonPressAnim = ui.Animation{
 // ② 原版 `#player .player-button:hover` **没有 transform** —— 悬停不上浮，只有
 // 按下才缩放。此前播放栏六颗键都错用了 pressPose，悬停凭空上浮 1px、按下缩放
 // 也差一档。拆成纯函数便于测试直接钉住。
-func playerButtonPressPose(pressed bool) ui.Pose {
+func playerButtonPressPose(pressed bool) style.Transform {
 	if pressed {
-		return ui.Pose{Scale: 0.93}
+		return style.Transform{Scale: 0.93}
 	}
-	return ui.Pose{}
+	return style.Transform{}
 }
 
 // playerPressPose 把播放栏按钮的按压手感落到元素上（120ms + 原版贝塞尔曲线）。
 // 与 navIconPose 同形（只读 Pressed/Hovered），但播放栏悬停不上浮。
 func playerPressPose(b ui.Element) {
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	b.AnimatePose(playerButtonPressPose(b.Pressed()), playerButtonPressAnim)
 }
 
 // playerPressFill 是 `#player .player-button:active::before` 的底色
 // `--liquid-bg-active`（白 .16，逐值）。
-func playerPressFill() ui.Color { return ui.Hex("#ffffff").Alpha(0.16) }
+func playerPressFill() style.Color { return style.Hex("#ffffff").Alpha(0.16) }
 
 // playerPressFillFor 是按下时键面 ::before 的底色。除暂停态的
 // `--liquid-bg-active`（白 .16）外，原版在减少透明度下把键面 ::before 整条
 // 换成实底（通用规则 (1,3,2) 压过 `:active::before`），所以那里按下不改色：
 // 普通键白 .88、激活键 #d9eef9（见 rtButtonFill）。activeKey 为真表示该键在
 // 这份偏好下属于「激活 / 打开」名单（EQ / 恰饭 / 音量 / 倍速弹层）。
-func playerPressFillFor(t Theme, activeKey bool) ui.Color {
+func playerPressFillFor(t Theme, activeKey bool) style.Color {
 	if t.Mode == "dark" {
 		return t.GlassActive
 	}
@@ -778,7 +810,7 @@ func playerPressFillFor(t Theme, activeKey bool) ui.Color {
 // 抽成纯函数便于把值钉死（同 pressShadowSpecs）。
 func playerPressShadowSpecs() []shadowSpec {
 	return []shadowSpec{
-		{0, 1, 3, 0, ui.Hex("#0f172a").Alpha(0.10)},
+		{0, 1, 3, 0, style.Hex("#0f172a").Alpha(0.10)},
 	}
 }
 
@@ -795,41 +827,57 @@ func playerPressShadowSpecs() []shadowSpec {
 // （hover 规则 (1,3,0)）仍按浅色值走。
 func playerPlaySurface(t Theme, b ui.Element, playing, hovered, pressed bool) ui.Element {
 	if pressed {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return applyInsetShadows(
 			b.Background(playerPressFillFor(t, false)).Border(1, playerPlayBorder(t, playing, hovered)),
 			playerPressShadowSpecs())
 	}
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	b = b.Background(playerPlayFill(t, playing, hovered)).
 		Border(1, playerPlayBorder(t, playing, hovered))
 	if t.Mode == "dark" {
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		return b.InsetShadow(0, 1, 2, 0, t.Highlight.Alpha(.6)).Shadow(0, 3, 10, 0, shadowInk.Alpha(.14))
 	}
 	switch {
 	case playing && hovered:
-		return b.InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.88)).
-			InsetShadow(0, -2, 5, 0, ui.Hex("#0284c7").Alpha(0.12)).
-			Shadow(0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.06)).
-			Shadow(0, 5, 14, 0, ui.Hex("#0284c7").Alpha(0.14))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.88)).
+			InsetShadow(0, -2, 5, 0, style.Hex("#0284c7").Alpha(0.12)).
+			Shadow(0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.06)).
+			Shadow(0, 5, 14, 0, style.Hex("#0284c7").Alpha(0.14))
 	case hovered:
-		return b.InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)).
-			Shadow(0, 6, 16, 0, ui.Hex("#0284c7").Alpha(0.18))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.90)).
+			Shadow(0, 6, 16, 0, style.Hex("#0284c7").Alpha(0.18))
 	case t.Dark:
-		return b.InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(playerPlayDarkInsetA)).
-			InsetShadow(0, -1, 1, 0, ui.Hex("#0284c7").Alpha(0.08)).
-			Shadow(0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.10))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(playerPlayDarkInsetA)).
+			InsetShadow(0, -1, 1, 0, style.Hex("#0284c7").Alpha(0.08)).
+			Shadow(0, 4, 12, 0, style.Hex("#0f172a").Alpha(0.10))
 	case playing:
-		return b.InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.82)).
-			InsetShadow(0, -2, 4, 0, ui.Hex("#0284c7").Alpha(0.10)).
-			Shadow(0, 4, 12, 0, ui.Hex("#0284c7").Alpha(0.10))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.82)).
+			InsetShadow(0, -2, 4, 0, style.Hex("#0284c7").Alpha(0.10)).
+			Shadow(0, 4, 12, 0, style.Hex("#0284c7").Alpha(0.10))
 	default:
-		return b.InsetShadow(0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.76)).
-			Shadow(0, 3, 10, 0, ui.Hex("#0f172a").Alpha(0.06))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		return b.InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.76)).
+			Shadow(0, 3, 10, 0, style.Hex("#0f172a").Alpha(0.06))
 	}
 }
 
 // playerPlayFill 是播放键三态的底色（原版 ::before 的 background-color）；
 // 深色基态（无论是否播放）是 rgba(224,242,254,.24)。
-func playerPlayFill(t Theme, playing, hovered bool) ui.Color {
+func playerPlayFill(t Theme, playing, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		return t.Blue.Alpha(pick[float32](hovered, 0.3, 0.18))
 	}
@@ -840,22 +888,22 @@ func playerPlayFill(t Theme, playing, hovered bool) ui.Color {
 	}
 	switch {
 	case playing && hovered:
-		return ui.Hex("#7dd3fc").Alpha(0.22)
+		return style.Hex("#7dd3fc").Alpha(0.22)
 	case hovered:
-		return ui.Hex("#bae6fd").Alpha(0.50)
+		return style.Hex("#bae6fd").Alpha(0.50)
 	case t.Dark:
-		return ui.Hex("#e0f2fe").Alpha(playerPlayDarkFillA)
+		return style.Hex("#e0f2fe").Alpha(playerPlayDarkFillA)
 	case playing:
-		return ui.Hex("#7dd3fc").Alpha(0.16)
+		return style.Hex("#7dd3fc").Alpha(0.16)
 	}
-	return ui.Hex("#ffffff").Alpha(0.22)
+	return style.Hex("#ffffff").Alpha(0.22)
 }
 
 // playerPlayBorder 是播放键三态的描边；深色基态是 rgba(224,242,254,.48)。
 // 高对比下通用 `.player-button` 规则 (1,3,1) 压过 `[data-playing]` (1,2,0)
 // 与悬停 (1,3,0)，收成 slate .44；唯独「播放中悬停」那条 (1,4,0) 更高，
 // 仍走浅色悬停值（见 playerHCBorder 的说明）。
-func playerPlayBorder(t Theme, playing, hovered bool) ui.Color {
+func playerPlayBorder(t Theme, playing, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		if t.HighContrast {
 			return t.GlassBorder
@@ -867,21 +915,21 @@ func playerPlayBorder(t Theme, playing, hovered bool) ui.Color {
 	}
 	switch {
 	case playing && hovered:
-		return ui.Hex("#0284c7").Alpha(0.40)
+		return style.Hex("#0284c7").Alpha(0.40)
 	case hovered:
-		return ui.Hex("#0284c7").Alpha(0.28)
+		return style.Hex("#0284c7").Alpha(0.28)
 	case t.Dark:
-		return ui.Hex("#e0f2fe").Alpha(playerPlayDarkBorderA)
+		return style.Hex("#e0f2fe").Alpha(playerPlayDarkBorderA)
 	case playing:
-		return ui.Hex("#0284c7").Alpha(0.30)
+		return style.Hex("#0284c7").Alpha(0.30)
 	}
-	return ui.Hex("#94a3b8").Alpha(0.22)
+	return style.Hex("#94a3b8").Alpha(0.22)
 }
 
 // playerPlayInk 是播放键图标的颜色（原版播放中 #0369a1、暂停 #475569、
 // 暂停悬停转 #0284c7）；深色基态是 #0369a1（与播放中同色）。
 // 高对比下统一 #1e293b；播放中悬停例外（(1,4,0) 更高，仍 #0369a1）。
-func playerPlayInk(t Theme, playing, hovered bool) ui.Color {
+func playerPlayInk(t Theme, playing, hovered bool) style.Color {
 	if t.Mode == "dark" {
 		return pick(playing || hovered, t.Blue, t.Ink)
 	}
@@ -890,13 +938,13 @@ func playerPlayInk(t Theme, playing, hovered bool) ui.Color {
 	}
 	switch {
 	case playing:
-		return ui.Hex("#0369a1")
+		return style.Hex("#0369a1")
 	case hovered:
-		return ui.Hex("#0284c7")
+		return style.Hex("#0284c7")
 	case t.Dark:
-		return ui.Hex("#0369a1")
+		return style.Hex("#0369a1")
 	}
-	return ui.Hex("#475569")
+	return style.Hex("#475569")
 }
 
 // disablePlayerButton 把播放栏按钮设成原版 `.player-button:disabled` 的样子：
@@ -980,7 +1028,7 @@ func playerRimOpacity(dark, tool bool) float32 {
 // 色散边（--liquid-chromatic 的暖/冷 0.5px 亚像素）仍按整 1px × 半不透明度近似，
 // 画在描边之外（见 paintPlayerChromatic）。
 type playerRimPaint struct {
-	Top, SideTop, SideBottom, Bottom ui.Color
+	Top, SideTop, SideBottom, Bottom style.Color
 	Width                            float32
 }
 
@@ -988,10 +1036,10 @@ type playerRimPaint struct {
 // 已不作为生产画法，保留给测试做对照）。抽成纯函数便于钉值。
 func playerRimPaintFor(opacity float32) playerRimPaint {
 	return playerRimPaint{
-		Top:        ui.Hex("#ffffff").Alpha(0.85 * opacity),
-		SideTop:    ui.Hex("#ffffff").Alpha(0.40 * opacity),
-		SideBottom: ui.Hex("#ffffff").Alpha(0.10 * opacity),
-		Bottom:     ui.Hex("#ffffff").Alpha(0.08 * opacity),
+		Top:        style.Hex("#ffffff").Alpha(0.85 * opacity),
+		SideTop:    style.Hex("#ffffff").Alpha(0.40 * opacity),
+		SideBottom: style.Hex("#ffffff").Alpha(0.10 * opacity),
+		Bottom:     style.Hex("#ffffff").Alpha(0.08 * opacity),
 		Width:      1,
 	}
 }
@@ -1001,7 +1049,7 @@ func playerRimPaintFor(opacity float32) playerRimPaint {
 // `t = ((atan2(dx,-dy) · 180/π − A) / 360) mod 1`，dx/dy 是相对圆心的设备偏移。
 // 与框架 `FillPathConicGradient` 同一套语义（见 TestPlayerRimConicDirection 的
 // 实测标定）。
-func playerRimConicColorAt(r ui.Rect, px, py, opacity float32) ui.Color {
+func playerRimConicColorAt(r ui.Rect, px, py, opacity float32) style.Color {
 	cx := r.X + r.W*playerRimConicCenter.X
 	cy := r.Y + r.H*playerRimConicCenter.Y
 	dx, dy := px-cx, py-cy
@@ -1012,7 +1060,7 @@ func playerRimConicColorAt(r ui.Rect, px, py, opacity float32) ui.Color {
 }
 
 // playerRimConicColorAtT 是 conic 停靠点在位置 t（0..1，已归一）的插值色。
-func playerRimConicColorAtT(t float32, opacity float32) ui.Color {
+func playerRimConicColorAtT(t float32, opacity float32) style.Color {
 	stops := playerRimConicStops(opacity)
 	for i := 0; i+1 < len(stops); i++ {
 		a, b := stops[i], stops[i+1]
@@ -1021,7 +1069,8 @@ func playerRimConicColorAtT(t float32, opacity float32) ui.Color {
 				return b.Color
 			}
 			k := (t - a.At) / (b.At - a.At)
-			return ui.Color{
+			// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
+			return style.Color{
 				R: uint8(float32(a.Color.R) + k*(float32(b.Color.R)-float32(a.Color.R))),
 				G: uint8(float32(a.Color.G) + k*(float32(b.Color.G)-float32(a.Color.G))),
 				B: uint8(float32(a.Color.B) + k*(float32(b.Color.B)-float32(a.Color.B))),
@@ -1214,7 +1263,7 @@ var playerRimDirectionalFn = paintPlayerRimDirectional
 
 // rimWhite 是 --liquid-rim 的基色（#fff）：描边每帧都要算停靠点，别每次
 // 重新解析一遍十六进制串（ui.Hex 内部还有 strconv）。
-var rimWhite = ui.Hex("#ffffff")
+var rimWhite = style.Hex("#ffffff")
 
 // playerRimConicCenter / playerRimConicAngle 是 --liquid-rim 的圆心与起始角
 // （原版 `conic-gradient(from 215deg at 30% -5%)`）。
@@ -1241,7 +1290,7 @@ func playerRimConicStops(opacity float32) []ui.GradientStop {
 // buildPlayerRimConicStops 是停靠点的纯计算（缓存未命中时走它）。
 func buildPlayerRimConicStops(opacity float32) []ui.GradientStop {
 	clamp := func(a float64) float64 { return min(max(a, 0), 1) }
-	a := func(v float64) ui.Color {
+	a := func(v float64) style.Color {
 		return rimWhite.Alpha(float32(clamp(v) * float64(opacity)))
 	}
 	return []ui.GradientStop{
@@ -1521,8 +1570,8 @@ const playerRimConicMaxArea = 20000
 // 极淡暖/冷色」；画成满不透明就成了一条扎眼的实色描边（还是直角直线）。
 // 圆的裁切（见 paintPlayerChromatic）此前已经补上，但色值本身才是主因。
 var (
-	playerChromaticWarm = func() ui.Color { return ui.Hex("#fffaf0").Alpha(0.5) } // rgba(255,250,240,.5)
-	playerChromaticCool = func() ui.Color { return ui.Hex("#c8dcf0").Alpha(0.2) } // rgba(200,220,240,.2)
+	playerChromaticWarm = func() style.Color { return style.Hex("#fffaf0").Alpha(0.5) } // rgba(255,250,240,.5)
+	playerChromaticCool = func() style.Color { return style.Hex("#c8dcf0").Alpha(0.2) } // rgba(200,220,240,.2)
 )
 
 // paintPlayerChromatic 画 --liquid-chromatic 的亚像素色散边：一个 0.5px 的暖
@@ -1581,7 +1630,7 @@ const chromaticHalfPixel = 0.5
 
 // scaleAlpha 把颜色的不透明度按 f（0..1）缩放，用于「同一条令牌跟着宿主
 // `::after` 的 opacity 一起淡」的场合（色散边 / 玻璃洗光等）。
-func scaleAlpha(c ui.Color, f float32) ui.Color {
+func scaleAlpha(c style.Color, f float32) style.Color {
 	if f >= 1 {
 		return c
 	}
@@ -1649,17 +1698,17 @@ const (
 // sheenStop 是线性渐变的一个色停（At 是 0..1 的位置）。
 type sheenStop struct {
 	At  float32
-	Col ui.Color
+	Col style.Color
 }
 
 // sheenSpec 描述一条 `::before` 的 background-image：一条可选的径向层 + 一条
 // 可选的线性层（径向在上）。几何全部相对盒宽/高表示，与 CSS 的百分比写法对应。
 // Background 是 ::before 的 background-color（透明则不铺底色）。
 type sheenSpec struct {
-	Background                ui.Color // ::before 的 background-color（ui.Transparent 则不铺）
+	Background                style.Color // ::before 的 background-color（ui.Transparent 则不铺）
 	Radial                    bool
 	RCX, RCY, RRX, RRY, RStop float32
-	RCol                      ui.Color
+	RCol                      style.Color
 
 	Linear bool
 	LAngle float32
@@ -1670,53 +1719,53 @@ var (
 	// 浅色通用（原版 --glass-sheen-static）。
 	sheenGlass = sheenSpec{
 		Radial: true, RCX: 0.22, RCY: -0.05, RRX: 1.40, RRY: 0.80, RStop: 0.48,
-		RCol:   ui.Hex("#ffffff").Alpha(0.24),
+		RCol:   style.Hex("#ffffff").Alpha(0.24),
 		Linear: true, LAngle: 170,
 		LStops: []sheenStop{
-			{At: 0, Col: ui.Hex("#ffffff").Alpha(0.07)},
-			{At: 0.35, Col: ui.Hex("#ffffff").Alpha(0.015)},
-			{At: 0.60, Col: ui.Transparent},
+			{At: 0, Col: style.Hex("#ffffff").Alpha(0.07)},
+			{At: 0.35, Col: style.Hex("#ffffff").Alpha(0.015)},
+			{At: 0.60, Col: style.Transparent},
 		},
 	}
 	// 烟熏玻璃（深色，原版 --player-sheen）。
 	sheenDark = sheenSpec{
 		Radial: true, RCX: 0.18, RCY: -0.20, RRX: 1.20, RRY: 0.90, RStop: 0.48,
-		RCol:   ui.Hex("#ffffff").Alpha(0.20),
+		RCol:   style.Hex("#ffffff").Alpha(0.20),
 		Linear: true, LAngle: 170,
 		LStops: []sheenStop{
-			{At: 0, Col: ui.Hex("#ffffff").Alpha(0.055)},
-			{At: 0.56, Col: ui.Transparent},
+			{At: 0, Col: style.Hex("#ffffff").Alpha(0.055)},
+			{At: 0.56, Col: style.Transparent},
 		},
 	}
 	// 主窗播放键·浅色·播放中。
 	sheenPlay = sheenSpec{
 		Radial: true, RCX: 0.30, RCY: 0, RRX: 1.00, RRY: 0.76, RStop: 0.58,
-		RCol:   ui.Hex("#ffffff").Alpha(0.78),
+		RCol:   style.Hex("#ffffff").Alpha(0.78),
 		Linear: true, LAngle: 145,
 		LStops: []sheenStop{
-			{At: 0, Col: ui.Hex("#0ea5e9").Alpha(0.06)},
-			{At: 1, Col: ui.Hex("#7dd3fc").Alpha(0.03)},
+			{At: 0, Col: style.Hex("#0ea5e9").Alpha(0.06)},
+			{At: 1, Col: style.Hex("#7dd3fc").Alpha(0.03)},
 		},
 	}
 	// 主窗播放键·浅色·播放中且悬停（比常态再亮一档）。
 	sheenPlayHover = sheenSpec{
 		Radial: true, RCX: 0.30, RCY: 0, RRX: 1.00, RRY: 0.76, RStop: 0.58,
-		RCol:   ui.Hex("#ffffff").Alpha(0.86),
+		RCol:   style.Hex("#ffffff").Alpha(0.86),
 		Linear: true, LAngle: 145,
 		LStops: []sheenStop{
-			{At: 0, Col: ui.Hex("#0ea5e9").Alpha(0.08)},
-			{At: 1, Col: ui.Hex("#7dd3fc").Alpha(0.04)},
+			{At: 0, Col: style.Hex("#0ea5e9").Alpha(0.08)},
+			{At: 1, Col: style.Hex("#7dd3fc").Alpha(0.04)},
 		},
 	}
 	// 迷你窗播放键·浅色（原版 body.mini-mode 规则）。
 	sheenMiniPlay = sheenSpec{
-		Background: ui.Hex("#bae6fd").Alpha(0.35),
+		Background: style.Hex("#bae6fd").Alpha(0.35),
 		Radial:     true, RCX: 0.30, RCY: 0, RRX: 1.00, RRY: 0.76, RStop: 0.58,
-		RCol:   ui.Hex("#ffffff").Alpha(0.80),
+		RCol:   style.Hex("#ffffff").Alpha(0.80),
 		Linear: true, LAngle: 165,
 		LStops: []sheenStop{
-			{At: 0, Col: ui.Hex("#0ea5e9").Alpha(0.12)},
-			{At: 1, Col: ui.Hex("#7dd3fc").Alpha(0.06)},
+			{At: 0, Col: style.Hex("#0ea5e9").Alpha(0.12)},
+			{At: 1, Col: style.Hex("#7dd3fc").Alpha(0.06)},
 		},
 	}
 )
@@ -1831,7 +1880,7 @@ func playerSheenBitmap() *ui.Bitmap { return sheenDarkBaked.bitmap() }
 func playerSheenPixels(w, h int) *image.NRGBA { return sheenPixels(sheenDark, w, h) }
 
 // premulScaled 把颜色按 alpha 系数 f 缩放后转成预乘 alpha 的 RGBA（各分量 0..1）。
-func premulScaled(c ui.Color, f float32) (r, g, b, a float32) {
+func premulScaled(c style.Color, f float32) (r, g, b, a float32) {
 	a = float32(c.A) / 255 * f
 	return float32(c.R) / 255 * a, float32(c.G) / 255 * a, float32(c.B) / 255 * a, a
 }
@@ -2051,9 +2100,9 @@ func playerIconShadow(b ui.Element, svg *ui.SVG, dx, dy, opacity float32) ui.Ele
 	}
 	return b.Draw(func(p *ui.Painter, r ui.Rect) {
 		shadow := ui.Rect{X: r.X + dx, Y: r.Y + dy, W: r.W, H: r.H}
-		ink := ui.Hex("#ffffff").Alpha(opacity)
+		ink := style.Hex("#ffffff").Alpha(opacity)
 		if p.Theme().Dark {
-			ink = ui.Hex("#020914").Alpha(opacity * .35)
+			ink = style.Hex("#020914").Alpha(opacity * .35)
 		}
 		p.Icon(svg, shadow, ink)
 	})
@@ -2150,7 +2199,7 @@ func (a *App) shownPos() float64 {
 const playerTimeWeight = 600
 
 // timeText 是第 2 / 第 4 列（56px）的时间文本。
-func (a *App) timeText(c *ui.Context, sec float64) { a.timeTextAt(c, sec, 11, 56) }
+func (a *App) timeText(sec float64) { a.timeTextAt(sec, 11, 56) }
 
 // timeTextAt 画一个时间标签：原版 .player-time 是 11px / 600 / 居中 /
 // color var(--player-time-color)，mini 下字号收成 9px、列宽 44（其余不变）。
@@ -2165,15 +2214,15 @@ func (a *App) timeText(c *ui.Context, sec float64) { a.timeTextAt(c, sec, 11, 56
 // font-size 9px，行高仍是 18px）。行高比框架的自然行盒（11px≈17）**高**，
 // 正是 LineHeight() 能放大的方向（linebox.go 的显式盒高 + 位移是为「压矮」
 // 准备的，把字形推到半像素上会摊薄墨迹）；这里直接给行高倍数 18/字号。
-func (a *App) timeTextAt(c *ui.Context, sec float64, size, width float32) {
-	playerTimeText(c, a.Theme, sec, size, width)
+func (a *App) timeTextAt(sec float64, size, width float32) {
+	playerTimeText(a.Theme, sec, size, width)
 }
 
 // playerTimeInk 是 #player .player-time 的墨色，即原版
 // `color: var(--player-time-color, #64748b)`：浅色时段该令牌未定义，落到兜底
 // #64748b；烟熏玻璃时段定义为 rgba(51,65,85,.72)。拆成 var 便于测试换桩，
 // 无头反证视图真的把按时段取的令牌送到两处时间文本（主窗 11px + mini 9px）。
-var playerTimeInk = func(t Theme) ui.Color { return t.PlayerTime }
+var playerTimeInk = func(t Theme) style.Color { return t.PlayerTime }
 
 // progress 是第 3 列（1fr）的可拖动进度条，上面叠广告段标记。
 // seekSettle 是松手/seek 完成后滑块停在目标值、不跟随播放位置的时长。
@@ -2204,12 +2253,12 @@ const sponsorTolerance = 2.0
 // （用户 2026-11 报的「热力被拉成整个播放栏」）。轨道矩形只能从**已布局**
 // 的进度条句柄上取（绑定里的 Track）；还没有布局时就不画 —— 退回整条栏宽
 // 的那种「兜底」正是那次回归的成因。
-func playerHeatPainter(c *ui.Context, h *PlayerHeatBind) func(*ui.Painter, ui.Rect) {
+func playerHeatPainter(h *PlayerHeatBind) func(*ui.Painter, ui.Rect) {
 	if h == nil || !h.On || h.Dur <= 0 || len(h.Points) == 0 || h.Track == nil {
 		return nil
 	}
 	track := ui.Rect{}
-	if b := h.Track.Bounds(c); b.W > 0 {
+	if b := h.Track.Bounds(); b.W > 0 {
 		track = rangeTrackRect(b, timelineGeom)
 	}
 	points, dur, dark := h.Points, h.Dur, h.Dark
@@ -2273,10 +2322,10 @@ func paintHeatBackdrop(p *ui.Painter, r, track ui.Rect, points []HeatPoint, dur 
 		return ui.Rect{}
 	}
 	// 深色播放栏会把青色面积吃掉；暗模式换成更亮的青，并抬高透明度。
-	fillColor := ui.Hex("#38bdf8")
+	fillColor := style.Hex("#38bdf8")
 	fillBase, fillGain := float32(0.022), float32(0.070)
 	if dark {
-		fillColor = ui.Hex("#67e8f9")
+		fillColor = style.Hex("#67e8f9")
 		fillBase, fillGain = 0.045, 0.12
 	}
 	// 没有轨道矩形（进度条还没布局 / 这一帧没画）就**不画**：从前退回整条
@@ -2410,7 +2459,7 @@ func paintTimeline(p *ui.Painter, r ui.Rect, rp rangePaint) {
 			frac := clampF(at/rp.Dur, 0, 1)
 			x := track.X + track.W*float32(frac)
 			p.Fill(ui.Rect{X: x, Y: track.Y, W: 1, H: min(2, track.H)},
-				ui.Hex("#ffffff").Alpha(0.55), 0)
+				style.Hex("#ffffff").Alpha(0.55), 0)
 		}
 	}
 	// 广告段标记：原版这一层是 z-index 0（在轨道 z-index 1 之下，但在缓冲层
@@ -2428,7 +2477,7 @@ func paintTimeline(p *ui.Painter, r ui.Rect, rp rangePaint) {
 			x0 := track.X + track.W*float32(lo)
 			x1 := track.X + track.W*float32(hi)
 			p.Fill(ui.Rect{X: x0, Y: track.Y, W: x1 - x0, H: track.H},
-				ui.Hex("#f87171").Alpha(0.35), 0)
+				style.Hex("#f87171").Alpha(0.35), 0)
 		}
 	}
 
@@ -2458,6 +2507,7 @@ func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale fl
 			marks = append(marks, ch.From)
 		}
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	return rangePaint{
 		Frac:         frac,
 		Buffered:     bufferedFrac(a.Buffered, a.Dur),
@@ -2479,22 +2529,22 @@ func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale fl
 // 返回列容器本身：音量 / 倍速弹层要挂在它上面当锚点。
 // playerSlot 是控件条里的一列：宽 width、高 height（由键令牌给），build 在
 // 其中建键。键居中放在列里，列宽与键宽一致时两键之间就正好是行间距。
-func playerSlot(c *ui.Context, width, height float32, build func()) ui.Element {
-	return ui.Box(c).Width(width).Height(height).Shrink(0).Center().Children(build)
+func playerSlot(width, height float32, build func()) ui.Element {
+	return ui.Box().Style(style.Width(width), style.Height(height), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(build)
 }
 
 // volumeButton 是第 5 列（34px）：点开音量弹层。
 // sponsorDotColor 把 SponsorBlock 状态映射成状态点颜色。
-func sponsorDotColor(status string) ui.Color {
+func sponsorDotColor(status string) style.Color {
 	switch status {
 	case "loading":
-		return ui.Hex("#f59e0b")
+		return style.Hex("#f59e0b")
 	case "ok":
-		return ui.Hex("#22c55e")
+		return style.Hex("#22c55e")
 	case "error":
-		return ui.Hex("#ef4444")
+		return style.Hex("#ef4444")
 	default:
-		return ui.Hex("#94a3b8")
+		return style.Hex("#94a3b8")
 	}
 }
 
@@ -2628,12 +2678,12 @@ const (
 // `rgba(71,85,105,.64)`（backdrop-filter 不变）。材质统一走 cssGlass
 // （只模糊 + 自己铺底色），不再用 glass.Glass 的 Regular 玻璃 —— 那会把背景
 // 提亮、弹层发白（见 cssglass.go）。
-func playerPopoverVeil(t Theme, light ui.Color) ui.Color {
+func playerPopoverVeil(t Theme, light style.Color) style.Color {
 	if t.Mode == "dark" || t.Transparency > 0 {
 		return t.surface(light, "#192a40", 0.94)
 	}
 	if t.Dark {
-		return ui.Hex("#475569").Alpha(0.64)
+		return style.Hex("#475569").Alpha(0.64)
 	}
 	return light
 }
@@ -2649,9 +2699,9 @@ const (
 // （音量 --glass-border 白 .55、倍速白 .72）；五个烟熏玻璃时段原版把两层弹层的
 // `border-color` 都覆写成 rgba(255,255,255,.2)。框架玻璃自带的是**边缘折光**，
 // 不是这条 1px 边框 —— 深色下继续沿用浅色边会亮出一圈白描边，所以这里单独覆写。
-func playerPopoverBorder(t Theme, light ui.Color) ui.Color {
+func playerPopoverBorder(t Theme, light style.Color) style.Color {
 	if t.Dark {
-		return ui.Hex("#ffffff").Alpha(0.20)
+		return style.Hex("#ffffff").Alpha(0.20)
 	}
 	return light
 }
@@ -2662,7 +2712,7 @@ func playerPopoverBorder(t Theme, light ui.Color) ui.Color {
 // 不再重复。返回 nil 表示这一帧不铺内影。
 func playerPopoverInsets(t Theme) []shadowSpec {
 	if t.Dark {
-		return []shadowSpec{{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.26)}}
+		return []shadowSpec{{0, 1, 0, 0, style.Hex("#ffffff").Alpha(0.26)}}
 	}
 	return nil
 }
@@ -2692,13 +2742,16 @@ func playerPopoverLiftSpec(t Theme) shadowSpec {
 // 上下 padding 4×2），给它加 1px 边会把面板从 32 撑到 34 —— 原版深浅两时段只
 // 换 `border-color`、几何一致，框架玻璃本身也不占布局，所以这里必须同样不占。
 // 声明成 var 便于无头测试换桩反证。
-var playerPopoverMaterial = func(t Theme, b ui.Element, border ui.Color, veil ui.Color, blur float32) ui.Element {
+var playerPopoverMaterial = func(t Theme, b ui.Element, border style.Color, veil style.Color, blur float32) ui.Element {
 	if t.ReducedTransparency {
-		return b.Background(t.surface(ui.Hex(rtPopoverSurface), "#192a40", 1)).Border(1, border)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		return b.Background(t.surface(style.Hex(rtPopoverSurface), "#192a40", 1)).Border(1, border)
 	}
 	// 原版两层弹层：backdrop-filter 只模糊，底色是上面那条 backgroundColor。
 	// 1px 描边两时段都画（浅色各用各的玻璃边、深色白 .2）；用不占布局的
 	// 内描环，倍速弹层高度由内容决定（加 .Border 会从 32 撑到 34）。
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	return b.Material(cssGlassLayer(blur, veil, nil, 1)).
 		InsetShadow(0, 0, 0, 1, border)
 }
@@ -2748,23 +2801,23 @@ var popoverGlass = func(b ui.Element, radius float32, sheen *sheenBaked) ui.Elem
 
 // playerSpeedOptionInk 是倍速弹层里档位文字的常态色：浅色 #475569，
 // 深色时段 rgba(241,245,249,.78)（激活/悬停仍走 --studio-blue）。
-func playerSpeedOptionInk(t Theme) ui.Color {
+func playerSpeedOptionInk(t Theme) style.Color {
 	switch {
 	case t.Mode == "dark":
-		return t.text(ui.Hex("#334155"))
+		return t.text(style.Hex("#334155"))
 	case t.ReducedTransparency:
 		// 原版减少透明度下 `.player-speed-option { color: #334155 }`（实底上的深灰）。
-		return ui.Hex(rtSpeedOptionInk)
+		return style.Hex(rtSpeedOptionInk)
 	case t.Transparency > 0:
 		// 背景透明度 > 0 时弹层走 Theme.surface（playerPopoverVeil 的第一条
 		// 分支）：**浅色外观**拿到的是一块浅底，不能再按烟熏玻璃画浅墨 ——
 		// 用户 2026-11-10 报「浅色模式下设置倍速的档位白字看不清」（白字
 		// 落在白玻璃上）。深色外观在上面那条已经返回浅墨。
-		return ui.Hex(rtSpeedOptionInk)
+		return style.Hex(rtSpeedOptionInk)
 	case t.Dark:
-		return ui.Hex("#f1f5f9").Alpha(0.78)
+		return style.Hex("#f1f5f9").Alpha(0.78)
 	}
-	return ui.Hex("#475569")
+	return style.Hex("#475569")
 }
 
 // speedPopover 是倍速弹层（原版 .player-speed-popover）：从倍速列
@@ -2805,6 +2858,7 @@ const (
 // 声明成 var 便于测试临时放长，观察入场动画真的在跑。
 var volumePopoverEnterDuration = 160 * time.Millisecond
 
+// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 // volumePopoverEnter 返回音量弹层的入场过渡，对应原版 .player-volume-popover
 // 的 `@starting-style`：从右侧中点（transform-origin 100% 50%）缩到 96% 且全透明
 // 淡入放大到常态。
@@ -2812,10 +2866,11 @@ var volumePopoverEnterDuration = 160 * time.Millisecond
 // 原版 `@media (prefers-reduced-motion: reduce)` 把这条 transition 整个关掉
 // （`transition: none`），所以减少动态效果时返回 ok=false —— 弹层直接出现，不淡
 // 也不缩。声明成函数便于单测钉住这三条。
-func volumePopoverEnter(c *ui.Context) (ui.ElementTransition, bool) {
-	if reduceMotion(c) {
+func volumePopoverEnter() (ui.ElementTransition, bool) {
+	if reduceMotion() {
 		return ui.ElementTransition{}, false
 	}
+	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 	return ui.ElementTransition{
 		Duration: volumePopoverEnterDuration,
 		Ease:     ui.CubicBezier(0.23, 1, 0.32, 1),
@@ -2826,22 +2881,21 @@ func volumePopoverEnter(c *ui.Context) (ui.ElementTransition, bool) {
 // volumePopoverAt 是音量弹层（原版 .player-volume-popover：从音量列
 // **左侧横向弹出**，184×42 一行：静音钮 + 滑杆）。位置与关闭方式同
 // speedPopover：AttachTo 挂列 + PressedOutside 点外部关。
-func (a *App) volumePopoverAt(c *ui.Context, anchor ui.Element, edgeGap, w, h, radius float32) {
+func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) {
 	t := a.Theme
 	// 原版宽度 184 / 高 42 / padding 0 10 0 8 / 圆角 14；
 	// 底 rgba(255,255,255,.34) + 1px 玻璃边 + specular/lifted 阴影。
 	// 烟熏玻璃时段原版把 box-shadow 换成 `inset 0 1px 0 白 .26, 0 10px 24px 墨 .14`
 	// （见 playerPopoverLiftSpec / playerPopoverInsets）。
 	lift := playerPopoverLiftSpec(t)
-	panel := ui.Row(c).AttachTo(anchor, ui.AnchorLeft, ui.AnchorRight).
-		Margin(0, edgeGap, 0, 0).Width(w).Height(h).
-		Padding(0, volumePopoverPadR, 0, volumePopoverPadL).Radius(radius).
-		Shadow(lift.X, lift.Y, lift.Blur, lift.Spread, lift.C).Gap(volumePopoverGap).
-		AlignItems(ui.Center)
+	// TODO(mygo 1.0): .Shadow(lift.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
+	panel := ui.Row().AttachTo(anchor, style.AnchorLeft, style.AnchorRight).
+		Style(style.Margin(0, edgeGap, 0, 0), style.Width(w), style.Height(h), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(radius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
 	// 表面：默认框架玻璃（深色染烟熏色），减少透明度换成不透明 #e6edf4 实底。
 	panel = playerPopoverMaterial(t, panel,
 		playerPopoverBorder(t, t.GlassBorder),
-		playerPopoverVeil(t, ui.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
+		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
 	// 烟熏玻璃时段原版 box-shadow 第一层是 `inset 0 1px 0 白 .26`（浅色那条
 	// --glass-specular 由玻璃折光近似），补在玻璃之上。
 	panel = applyInsetShadows(panel, playerPopoverInsets(t))
@@ -2855,13 +2909,16 @@ func (a *App) volumePopoverAt(c *ui.Context, anchor ui.Element, edgeGap, w, h, r
 	// 从「右侧中点、缩到 96%、全透明」淡入放大到常态。原生版此前没有这层，
 	// 弹层是硬切出现的（原版倍速弹层确实没有这条 transition，所以只给音量弹层）。
 	// 缩放原点 = 原版的 transform-origin: 100% 50%（右中）。
+	// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
 	panel.TransformOrigin(1, 0.5)
-	if tr, ok := volumePopoverEnter(c); ok {
+	if tr, ok := volumePopoverEnter(); ok {
+		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 		panel.Transition(tr)
 	}
-	if panel.PressedOutside() {
+	// TODO(mygo 1.0): this handler changes a.ShowVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	panel.OnPressOutside(func() {
 		a.ShowVolume = false
-	}
+	})
 	panel.Children(func() {
 		// 静音键：独立的切换（原版 player-volume-mute-button）。
 		// 静音态 = 音量 0（原版 `data-active={volume === 0}`，没有独立布尔），
@@ -2870,9 +2927,7 @@ func (a *App) volumePopoverAt(c *ui.Context, anchor ui.Element, edgeGap, w, h, r
 		// 原版这颗键是 `aria-pressed={volume === 0}`：屏幕阅读器读出「已按下」
 		// 才与标签「取消静音」自洽。mygo 的对应 API 是 Checked（toggle button
 		// 角色下读作 pressed），和视觉一样读同一个 muted 判据。
-		mute := ui.ButtonBase(c.Key("volume-mute")).Size(volumeMuteSize, volumeMuteSize).
-			Radius(RadiusSmall).
-			Center().Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
+		mute := ui.ButtonBase().Key("volume-mute").Style(style.Width(volumeMuteSize), style.Height(volumeMuteSize), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
 			Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)
 		// 原版静音键材质：常态白 .22 底 + slate .2 描边 + 白 .44 内高光（悬停不换面），
 		// 已静音只转蓝调墨色/描边（见 playerMuteSurface）。
@@ -2884,10 +2939,11 @@ func (a *App) volumePopoverAt(c *ui.Context, anchor ui.Element, edgeGap, w, h, r
 		playerRim(a.Theme, mute, RadiusSmall, false, sheenKindStatic, false, false)
 		mute.Children(func() {
 			ic := volumeIconFor(muted)
-			icon := ui.Icon(c, ic).Size(16, 16).
-				TextColor(playerMuteInk(a.Theme, muted))
+			// TODO(mygo 1.0): .TextColor(playerMuteInk(a.Theme, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(a.Theme, muted)))
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if mute.Clicked() && a.Act.ToggleMute != nil {
 			a.Act.ToggleMute()
 		}
@@ -2897,12 +2953,14 @@ func (a *App) volumePopoverAt(c *ui.Context, anchor ui.Element, edgeGap, w, h, r
 		// 进度条逐字相同（同一组 thumb 规则 + 同样的 6px 渐变轨道），
 		// 所以这里也用 SliderBase + rangeslider.go 的同一份画法。
 		// 之前用的是框架默认滑杆（细轨道 + 实心旋钮），与原版完全不同。
-		sl := ui.SliderBase(c, &v, 0, 1).Grow(1).Height(timelineH).
-			PaddingX(timelineInset).Label("音量")
+		// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
+		sl := ui.SliderBase(&v, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量")
 		// 原版 `#player input[type="range"]:focus-visible`，与进度条同一条规则。
 		focusOutline(sl, 0, focusStudio)
+		// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 		_, _, held := sl.Dragged()
 		sl.Draw(func(p *ui.Painter, r ui.Rect) {
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			paintRangeBar(p, r, rangePaint{
 				Frac:    float32(v),
 				Hovered: sl.Hovered(),
@@ -2912,6 +2970,7 @@ func (a *App) volumePopoverAt(c *ui.Context, anchor ui.Element, edgeGap, w, h, r
 				Geom:    volumeGeom,
 			})
 		})
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if sl.Changed() {
 			// 先写共享设置（监听落到引擎），再走 Act 兜底。不要先写
 			// a.Volume 再调 SetVolume：那样会因「值没变」早退。
@@ -2961,14 +3020,14 @@ var speedOptions = []float64{0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0}
 
 // miniProgress 是迷你窗的进度条（与主窗的 progress 共用同一套 seek
 // 状态机，只是尺寸更小、没有广告段标记）。Slider 同样每帧只构建一次。
-func (a *App) miniProgress(c *ui.Context) {
+func (a *App) miniProgress() {
 	hi := a.Dur
 	if hi <= 0 {
 		hi = 1
 	}
 	// 与主窗同一套规则与外观（见 progress / paintTimeline）。
-	s := ui.SliderBase(c, &a.SeekValue, 0, hi).Grow(1).Height(timelineH).
-		PaddingX(timelineInset).Label("播放进度").Step(0.1)
+	// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep a.SeekValue in a *ui.Signal and pass it
+	s := ui.SliderBase(&a.SeekValue, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
 	// 与主窗 progress 同一条原版规则：`disabled={!src || !duration}`。
 	// 只用 Dur <= 0 判，理由同主窗 progress 的注释。
 	s.Disabled(a.Dur <= 0)
@@ -2979,10 +3038,14 @@ func (a *App) miniProgress(c *ui.Context) {
 	focusOutline(s, 0, focusStudio)
 	// 禁用态 opacity 对齐原版（同主窗 progress）。
 	if a.Dur <= 0 {
-		s.DimDisabled(false).Opacity(progressDisabledOpacity)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		s.DimDisabled(false).Style(ui.LiveOpacity(progressDisabledOpacity))
 	}
+	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 	_, _, held := s.Dragged()
+	// TODO(mygo 1.0): PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel
 	canceled := s.PressCanceled()
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	changed := s.Changed()
 	if held != a.wasHeld {
 		a.SeekStableAt = time.Now()
@@ -3002,14 +3065,16 @@ func (a *App) miniProgress(c *ui.Context) {
 	a.wasHeld = held
 
 	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）。
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	targetScale := rangeThumbScale(s.Hovered(), held)
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	thumbScale := s.AnimateTo("mini-progress-thumb-scale", targetScale, thumbScaleAnim)
 
 	frac := float32(a.SeekValue / hi)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbScale))
 	})
-	a.seekBubble(c, s, a.Dur)
+	a.seekBubble(s, a.Dur)
 }
 
 // seekBubbleFadeAnim 是悬停时间气泡的淡入淡出过渡：原版 .player-seek-bubble 的
@@ -3037,7 +3102,7 @@ const (
 // seekBubbleTopHighlight 是气泡顶缘的 1px 内高光（原版 box-shadow 的第一层
 // `inset 0 1px 1px rgba(255,255,255,.95)`）。此前整条 box-shadow 只画了外投影、
 // 漏了这层顶内高光。声明成 var 便于测试换桩反证。
-var seekBubbleTopHighlight = func() ui.Color { return ui.Hex("#ffffff").Alpha(0.95) }
+var seekBubbleTopHighlight = func() style.Color { return style.Hex("#ffffff").Alpha(0.95) }
 
 // seekBubbleWidth 按**实测文字宽度**算气泡盒宽：原版 `.player-seek-bubble` 是 auto
 // 宽度，`box-sizing: border-box` 下盒宽 = 文字 + 左右 padding 2×6 + 左右 border 1×2。
@@ -3049,10 +3114,12 @@ func seekBubbleWidth(measure func(string) float32, label string) float32 {
 
 // seekBubbleMeasure 返回在当前字体下量一段气泡文案宽度的函数（与气泡里
 // numericText 的实际字体一致：10px / 650 / tabular-nums）。
-func seekBubbleMeasure(c *ui.Context) func(string) float32 {
+func seekBubbleMeasure() func(string) float32 {
+	c := ui.Current()
 	return func(s string) float32 {
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
 		w, _ := c.MeasureText(0, ui.Span{
-			Text: s, Size: seekBubbleFont, Weight: 650, Features: tabularNums[0],
+			Text: s, Style: style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])),
 		})
 		return w
 	}
@@ -3068,7 +3135,8 @@ func seekBubbleMeasure(c *ui.Context) func(string) float32 {
 // 文案与位置只在**悬停时**更新（原版 handleTimelineHover 才写 textContent /
 // style.left，hideTimelineHover 只翻 data-visible）：移开指针后气泡停在最后
 // 悬停的点上原样淡出，不会跟着指针滑走、也不会因为文案清空而缩窄。
-func (a *App) seekBubble(c *ui.Context, s ui.Element, dur float64) {
+func (a *App) seekBubble(s ui.Element, dur float64) {
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	px, _, _ := s.PointerPosition()
 	// 「指针在不在进度条上」以命中链为准（s.Hovered()），而不是
 	// PointerPosition 的矩形包含（它的 over 只看矩形）。音量 / 倍速弹层挂在
@@ -3080,11 +3148,12 @@ func (a *App) seekBubble(c *ui.Context, s ui.Element, dur float64) {
 	//
 	// PointerPosition 仍要调：它置 flagTrackPointer，框架才会在指针移动时
 	// 重画（胶囊要跟着指针走）。
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	over := s.Hovered()
 	show := over && dur > 0
 	w := s.Bounds().W
 	span := w - 2*timelineInset
-	measure := seekBubbleMeasure(c)
+	measure := seekBubbleMeasure()
 	if show && span > 0 {
 		ratio := clampF(float64((px-timelineInset)/span), 0, 1)
 		a.seekBubbleLabel = fmtTime(dur * ratio)
@@ -3110,24 +3179,27 @@ func (a *App) seekBubble(c *ui.Context, s ui.Element, dur float64) {
 	// 直接建在这里会以「播放栏那一行」为父级，整块位置会偏掉。
 	// PassThrough：气泡只是显示，不能把进度条的指针事件吃掉。
 	s.Children(func() {
-		box := ui.Box(c.Key("seek-bubble")).
-			Absolute().Left(left).Bottom(timelineH+6).
-			Width(bw).Height(seekBubbleH).Center().PassThrough().
-			Padding(seekBubblePadY, seekBubblePadX).Radius(seekBubbleRadius).
-			Background(ui.Hex("#ffffff").Alpha(0.86)).
-			Border(seekBubbleBorder, ui.Hex("#ffffff").Alpha(0.72)).
-			InsetShadow(0, 1, 1, 0, seekBubbleTopHighlight()).
-			Shadow(0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.14))
+		// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Width(bw) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Background(style.Hex("#ffffff").Alpha(0.86)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .InsetShadow(seekBubbleTopHighlight()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Shadow(style.Hex("#0f172a").Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		box := ui.Box().Key("seek-bubble").
+			Style(style.Position(style.Absolute), style.Left(left), style.Bottom(timelineH+6), style.Width(bw), style.Height(seekBubbleH), style.Align(style.Center), style.Justify(style.Center), style.Padding(seekBubblePadY, seekBubblePadX), style.Radius(seekBubbleRadius), style.Background(style.Hex("#ffffff").Alpha(0.86)), style.BorderWidth(seekBubbleBorder), style.BorderColor(style.Hex("#ffffff").Alpha(0.72)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: seekBubbleTopHighlight(), Inset: true}, style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.14)})).PassThrough(true)
+
 		target := float32(0)
 		if show {
 			target = 1
 		}
-		box.Opacity(box.AnimateTo("seek-bubble-fade", target, seekBubbleFadeAnim))
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
+		box.Style(ui.LiveOpacity(box.AnimateTo("seek-bubble-fade", target, seekBubbleFadeAnim)))
 		if label != "" {
 			box.Children(func() {
-				numericText(c, label).FontSize(seekBubbleFont).FontWeight(650).
+				numericText(label).FontSize(seekBubbleFont).FontWeight(650).
 					Height(th).Translate(0, tsh).
-					TextColor(ui.Hex("#0f172a"))
+					TextColor(style.Hex("#0f172a"))
 			})
 		}
 	})

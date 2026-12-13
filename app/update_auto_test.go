@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/view"
@@ -385,13 +386,14 @@ func TestAutoUpdateDoesNotBlockUI(t *testing.T) {
 
 	// 检查还卡在网络上，界面照样处理点击。
 	clicked := false
-	tt := ui.NewTester(func(ctx *ui.Context) {
-		ui.Column(ctx).Children(func() {
-			ui.Text(ctx, "界面仍在处理事件")
-			b := ui.ButtonBase(ctx.Key("probe")).Label("界面按钮").Size(120, 30)
-			if b.Clicked() {
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			ui.Text("界面仍在处理事件")
+			b := ui.ButtonBase().Key("probe").Label("界面按钮").Style(s.Width(120), s.Height(30))
+			// TODO(mygo 1.0): this handler changes clicked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			b.OnClick(func() {
 				clicked = true
-			}
+			})
 		})
 	}, 240, 120)
 	tt.Frame()

@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,10 +52,11 @@ func playerShapeMain(t *testing.T, th Theme) *ui.Tester {
 	a.Index = 0
 	a.Playing = true
 	a.PlayerSettings.Ensure()
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		c.Root().Background(ui.Hex("#000000"))
-		a.playerBar(c)
+		c.Root().Style(style.Background(style.Hex("#000000")))
+		a.playerBar()
 	}, 900, 200)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
@@ -72,7 +74,7 @@ func playerShapeVideo(t *testing.T, th Theme) *ui.Tester {
 		Win:   newVideoStubWindow(),
 		Set:   &PlayerSettings{},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 900, 500)
+	tt := ui.NewTester(func() { ch.View() }, 900, 500)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 	return tt

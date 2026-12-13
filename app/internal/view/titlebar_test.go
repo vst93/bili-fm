@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,9 +37,9 @@ func TestTitleBarReveal(t *testing.T) {
 // 拼接），端点等于首尾停靠点，位置按比例插值。
 func TestGradBands(t *testing.T) {
 	stops := []gradStop{
-		{0, ui.Hex("#000000").Alpha(1)},
-		{0.5, ui.Hex("#000000").Alpha(0.5)},
-		{1, ui.Hex("#000000").Alpha(0)},
+		{0, style.Hex("#000000").Alpha(1)},
+		{0.5, style.Hex("#000000").Alpha(0.5)},
+		{1, style.Hex("#000000").Alpha(0)},
 	}
 	bands := gradBands(stops, 4)
 	if len(bands) != 4 {
@@ -69,11 +70,12 @@ func TestGradBands(t *testing.T) {
 
 // titleBarLayerProbe 把一层标题栏渐变单独画在一块纯色底上，便于逐像素验证
 // 渐变方向与范围（不必从整窗里反推背景贡献）。
-func titleBarLayerProbe(stops []gradStop, height, opacity float32, bg ui.Color) *image.RGBA {
-	return ui.Render(func(c *ui.Context) {
-		c.Root().Background(bg)
-		ui.Box(c).FillWidth().Height(TitleBarHeight).Children(func() {
-			titleBarLayer(c, "probe-layer", stops, height, opacity)
+func titleBarLayerProbe(stops []gradStop, height, opacity float32, bg style.Color) *image.RGBA {
+	return ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(bg))
+		ui.Box().Style(style.Width(style.Fill), style.Height(TitleBarHeight)).Children(func() {
+			titleBarLayer("probe-layer", stops, height, opacity)
 		})
 	}, 400, 300, 1)
 }
@@ -85,13 +87,14 @@ func grayAt(img *image.RGBA, x, y int) int {
 
 // titleBarLayerWorstDiff 量「渲染 vs CSS 多停靠点精确采样」的最大逐通道差：
 // 一层标题栏渐变画在纯色底上，按 180°（CSS 里两层都是 180deg）投影对照。
-func titleBarLayerWorstDiff(t *testing.T, stops []gradStop, height, opacity float32, bg ui.Color) int {
+func titleBarLayerWorstDiff(t *testing.T, stops []gradStop, height, opacity float32, bg style.Color) int {
 	t.Helper()
 	const w, h = 400, 300
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(bg)
-		ui.Box(c).FillWidth().Height(TitleBarHeight).Children(func() {
-			titleBarLayer(c, "probe-layer", stops, height, opacity)
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(bg))
+		ui.Box().Style(style.Width(style.Fill), style.Height(TitleBarHeight)).Children(func() {
+			titleBarLayer("probe-layer", stops, height, opacity)
 		})
 	}, w, h, 1)
 	// 层的几何：贴顶、整宽、高 height（DIP）。渐变是 180°（纯垂直），所以
@@ -124,11 +127,11 @@ func titleBarLayerWorstDiff(t *testing.T, stops []gradStop, height, opacity floa
 //
 // 反证：换回「4 条等高带拼」的旧写法 → 两层都超 1（实测 titleBarWash 最坏 8）。
 func TestTitleBarLayersMatchCSS(t *testing.T) {
-	white := ui.RGB(255, 255, 255)
+	white := style.RGB(255, 255, 255)
 	if worst := titleBarLayerWorstDiff(t, titleBarEdgeStops, TitleBarHeight*1.7, 0.52, white); worst > 1 {
 		t.Errorf("::before 顶沿投影与 CSS 差 %d 灰阶（应 ≤1）", worst)
 	}
-	gray := ui.Hex("#808080")
+	gray := style.Hex("#808080")
 	if worst := titleBarLayerWorstDiff(t, titleBarWashStops, TitleBarHeight*1.4, 1, gray); worst > 1 {
 		t.Errorf("::after 白玻璃与 CSS 差 %d 灰阶（应 ≤1）", worst)
 	}
@@ -143,20 +146,24 @@ func TestTitleBarLayersMatchCSS(t *testing.T) {
 func TestTitleBarLayersCounterProof(t *testing.T) {
 	saved := titleBarLayerFn
 	defer func() { titleBarLayerFn = saved }()
-	titleBarLayerFn = func(c *ui.Context, key string, stops []gradStop, height, opacity float32) {
-		box := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Height(height).PassThrough()
-		box.Opacity(titleBarFade(box, key, opacity))
+	titleBarLayerFn = func(key string, stops []gradStop, height, opacity float32) {
+		box := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Height(height)).PassThrough(true)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		box.Style(ui.LiveOpacity(titleBarFade(box, key, opacity)))
 		box.Children(func() {
-			ui.Column(c).Fill().PassThrough().Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, b := range gradBands(stops, 4) {
-					ui.Box(c).FillWidth().Grow(1).PassThrough().LinearGradient(ui.LinearGradient{
+					// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{From: b[0], To: b[1], Angle: 180}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.GradientFill(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(style.Fill), style.Grow(1), ui.GradientFill(ui.LinearGradient{
 						From: b[0], To: b[1], Angle: 180,
-					})
+					})).PassThrough(true)
+
 				}
 			})
 		})
 	}
-	worst := titleBarLayerWorstDiff(t, titleBarWashStops, TitleBarHeight*1.4, 1, ui.Hex("#808080"))
+	worst := titleBarLayerWorstDiff(t, titleBarWashStops, TitleBarHeight*1.4, 1, style.Hex("#808080"))
 	if worst <= 1 {
 		t.Errorf("退回分带拼法后 ::after 与 CSS 只差 %d 灰阶，反证不成立", worst)
 	} else {
@@ -168,7 +175,7 @@ func TestTitleBarLayersCounterProof(t *testing.T) {
 // 淡出的投影（整层 opacity .52，高度 170% 标题栏）。顶部最暗，越往下越浅，
 // 到 170%（≈61px）处已经完全透明。
 func TestTitleBarEdgeBand(t *testing.T) {
-	img := titleBarLayerProbe(titleBarEdgeStops, TitleBarHeight*1.7, 0.52, ui.RGB(255, 255, 255))
+	img := titleBarLayerProbe(titleBarEdgeStops, TitleBarHeight*1.7, 0.52, style.RGB(255, 255, 255))
 	top := grayAt(img, 200, 0)
 	mid := grayAt(img, 200, 30)
 	end := grayAt(img, 200, 60)
@@ -187,7 +194,7 @@ func TestTitleBarEdgeBand(t *testing.T) {
 // TestTitleBarWash 是无头渲染实测：`.app-title-bar::after` 是唤出时浮出的
 // 白玻璃（高度 140%，往下淡出）。顶上最亮，到 140%（≈50px）处回到背景。
 func TestTitleBarWash(t *testing.T) {
-	bg := ui.Hex("#808080")
+	bg := style.Hex("#808080")
 	img := titleBarLayerProbe(titleBarWashStops, TitleBarHeight*1.4, 1, bg)
 	base := grayAt(img, 200, 60)
 	top := grayAt(img, 200, 0)
@@ -216,7 +223,7 @@ func titleBarProbeAt(t *testing.T, scale float32) *ui.Tester {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.SetScale(scale)
 	tst.Frame()
 	return tst
@@ -472,7 +479,7 @@ func TestTitleBarIncognitoToggle(t *testing.T) {
 		a.Act.ToggleIncognito = func() { clicks++; a.Incognito = !a.Incognito }
 		// 用一个新的 controller 语义：view 只认 Act（ToggleIncognito），
 		// a.Incognito 由测试自己翻，验证「一次点击即翻转」。
-		tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, w, 700)
+		tt := ui.NewTester(func() { a.Shell() }, w, 700)
 		tt.Frame()
 		if _, ok := tt.Find("隐身模式"); !ok {
 			t.Fatalf("窗宽 %d：标题栏里找不到常驻隐身键（无需展开菜单即应可见）", w)
@@ -494,7 +501,7 @@ func TestTitleBarIncognitoToggle(t *testing.T) {
 // TestTitleBarIncognitoActiveInk 钉住常驻键的激活视觉与历史抽屉那颗同源：
 // 开启时图标墨色取 incognitoInk(true)（#0e7490），不是标题栏通用的 --studio-blue。
 func TestTitleBarIncognitoActiveInk(t *testing.T) {
-	if got := incognitoInk(true); got != ui.Hex("#0e7490") {
+	if got := incognitoInk(true); got != style.Hex("#0e7490") {
 		t.Fatalf("incognitoInk(true) = %v，应为 #0e7490", got)
 	}
 	flat := flattenNoComments(t, "settingsmenu.go")
@@ -516,7 +523,7 @@ func TestTitleBarIncognitoOnMac(t *testing.T) {
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	if _, ok := tst.Find("隐身模式"); !ok {
 		t.Fatal("macOS 上找不到常驻隐身键（actions 行应平台无关）")
@@ -558,7 +565,7 @@ func TestTitleBarIncognitoRestVisibility(t *testing.T) {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Incognito = on
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 		tst.Frame()
 		if hover {
 			tst.Move(500, 18)
@@ -620,7 +627,7 @@ func TestTitleBarSelfDrawnWindowControls(t *testing.T) {
 		viewGOOS = goos
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 		tst.SetTitleBar(tb)
 		tst.Frame()
 		return a, tst
@@ -689,7 +696,7 @@ func TestTitleBarMiniEntryRestored(t *testing.T) {
 				clicks++
 			}
 		}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 		tst.Frame()
 		if _, ok := tst.Find("切换到迷你模式"); !ok {
 			t.Fatalf("%s：标题栏里找不到「切换到迷你模式」入口", goos)

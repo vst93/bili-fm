@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -249,9 +250,9 @@ func TestIssue42VideoBusyHoldsChrome(t *testing.T) {
 func TestIssue42HiddenVideoKeepsContentButOmitsChrome(t *testing.T) {
 	ch, pl, _, tt := videoChromeProbe(t, 320, 200)
 	visits := 0
-	ch.Content = func(c *ui.Context) ui.Element {
+	ch.Content = func() ui.Element {
 		visits++
-		return ui.Box(c).Fill().Background(ui.Hex("#000000"))
+		return ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#000000")))
 	}
 	pl.ready, pl.playing, pl.buffering = true, true, true
 	tt.Frame()
@@ -281,7 +282,7 @@ func TestIssue42HiddenVideoKeepsContentButOmitsChrome(t *testing.T) {
 // （见 reduce.go）。这里不断言它必须静止，只断言忙态仍然可见、仍会转。
 func TestIssue42BusyRingHonorsExistingSpinnerPolicy(t *testing.T) {
 	a := issue42App(PlayerBuffering, true)
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tt := ui.NewTester(func() { a.Shell() }, 800, 600)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
@@ -352,7 +353,7 @@ func TestIssue42BusyShots(t *testing.T) {
 			pl.ready = busy != PlayerLoading
 			pl.playing = playing
 			pl.buffering = busy == PlayerBuffering
-			vt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 320, 200)
+			vt := ui.NewTester(func() { ch.View() }, 320, 200)
 			vt.Frame()
 			write(fmt.Sprintf("%s-video-%s", th.name, tag), vt.Image())
 		}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/danmaku"
@@ -181,6 +182,8 @@ type PlayItem struct {
 	Pic        string
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // List 是一个抽屉的列表状态。
 //
 // 旧版每个抽屉有自己的 state（各自的 cards / loading / page / hasMore），
@@ -314,6 +317,7 @@ func (l *List) Invalidate() {
 // 并把上下文换成 ctx。失败后 Initialized 仍为 false，下次打开可重试。
 // 调用方保证在界面线程执行。
 func (l *List) BeginFirstPage(ctx string) int {
+	// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 	l.Invalidate()
 	l.Context = ctx
 	l.Loading = true
@@ -346,7 +350,10 @@ func (l *List) FinishLoad(ctx string, gen int, firstPage, ok bool) bool {
 
 // ResetGrid 在卡片列表被整批替换（换关键词 / 刷新 / 换抽屉）时复位网格滚动，
 // 避免沿用上一批内容的行锚点。追加翻页不动它。
-func (l *List) ResetGrid() { l.Grid = ui.ListState{} }
+func (l *List) ResetGrid() {
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+	l.Grid = ui.ListState{}
+}
 
 // ResetScroll 把抽屉的所有滚动状态复位到顶部（手动刷新 / 换 tab / 换关键词）。
 // 只 ResetGrid 不够：GridScroll 里还留着旧的 Y，下一帧 TrackScroll 可能把
@@ -354,6 +361,7 @@ func (l *List) ResetGrid() { l.Grid = ui.ListState{} }
 // ResetDanmakuScroll 复位弹幕 / 评论抽屉的独立虚拟列表（它们不在 List.Grid
 // 里，刷新时要单独清，否则新数据沿用旧行锚点，看起来还停在原位置）。
 func (a *App) ResetDanmakuScroll() {
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	a.danmakuList = ui.ListState{}
 	a.repliesList = ui.ListState{}
 	a.repliesSrc = nil
@@ -368,6 +376,7 @@ func (a *App) ResetDanmakuScroll() {
 
 // ResetSubtitleScroll 复位字幕列表的虚拟滚动与跟随下标（换视频/重新拉字幕）。
 func (a *App) ResetSubtitleScroll() {
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	a.subtitleList = ui.ListState{}
 	a.subtitleScrollIdx = -1
 	a.subtitleScrollPending = false
@@ -376,7 +385,9 @@ func (a *App) ResetSubtitleScroll() {
 }
 
 func (l *List) ResetScroll() {
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	l.Scroll = ui.ScrollState{}
+	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	l.Grid = ui.ListState{}
 	l.GridScroll = ui.ScrollState{}
 	l.Rows = ui.ListState{}
@@ -702,6 +713,10 @@ type ImageStore interface {
 	Pending() int
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
+// TODO(mygo 1.0): ui.GridState is gone: GridView takes items, a key and a cell function; a grid of elements is a Box with s.Columns(…)
 // App 是主窗口的全部状态。
 type App struct {
 	Win   *mygo.Window
@@ -1407,12 +1422,14 @@ func (a *App) notifyToast(t ui.Toast) {
 	a.toasts = append(a.toasts, t)
 	a.toastMu.Unlock()
 	if a.Win != nil {
+		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		a.Win.Invalidate()
 	}
 }
 
 // drainToasts 在构建帧时把排队的 toast 交给框架显示。
-func (a *App) drainToasts(c *ui.Context) {
+func (a *App) drainToasts() {
+	c := ui.Current()
 	a.toastMu.Lock()
 	list := a.toasts
 	a.toasts = nil
@@ -1456,11 +1473,13 @@ func (a *App) InvalidateBrowsing() {
 	a.BrowseGeneration++
 	a.listsMu.Lock()
 	for _, l := range a.Lists {
+		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		l.Invalidate()
 	}
 	a.listsMu.Unlock()
 	a.Folders = nil
 	a.FolderID = 0
+	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 	a.CollectScroll = ui.ScrollState{}
 	a.UpOffset = ""
 	a.FeedOffset = ""
@@ -2057,16 +2076,21 @@ func (a *App) Seeking() bool { return a.wasHeld || a.SeekBusy }
 // pressable 是按钮的按压反馈。原版是 `.player-button:active` 的
 // `transform: scale(0.93)`，mygo 没有缩放变换（Rotate 只管角度），
 // 退而求其次：按住时底色加深一档，给出「按下了」的反馈。
-func pressable(e ui.Element, rest, pressed ui.Color) ui.Element {
+func pressable(e ui.Element, rest, pressed style.Color) ui.Element {
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if e.Pressed() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return e.Background(pressed)
 	}
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	return e.Background(rest)
 }
 
 // pressFeedback 是按钮的 hover/press 组合反馈：rest 平时、hover 悬停、
 // pressed 按住（mygo 无缩放变换，用底色表达「按下」，见 pressable）。
-func pressFeedback(e ui.Element, rest, hover, pressed ui.Color) ui.Color {
+func pressFeedback(e ui.Element, rest, hover, pressed style.Color) style.Color {
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case e.Pressed():
 		return pressed

@@ -18,6 +18,7 @@ import (
 // 弹层从「右中、缩到 96%、全透明」淡入放大到常态。原生版此前没有这层，
 // 弹层是硬切出现的（原版倍速弹层确实没有这条，所以只给音量弹层）。
 
+// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 // popoverEnterOf 在一个真实 context 里取一次 volumePopoverEnter（免手搓 ui.Context）。
 func popoverEnterOf(t *testing.T, prefs *ui.Preferences) (ui.ElementTransition, bool) {
 	t.Helper()
@@ -25,8 +26,8 @@ func popoverEnterOf(t *testing.T, prefs *ui.Preferences) (ui.ElementTransition, 
 		tr ui.ElementTransition
 		ok bool
 	)
-	tst := ui.NewTester(func(c *ui.Context) {
-		tr, ok = volumePopoverEnter(c)
+	tst := ui.NewTester(func() {
+		tr, ok = volumePopoverEnter()
 	}, 100, 100)
 	if prefs != nil {
 		tst.SetPreferences(*prefs)
@@ -105,7 +106,7 @@ func TestVolumePopoverEnterWired(t *testing.T) {
 		a.Pos = 100
 		a.SeekValue = 100
 		a.Volume = 0.5
-		return a, ui.NewTester(func(c *ui.Context) { a.playerBar(c) }, 500, 120)
+		return a, ui.NewTester(func() { a.playerBar() }, 500, 120)
 	}
 	// 打开弹层后连续两帧的像素差。
 	openDiff := func(a *App, tst *ui.Tester) int {

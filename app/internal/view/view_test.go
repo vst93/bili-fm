@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 func TestPeriodAt(t *testing.T) {
@@ -97,16 +97,16 @@ func TestStatText(t *testing.T) {
 // TestPlaylistBadgeInk 钉住角标底色：只有正在放合集才是紫色，其余是原版
 // .nav-badge 的玫红（之前默认给了蓝色）。
 func TestPlaylistBadgeInk(t *testing.T) {
-	a := &App{Theme: Theme{Rose: ui.Hex("#e11d48")}}
-	if got := a.playlistBadgeInk(); got != ui.Hex("#e11d48").Alpha(0.72) {
+	a := &App{Theme: Theme{Rose: s.Hex("#e11d48")}}
+	if got := a.playlistBadgeInk(); got != s.Hex("#e11d48").Alpha(0.72) {
 		t.Errorf("默认角标色 = %v，应为玫红 72%%", got)
 	}
 	a.PlayingPlaylist = ListUser
-	if got := a.playlistBadgeInk(); got != ui.Hex("#e11d48").Alpha(0.72) {
+	if got := a.playlistBadgeInk(); got != s.Hex("#e11d48").Alpha(0.72) {
 		t.Errorf("我的列表角标色 = %v，应为玫红", got)
 	}
 	a.PlayingPlaylist = ListSeries
-	if got := a.playlistBadgeInk(); got != ui.Hex("#a855f7") {
+	if got := a.playlistBadgeInk(); got != s.Hex("#a855f7") {
 		t.Errorf("合集角标色 = %v，应为紫", got)
 	}
 }
@@ -173,16 +173,16 @@ func TestPlaylistHas(t *testing.T) {
 }
 
 func TestSponsorDotColor(t *testing.T) {
-	if sponsorDotColor("ok") != ui.Hex("#22c55e") {
+	if sponsorDotColor("ok") != s.Hex("#22c55e") {
 		t.Error("ok 应为绿色")
 	}
-	if sponsorDotColor("error") != ui.Hex("#ef4444") {
+	if sponsorDotColor("error") != s.Hex("#ef4444") {
 		t.Error("error 应为红色")
 	}
-	if sponsorDotColor("loading") != ui.Hex("#f59e0b") {
+	if sponsorDotColor("loading") != s.Hex("#f59e0b") {
 		t.Error("loading 应为黄色")
 	}
-	if sponsorDotColor("off") != ui.Hex("#94a3b8") || sponsorDotColor("empty") != ui.Hex("#94a3b8") {
+	if sponsorDotColor("off") != s.Hex("#94a3b8") || sponsorDotColor("empty") != s.Hex("#94a3b8") {
 		t.Error("off/empty 应为灰色")
 	}
 }
@@ -515,39 +515,39 @@ func TestCoverToggleActive(t *testing.T) {
 // .cover-mode-toggle 的三条规则）。关键点：激活态**不改图标色**（原版 is-active
 // 只改底色与描边，图标亮度仍由 hover 决定）；激活底色是 .28 而不是旧值 .45。
 func TestCoverToggleStyle(t *testing.T) {
-	eq := func(got, want ui.Color) bool {
+	eq := func(got, want s.Color) bool {
 		return got.R == want.R && got.G == want.G && got.B == want.B && got.A == want.A
 	}
 	// 激活：蓝底 .28 + 浅蓝边 .45，图标色仍 .70（不因激活变亮）。
 	bg, border, ink := coverToggleStyle(true, false)
-	if !eq(bg, ui.Hex("#0ea5e9").Alpha(0.28)) {
-		t.Errorf("激活底色 = %+v, want %+v", bg, ui.Hex("#0ea5e9").Alpha(0.28))
+	if !eq(bg, s.Hex("#0ea5e9").Alpha(0.28)) {
+		t.Errorf("激活底色 = %+v, want %+v", bg, s.Hex("#0ea5e9").Alpha(0.28))
 	}
-	if !eq(border, ui.Hex("#7dd3fc").Alpha(0.45)) {
-		t.Errorf("激活边色 = %+v, want %+v", border, ui.Hex("#7dd3fc").Alpha(0.45))
+	if !eq(border, s.Hex("#7dd3fc").Alpha(0.45)) {
+		t.Errorf("激活边色 = %+v, want %+v", border, s.Hex("#7dd3fc").Alpha(0.45))
 	}
-	if !eq(ink, ui.Hex("#ffffff").Alpha(0.70)) {
-		t.Errorf("激活图标色 = %+v, want %+v（is-active 不改图标色）", ink, ui.Hex("#ffffff").Alpha(0.70))
+	if !eq(ink, s.Hex("#ffffff").Alpha(0.70)) {
+		t.Errorf("激活图标色 = %+v, want %+v（is-active 不改图标色）", ink, s.Hex("#ffffff").Alpha(0.70))
 	}
 	// 激活 + 悬停：is-active 规则在 CSS 里更靠后，底色/描边仍是激活态；
 	// 只有图标色由 hover 规则抬高到 .95。
 	bg, border, ink = coverToggleStyle(true, true)
-	if !eq(bg, ui.Hex("#0ea5e9").Alpha(0.28)) {
-		t.Errorf("激活+悬停底色 = %+v, want %+v（is-active 盖过 hover）", bg, ui.Hex("#0ea5e9").Alpha(0.28))
+	if !eq(bg, s.Hex("#0ea5e9").Alpha(0.28)) {
+		t.Errorf("激活+悬停底色 = %+v, want %+v（is-active 盖过 hover）", bg, s.Hex("#0ea5e9").Alpha(0.28))
 	}
-	if !eq(border, ui.Hex("#7dd3fc").Alpha(0.45)) {
-		t.Errorf("激活+悬停边色 = %+v, want %+v", border, ui.Hex("#7dd3fc").Alpha(0.45))
+	if !eq(border, s.Hex("#7dd3fc").Alpha(0.45)) {
+		t.Errorf("激活+悬停边色 = %+v, want %+v", border, s.Hex("#7dd3fc").Alpha(0.45))
 	}
-	if !eq(ink, ui.Hex("#ffffff").Alpha(0.95)) {
-		t.Errorf("激活+悬停图标色 = %+v, want %+v", ink, ui.Hex("#ffffff").Alpha(0.95))
+	if !eq(ink, s.Hex("#ffffff").Alpha(0.95)) {
+		t.Errorf("激活+悬停图标色 = %+v, want %+v", ink, s.Hex("#ffffff").Alpha(0.95))
 	}
 	// 未激活：深底 .35、白边 .25、图标 .70。
 	bg, border, ink = coverToggleStyle(false, false)
-	if !eq(bg, ui.Hex("#0f172a").Alpha(0.35)) || !eq(border, ui.Hex("#ffffff").Alpha(0.25)) ||
-		!eq(ink, ui.Hex("#ffffff").Alpha(0.70)) {
+	if !eq(bg, s.Hex("#0f172a").Alpha(0.35)) || !eq(border, s.Hex("#ffffff").Alpha(0.25)) ||
+		!eq(ink, s.Hex("#ffffff").Alpha(0.70)) {
 		t.Errorf("默认态 = (%+v, %+v, %+v)，want (%+v, %+v, %+v)",
 			bg, border, ink,
-			ui.Hex("#0f172a").Alpha(0.35), ui.Hex("#ffffff").Alpha(0.25), ui.Hex("#ffffff").Alpha(0.70))
+			s.Hex("#0f172a").Alpha(0.35), s.Hex("#ffffff").Alpha(0.25), s.Hex("#ffffff").Alpha(0.70))
 	}
 }
 

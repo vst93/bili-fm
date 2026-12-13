@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ func TestTitleBarButtonStyle(t *testing.T) {
 	th := ThemeFor(PeriodAt(12))
 
 	bg, ink, op, hi := titleBarButtonStyle(th, false, false, false, false)
-	if bg != ui.Transparent {
+	if bg != s.Transparent {
 		t.Errorf("常态底色 = %v，应为透明", bg)
 	}
 	if ink != th.Muted {
@@ -84,7 +85,7 @@ func TestTitleBarButtonStylePressed(t *testing.T) {
 
 	// 禁用态：原版 body.mini-mode .mini-window-controls button:disabled { opacity: 0.34 }
 	bg, ink, op, hi := titleBarButtonStyle(th, false, false, false, true)
-	if bg != ui.Transparent {
+	if bg != s.Transparent {
 		t.Errorf("禁用态底色 = %v，应为透明", bg)
 	}
 	if ink != th.Muted {
@@ -107,7 +108,7 @@ func miniProbe(t *testing.T, pinned bool) *ui.Tester {
 	a.Pinned = pinned
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 	return tst
 }
@@ -188,7 +189,7 @@ func TestMiniVolumePopoverGeometry(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.ShowVolume = true
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 
 	vol, ok := tst.Find("音量") // 音量键贴在音量列左侧，可当锚点
@@ -246,7 +247,7 @@ func TestMiniCoverFillsBox(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP", Cover: "cover"}
 	a.Images = &miniCoverCache{bmp: ui.NewBitmap(img)}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tst.Frame()
 	out := tst.Image()
 

@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -307,7 +308,7 @@ func TestPlayerBarSheenUnderInsetShadow(t *testing.T) {
 	orig := playerSheenPaint
 	defer func() { playerSheenPaint = orig }()
 	playerSheenPaint = func(p *ui.Painter, r ui.Rect, radius float32, bmp *ui.Bitmap) {
-		p.Fill(r, ui.Hex("#000000"), radius)
+		p.Fill(r, s.Hex("#000000"), radius)
 	}
 
 	_, tst := playerBarProbe(t, nil) // 浅色时段：顶缘内高光是白 .88

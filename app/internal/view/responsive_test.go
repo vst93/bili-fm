@@ -81,7 +81,7 @@ func settleTester(tt *ui.Tester) *ui.Tester {
 // shellTesterSize 起一个指定尺寸的无头窗口跑真实的 App.Shell。
 func shellTesterSize(t *testing.T, a *App, w, h int) *ui.Tester {
 	t.Helper()
-	return settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, w, h))
+	return settleTester(ui.NewTester(func() { a.Shell() }, w, h))
 }
 
 // narrowApp 造一个 400px 宽的主窗上下文：有标题/选集，封面模式下用一张确定的

@@ -3,6 +3,7 @@ package view
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,48 +19,48 @@ type Theme struct {
 	Dark bool
 
 	// 文字（--studio-ink / muted / faint，时段无关）
-	Ink   ui.Color
-	Muted ui.Color
-	Faint ui.Color
+	Ink   style.Color
+	Muted style.Color
+	Faint style.Color
 
 	// 线（--studio-line，时段无关）
-	Line ui.Color
+	Line style.Color
 
 	// 玻璃（--glass-*，时段无关）
-	Glass             ui.Color // --glass-bg
-	GlassHover        ui.Color // --glass-bg-hover
-	GlassActive       ui.Color // --glass-bg-active
-	GlassBorder       ui.Color // --glass-border
-	GlassBorderBright ui.Color // --glass-border-bright（hover 时）
-	Highlight         ui.Color // --glass-highlight
+	Glass             style.Color // --glass-bg
+	GlassHover        style.Color // --glass-bg-hover
+	GlassActive       style.Color // --glass-bg-active
+	GlassBorder       style.Color // --glass-border
+	GlassBorderBright style.Color // --glass-border-bright（hover 时）
+	Highlight         style.Color // --glass-highlight
 
 	// 液态玻璃填充（--liquid-*，时段无关）
-	LiquidBg       ui.Color // --liquid-bg
-	LiquidBgHover  ui.Color // --liquid-bg-hover
-	LiquidBgActive ui.Color // --liquid-bg-active
+	LiquidBg       style.Color // --liquid-bg
+	LiquidBgHover  style.Color // --liquid-bg-hover
+	LiquidBgActive style.Color // --liquid-bg-active
 
 	// 面板（不透明表面，用于内容区）
-	Panel ui.Color // --studio-panel
-	Soft  ui.Color // --studio-soft
+	Panel style.Color // --studio-panel
+	Soft  style.Color // --studio-soft
 
 	// 强调色（时段无关）
-	Blue ui.Color // --studio-blue
-	Mint ui.Color // --studio-mint
-	Rose ui.Color // --studio-rose
+	Blue style.Color // --studio-blue
+	Mint style.Color // --studio-mint
+	Rose style.Color // --studio-rose
 
 	// 播放栏：只有这一组按时段切（CSS 的 #player 覆盖块）。
-	PlayerSurface ui.Color
-	PlayerBorder  ui.Color
+	PlayerSurface style.Color
+	PlayerBorder  style.Color
 	// PlayerEdgeFade 是播放栏上沿那 10px 的淡出色（原版 --player-edge-fade）：
 	// 浅色时段是浅蓝 24%，深色时段是灰蓝 11%。用 --player-surface 当淡出色
 	// 会得到一条明显的灰带（两者不是一个用处）。
-	PlayerEdgeFade ui.Color
-	PlayerButton   ui.Color
+	PlayerEdgeFade style.Color
+	PlayerButton   style.Color
 	// PlayerTime 是播放栏时间标签的墨色（原版 --player-time-color）：
 	// 浅色时段**没有**定义该令牌，落到规则里的兜底 #64748b；烟熏玻璃时段
 	// 才覆写成 rgba(51,65,85,.72)。之前视图把深色值硬编码进两处时间文本，
 	// 浅色时段的时间比原版暗一档。
-	PlayerTime ui.Color
+	PlayerTime style.Color
 
 	// HighContrast 为真表示桌面要求更高对比（原版 CSS 的
 	// `@media (prefers-contrast: more)`，mygo 的 ui.Preferences.HighContrast）。
@@ -87,8 +88,8 @@ type Theme struct {
 	// 进度条 / 音量条那一对变量（原版 --player-track-border /
 	// --player-track-rest）：亮色时段是白 .68 / 白 .32，烟熏玻璃时段收成
 	// 白 .28 / 白 .20——轨道在深色玻璃上再铺原来那么亮就会糊成一条白带。
-	PlayerTrackBorder ui.Color
-	PlayerTrackRest   ui.Color
+	PlayerTrackBorder style.Color
+	PlayerTrackRest   style.Color
 }
 
 // appearanceTransparencyMax is intentionally bounded: enough to reveal the
@@ -171,34 +172,34 @@ func (t Theme) withAppearance(mode string, transparency float64) Theme {
 	t.Transparency = clampAppearanceTransparency(transparency)
 	if mode == "dark" {
 		t.Dark = true
-		t.Ink = ui.Hex("#e6edf7")
-		t.Muted = ui.Hex("#b9c5d6")
-		t.Faint = ui.Hex("#8fa0b8")
-		t.Line = ui.Hex("#d7e3f2").Alpha(0.20)
-		t.Glass = ui.Hex("#132033").Alpha(0.28)
-		t.GlassHover = ui.Hex("#243751").Alpha(0.42)
-		t.GlassActive = ui.Hex("#0b1422").Alpha(0.22)
-		t.GlassBorder = ui.Hex("#9bb9d3").Alpha(0.16)
-		t.GlassBorderBright = ui.Hex("#bad8ee").Alpha(0.30)
-		t.Highlight = ui.Hex("#ffffff").Alpha(0.18)
-		t.LiquidBg = ui.Hex("#142238").Alpha(0.26)
-		t.LiquidBgHover = ui.Hex("#233754").Alpha(0.38)
-		t.LiquidBgActive = ui.Hex("#0b1422").Alpha(0.22)
-		t.Panel = ui.Hex("#152238").Alpha(0.92)
-		t.Soft = ui.Hex("#1d2b41")
-		t.Blue = ui.Hex("#38bdf8")
-		t.Mint = ui.Hex("#2dd4bf")
-		t.Rose = ui.Hex("#fb7185")
-		t.PlayerSurface = ui.Hex("#101c2d").Alpha(0.36)
-		t.PlayerBorder = ui.Hex("#9bb9d3").Alpha(0.14)
-		t.PlayerEdgeFade = ui.Hex("#0b1422").Alpha(0.14)
-		t.PlayerButton = ui.Hex("#d7e3f2").Alpha(0.76)
-		t.PlayerTime = ui.Hex("#c5d2e5")
-		t.PlayerTrackBorder = ui.Hex("#d7e3f2").Alpha(0.34)
-		t.PlayerTrackRest = ui.Hex("#d7e3f2").Alpha(0.18)
+		t.Ink = style.Hex("#e6edf7")
+		t.Muted = style.Hex("#b9c5d6")
+		t.Faint = style.Hex("#8fa0b8")
+		t.Line = style.Hex("#d7e3f2").Alpha(0.20)
+		t.Glass = style.Hex("#132033").Alpha(0.28)
+		t.GlassHover = style.Hex("#243751").Alpha(0.42)
+		t.GlassActive = style.Hex("#0b1422").Alpha(0.22)
+		t.GlassBorder = style.Hex("#9bb9d3").Alpha(0.16)
+		t.GlassBorderBright = style.Hex("#bad8ee").Alpha(0.30)
+		t.Highlight = style.Hex("#ffffff").Alpha(0.18)
+		t.LiquidBg = style.Hex("#142238").Alpha(0.26)
+		t.LiquidBgHover = style.Hex("#233754").Alpha(0.38)
+		t.LiquidBgActive = style.Hex("#0b1422").Alpha(0.22)
+		t.Panel = style.Hex("#152238").Alpha(0.92)
+		t.Soft = style.Hex("#1d2b41")
+		t.Blue = style.Hex("#38bdf8")
+		t.Mint = style.Hex("#2dd4bf")
+		t.Rose = style.Hex("#fb7185")
+		t.PlayerSurface = style.Hex("#101c2d").Alpha(0.36)
+		t.PlayerBorder = style.Hex("#9bb9d3").Alpha(0.14)
+		t.PlayerEdgeFade = style.Hex("#0b1422").Alpha(0.14)
+		t.PlayerButton = style.Hex("#d7e3f2").Alpha(0.76)
+		t.PlayerTime = style.Hex("#c5d2e5")
+		t.PlayerTrackBorder = style.Hex("#d7e3f2").Alpha(0.34)
+		t.PlayerTrackRest = style.Hex("#d7e3f2").Alpha(0.18)
 	}
 	// Small glass surfaces follow the window transparency; text stays opaque.
-	for _, color := range []*ui.Color{&t.Glass, &t.GlassHover, &t.GlassActive,
+	for _, color := range []*style.Color{&t.Glass, &t.GlassHover, &t.GlassActive,
 		&t.LiquidBg, &t.LiquidBgHover, &t.LiquidBgActive, &t.Panel, &t.PlayerSurface} {
 		if t.ReducedTransparency {
 			color.A = 255
@@ -208,9 +209,9 @@ func (t Theme) withAppearance(mode string, transparency float64) Theme {
 		}
 	}
 	if mode == "dark" && t.HighContrast {
-		t.Ink, t.Muted, t.Faint = ui.Hex("#ffffff"), ui.Hex("#e2e8f0"), ui.Hex("#cbd5e1")
-		t.GlassBorder, t.PlayerBorder = ui.Hex("#d7e3f2").Alpha(.65), ui.Hex("#d7e3f2").Alpha(.65)
-		t.Line = ui.Hex("#d7e3f2").Alpha(.5)
+		t.Ink, t.Muted, t.Faint = style.Hex("#ffffff"), style.Hex("#e2e8f0"), style.Hex("#cbd5e1")
+		t.GlassBorder, t.PlayerBorder = style.Hex("#d7e3f2").Alpha(.65), style.Hex("#d7e3f2").Alpha(.65)
+		t.Line = style.Hex("#d7e3f2").Alpha(.5)
 	}
 
 	return t
@@ -226,7 +227,7 @@ var darkPeriods = map[string]bool{
 }
 
 // shadowInk 是 CSS 里所有投影用的墨色（rgba(15, 23, 42, ...)）。
-var shadowInk = ui.Hex("#0f172a")
+var shadowInk = style.Hex("#0f172a")
 
 // 标题栏窗口控制键组的「内凹玻璃托盘」（原版 #wds-handle-group，
 // globals.css:1913-1922）：
@@ -241,10 +242,10 @@ var shadowInk = ui.Hex("#0f172a")
 // 组内几何（gap / px-1），**这层托盘整个没画** —— Windows / Linux 上两颗窗口键
 // 就是直接压在标题栏白玻璃上，比原版少一层「压进表面」的深度。
 var (
-	tbTrayBg     = ui.Hex("#ffffff").Alpha(0.06)
-	tbTrayBorder = ui.Hex("#ffffff").Alpha(0.18)
+	tbTrayBg     = style.Hex("#ffffff").Alpha(0.06)
+	tbTrayBorder = style.Hex("#ffffff").Alpha(0.18)
 	tbTrayInk    = shadowInk.Alpha(0.08)
-	tbTrayRim    = ui.Hex("#ffffff").Alpha(0.12)
+	tbTrayRim    = style.Hex("#ffffff").Alpha(0.12)
 )
 
 // trayRadius 是窗口控制键组（原版 `#wds-handle-group`）托盘**下沿**的圆角。
@@ -283,50 +284,50 @@ func ThemeFor(p Period) Theme {
 		Period: p,
 		Mode:   "light",
 
-		Ink:   ui.Hex("#1e293b"),
-		Muted: ui.Hex("#475569"),
-		Faint: ui.Hex("#64748b"),
+		Ink:   style.Hex("#1e293b"),
+		Muted: style.Hex("#475569"),
+		Faint: style.Hex("#64748b"),
 
-		Line: ui.Hex("#64748b").Alpha(0.22),
+		Line: style.Hex("#64748b").Alpha(0.22),
 
-		Glass:             ui.Hex("#ffffff").Alpha(0.24),
-		GlassHover:        ui.Hex("#ffffff").Alpha(0.38),
-		GlassActive:       ui.Hex("#ffffff").Alpha(0.16),
-		GlassBorder:       ui.Hex("#ffffff").Alpha(0.55),
-		GlassBorderBright: ui.Hex("#ffffff").Alpha(0.72),
-		Highlight:         ui.Hex("#ffffff").Alpha(0.90),
+		Glass:             style.Hex("#ffffff").Alpha(0.24),
+		GlassHover:        style.Hex("#ffffff").Alpha(0.38),
+		GlassActive:       style.Hex("#ffffff").Alpha(0.16),
+		GlassBorder:       style.Hex("#ffffff").Alpha(0.55),
+		GlassBorderBright: style.Hex("#ffffff").Alpha(0.72),
+		Highlight:         style.Hex("#ffffff").Alpha(0.90),
 
-		LiquidBg:       ui.Hex("#ffffff").Alpha(0.22),
-		LiquidBgHover:  ui.Hex("#ffffff").Alpha(0.30),
-		LiquidBgActive: ui.Hex("#ffffff").Alpha(0.16),
+		LiquidBg:       style.Hex("#ffffff").Alpha(0.22),
+		LiquidBgHover:  style.Hex("#ffffff").Alpha(0.30),
+		LiquidBgActive: style.Hex("#ffffff").Alpha(0.16),
 
-		Panel: ui.Hex("#ffffff").Alpha(0.88),
-		Soft:  ui.Hex("#eef2f7"),
+		Panel: style.Hex("#ffffff").Alpha(0.88),
+		Soft:  style.Hex("#eef2f7"),
 
-		Blue: ui.Hex("#0284c7"),
-		Mint: ui.Hex("#0d9488"),
-		Rose: ui.Hex("#e11d48"),
+		Blue: style.Hex("#0284c7"),
+		Mint: style.Hex("#0d9488"),
+		Rose: style.Hex("#e11d48"),
 
 		// 浅色时段的播放栏就是 CSS 里 var(--player-*) 的兜底值。
-		PlayerSurface:     ui.Hex("#f1f8fd").Alpha(0.36),
-		PlayerBorder:      ui.Hex("#ffffff").Alpha(0.72),
-		PlayerEdgeFade:    ui.Hex("#bae6fd").Alpha(0.24),
-		PlayerButton:      ui.Hex("#334155").Alpha(0.72),
-		PlayerTime:        ui.Hex("#64748b"),
-		PlayerTrackBorder: ui.Hex("#ffffff").Alpha(0.68),
-		PlayerTrackRest:   ui.Hex("#ffffff").Alpha(0.32),
+		PlayerSurface:     style.Hex("#f1f8fd").Alpha(0.36),
+		PlayerBorder:      style.Hex("#ffffff").Alpha(0.72),
+		PlayerEdgeFade:    style.Hex("#bae6fd").Alpha(0.24),
+		PlayerButton:      style.Hex("#334155").Alpha(0.72),
+		PlayerTime:        style.Hex("#64748b"),
+		PlayerTrackBorder: style.Hex("#ffffff").Alpha(0.68),
+		PlayerTrackRest:   style.Hex("#ffffff").Alpha(0.32),
 	}
 
 	if darkPeriods[p.Name] {
 		t.Dark = true
 		// 只有 #player 的令牌变深（globals.css 的 smoked glass 块）。
-		t.PlayerSurface = ui.Hex("#1e293b").Alpha(0.16)
-		t.PlayerBorder = ui.Hex("#ffffff").Alpha(0.22)
-		t.PlayerEdgeFade = ui.Hex("#475569").Alpha(0.11)
-		t.PlayerButton = ui.Hex("#334155").Alpha(0.84)
-		t.PlayerTime = ui.Hex("#334155").Alpha(0.72)
-		t.PlayerTrackBorder = ui.Hex("#ffffff").Alpha(0.28)
-		t.PlayerTrackRest = ui.Hex("#ffffff").Alpha(0.20)
+		t.PlayerSurface = style.Hex("#1e293b").Alpha(0.16)
+		t.PlayerBorder = style.Hex("#ffffff").Alpha(0.22)
+		t.PlayerEdgeFade = style.Hex("#475569").Alpha(0.11)
+		t.PlayerButton = style.Hex("#334155").Alpha(0.84)
+		t.PlayerTime = style.Hex("#334155").Alpha(0.72)
+		t.PlayerTrackBorder = style.Hex("#ffffff").Alpha(0.28)
+		t.PlayerTrackRest = style.Hex("#ffffff").Alpha(0.20)
 	}
 	return t
 }
@@ -357,10 +358,10 @@ func (t Theme) withHighContrast(hc bool) Theme {
 		return base.withSystem(t.SystemKnown, t.SystemDark)
 	}
 	t.HighContrast = true
-	t.PlayerTime = ui.Hex("#334155")
-	t.PlayerBorder = ui.Hex("#334155").Alpha(0.52)
-	t.PlayerTrackBorder = ui.Hex("#334155").Alpha(0.58)
-	t.PlayerTrackRest = ui.Hex("#334155").Alpha(0.30)
+	t.PlayerTime = style.Hex("#334155")
+	t.PlayerBorder = style.Hex("#334155").Alpha(0.52)
+	t.PlayerTrackBorder = style.Hex("#334155").Alpha(0.58)
+	t.PlayerTrackRest = style.Hex("#334155").Alpha(0.30)
 	return t
 }
 
@@ -397,9 +398,9 @@ func (t Theme) withReduceTransparency(rt bool) Theme {
 		return base.withSystem(t.SystemKnown, t.SystemDark)
 	}
 	t.ReducedTransparency = true
-	t.PlayerSurface = ui.Hex("#e6edf4")
-	t.PlayerBorder = ui.Hex("#475569").Alpha(0.28)
-	t.PlayerEdgeFade = ui.Hex("#475569").Alpha(0.08)
+	t.PlayerSurface = style.Hex("#e6edf4")
+	t.PlayerBorder = style.Hex("#475569").Alpha(0.28)
+	t.PlayerEdgeFade = style.Hex("#475569").Alpha(0.08)
 	return t
 }
 
@@ -424,17 +425,17 @@ func (t Theme) withPreferences(hc, rt bool) Theme {
 }
 
 // CoverPlaceholder 是封面还没加载出来时的底色。
-func (t Theme) CoverPlaceholder() ui.Color {
+func (t Theme) CoverPlaceholder() style.Color {
 	if t.Dark {
-		return ui.Hex("#ffffff").Alpha(0.08)
+		return style.Hex("#ffffff").Alpha(0.08)
 	}
-	return ui.Hex("#0f172a").Alpha(0.08)
+	return style.Hex("#0f172a").Alpha(0.08)
 }
 
 // drawerPanelFill is the light drawer tint over its shared backdrop blur.
 // Theme.panelFill coordinates it with window transparency and dark appearance.
-func drawerPanelFill() ui.Color {
-	return ui.Hex("#ffffff").Alpha(0.40)
+func drawerPanelFill() style.Color {
+	return style.Hex("#ffffff").Alpha(0.40)
 }
 
 // liquidGlass 给元素套上液态玻璃材质。
@@ -444,6 +445,9 @@ func drawerPanelFill() ui.Color {
 // backdrop-filter（见 PLAN.md 的取舍），这里用「半透明填充 + 1px 亮边 +
 // 两层投影（--liquid-shadow）」近似。
 func (t Theme) liquidGlass(e ui.Element) ui.Element {
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	return e.
 		Background(t.LiquidBg).
 		Border(1, t.GlassBorder).
@@ -453,6 +457,9 @@ func (t Theme) liquidGlass(e ui.Element) ui.Element {
 
 // liquidGlassHover 是 hover 态的液态玻璃（背景变亮、描边变亮、投影抬高）。
 func (t Theme) liquidGlassHover(e ui.Element) ui.Element {
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	return e.
 		Background(t.LiquidBgHover).
 		Border(1, t.GlassBorderBright).
@@ -466,20 +473,20 @@ func (t Theme) uiTheme() *ui.Theme {
 	if t.Mode == "dark" {
 		th = ui.DarkTheme()
 	}
-	th.Background = ui.Transparent // 背景由 Shell 自己画时段渐变
+	th.Background = style.Transparent // 背景由 Shell 自己画时段渐变
 	// 三平台统一字体（见 font.go）：拉丁用内置 Inter，中文按 PingFang →
 	// YaHei → Noto Sans CJK 的顺序回退。写成主题级，所有元素继承。
 	th.Font = fontStack
-	th.Surface = ui.Hex("#ffffff").Alpha(0.80)
-	th.SurfaceHover = ui.Hex("#ffffff").Alpha(0.92)
+	th.Surface = style.Hex("#ffffff").Alpha(0.80)
+	th.SurfaceHover = style.Hex("#ffffff").Alpha(0.92)
 	th.SurfacePressed = t.LiquidBgActive
-	th.Border = ui.Hex("#94a3b8").Alpha(0.35)
-	th.Text = ui.Hex("#334155") // 原版输入框是 text-slate-700
-	th.TextMuted = ui.Hex("#94a3b8")
+	th.Border = style.Hex("#94a3b8").Alpha(0.35)
+	th.Text = style.Hex("#334155") // 原版输入框是 text-slate-700
+	th.TextMuted = style.Hex("#94a3b8")
 	th.Accent = t.Blue
-	th.AccentHover = ui.Hex("#0369a1")
-	th.AccentPressed = ui.Hex("#075985")
-	th.AccentText = ui.Hex("#ffffff")
+	th.AccentHover = style.Hex("#0369a1")
+	th.AccentPressed = style.Hex("#075985")
+	th.AccentText = style.Hex("#ffffff")
 	// mygo 0.8.0 起，**非活动窗口**的强调色会像 AppKit 那样淡成灰色
 	// （Theme.InactiveAccent，默认给一个灰）。本仓库的强调色几乎全是自绘的
 	// （t.Blue 直写在按钮/选中/滑块上），不会跟着灰，于是后台窗口会出现
@@ -490,12 +497,12 @@ func (t Theme) uiTheme() *ui.Theme {
 	// 淡成灰反而让播放/收藏状态看起来像失效了。
 	th.InactiveAccent = th.Accent
 	th.Danger = t.Rose
-	th.Warning = ui.Hex("#d97706")
-	th.Success = ui.Hex("#16a34a")
+	th.Warning = style.Hex("#d97706")
+	th.Success = style.Hex("#16a34a")
 	th.Selection = t.Blue.Alpha(0.25)
 	th.Focus = t.Blue.Alpha(0.55)
 	th.Inverse = t.Ink
-	th.InverseText = ui.Hex("#ffffff")
+	th.InverseText = style.Hex("#ffffff")
 	// 原版滚动条：6px 宽、拇指 rgba(100,116,139,.3)。
 	//
 	// 原版 globals.css 里有**两条**声明：
@@ -506,7 +513,7 @@ func (t Theme) uiTheme() *ui.Theme {
 	// Tauri 两端都是 WebView（Windows = WebView2/Chromium，Linux = WebKitGTK），
 	// 都走 ::-webkit-scrollbar，所以用户看到的拇指是 .3。此前抄的是 Firefox 那条
 	// .35，比原版实际渲染深 5% alpha。
-	th.Scrollbar = ui.Hex("#64748b").Alpha(0.30)
+	th.Scrollbar = style.Hex("#64748b").Alpha(0.30)
 	th.ScrollbarWidth = 6
 	th.Radius = RadiusSmall
 	// tooltip 延迟：框架默认 0.6s（浏览器 title 属性的一档）。这是个常驻托盘的
@@ -517,8 +524,8 @@ func (t Theme) uiTheme() *ui.Theme {
 	if t.Mode == "dark" {
 		th.Surface, th.SurfaceHover, th.SurfacePressed = t.Panel, t.GlassHover, t.GlassActive
 		th.Text, th.TextMuted, th.Border = t.Ink, t.Faint, t.Line
-		th.AccentHover, th.AccentPressed = ui.Hex("#bae6fd"), ui.Hex("#38bdf8")
-		th.InverseText = ui.Hex("#17212e")
+		th.AccentHover, th.AccentPressed = style.Hex("#bae6fd"), style.Hex("#38bdf8")
+		th.InverseText = style.Hex("#17212e")
 		th.Scrollbar = t.Faint.Alpha(0.45)
 	}
 	return th
@@ -680,9 +687,9 @@ func minF(a, b float32) float32 {
 // 按下时底色换 --glass-bg-active（白 .16）：原版 `.mini-window-controls button:
 // active:not(:disabled)` 用 `!important` 把背景从 hover 的 --glass-bg-hover 覆盖成
 // --glass-bg-active，且 `[aria-pressed="true"]` 那条规则带 `:not(:active)` 排除。
-func titleBarButtonStyle(t Theme, active, hovered, pressed, disabled bool) (bg, ink ui.Color, opacity float32, highlight bool) {
+func titleBarButtonStyle(t Theme, active, hovered, pressed, disabled bool) (bg, ink style.Color, opacity float32, highlight bool) {
 	if disabled {
-		return ui.Transparent, t.Muted, 0.34, false
+		return style.Transparent, t.Muted, 0.34, false
 	}
 	if active || hovered {
 		if pressed {
@@ -693,7 +700,7 @@ func titleBarButtonStyle(t Theme, active, hovered, pressed, disabled bool) (bg, 
 	if pressed {
 		return t.GlassActive, t.Muted, 0.72, true
 	}
-	return ui.Transparent, t.Muted, 0.72, false
+	return style.Transparent, t.Muted, 0.72, false
 }
 
 // titleBarBtnPinSpecs 是「置顶」时**直接挂在按钮上**的单层内高光。原版：
@@ -706,7 +713,7 @@ func titleBarButtonStyle(t Theme, active, hovered, pressed, disabled bool) (bg, 
 // 这条 box-shadow 不在按钮的 `transition: color…, opacity…, transform…` 列表里，
 // 所以它当帧到位（换目标不淡入淡出）。
 func titleBarBtnPinSpecs() hoverHighlight {
-	return hoverHighlight{Inset: []shadowSpec{{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)}}}
+	return hoverHighlight{Inset: []shadowSpec{{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.90)}}}
 }
 
 // titleBarBtnAfterSpecs 是 ::after 那层三条阴影：
@@ -746,6 +753,7 @@ func titleBarBtnHighlightTarget(pressed, hovered bool) float32 {
 // titleBarBtnHighlightFade 返回 ::after 这一帧的不透明度（带 0.18s 过渡）。
 // 声明成 var 便于测试换桩（同 titleBarFade / titleBarBtnFade）。
 var titleBarBtnHighlightFade = func(b ui.Element, target float32) float32 {
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	return b.AnimateTo("tb-btn-hi", target, titleBarBtnHighlightAnim)
 }
 
@@ -777,6 +785,7 @@ func scaleHighlight(h hoverHighlight, op float32) hoverHighlight {
 //
 // var 便于无头测试换成 no-op 做反证（同 navPressShadow）。
 var titleBarBtnHighlight = func(b ui.Element, active, hovered bool) ui.Element {
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	pressed, focus := b.Pressed(), b.FocusVisible()
 	// 置顶那条 `:not(:hover):not(:active):not(:focus-visible)` 例外：直接阴影。
 	if active && !hovered && !pressed && !focus {
@@ -815,7 +824,7 @@ const glassBlurSigma float32 = 20
 // 染色），底色必须自己补 —— 用 glass.Glass{}（Regular）会让面板比原版白一档
 // （实测 +21 灰阶，原版白 .24 只值 +6）。inset 1px 是为了不盖住面板自己的
 // `1px var(--glass-border)`：Draw 在 background/border 之后跑。
-func paintGlassPanelFill(p *ui.Painter, r ui.Rect, radius float32, c ui.Color) {
+func paintGlassPanelFill(p *ui.Painter, r ui.Rect, radius float32, c style.Color) {
 	if c.A == 0 {
 		return
 	}
@@ -852,6 +861,7 @@ var titleBarRevealAnim = ui.Animation{
 // titleBarFade 返回标题栏某一层这一帧该用的不透明度（带 0.24s 过渡）。
 // 声明成 var 便于测试换桩，统计四层是否都真的走了过渡。
 var titleBarFade = func(el ui.Element, key string, target float32) float32 {
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	return el.AnimateTo(key, target, titleBarRevealAnim)
 }
 
@@ -866,10 +876,12 @@ var titleBarFade = func(el ui.Element, key string, target float32) float32 {
 // 到位——原版那条 `transition: none` 只写在 `.mini-window-controls button` 上
 // （迷你窗里的两个键），标题栏里的「设置」「切换到迷你模式」仍走过渡。
 // 声明成 var 便于测试换桩，统计「哪几处把 reduce 传成了真」。
-var titleBarBtnFade = func(b ui.Element, bg, ink ui.Color, opacity float32, reduce bool) (ui.Color, ui.Color, float32) {
+var titleBarBtnFade = func(b ui.Element, bg, ink style.Color, opacity float32, reduce bool) (style.Color, style.Color, float32) {
 	if reduce {
 		return bg, ink, opacity
 	}
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	return b.AnimateColor("tb-btn-bg", bg, navIconBgAnim),
 		b.AnimateColor("tb-btn-ink", ink, navIconBgAnim),
 		b.AnimateTo("tb-btn-fade", opacity, navIconFadeAnim)
@@ -886,7 +898,7 @@ var titleBarBtnFade = func(b ui.Element, bg, ink ui.Color, opacity float32, redu
 // 在用），生产代码只留 `gradStops` 与 `gradAt`（按列采样的调用点仍用后者）。
 type gradStop struct {
 	At float32
-	C  ui.Color
+	C  style.Color
 }
 
 // gradStops 把 []gradStop 转成框架的多停靠点渐变停靠点（CSS 的 `c p%`）。
@@ -899,9 +911,9 @@ func gradStops(stops []gradStop) []ui.GradientStop {
 }
 
 // gradAt 在停靠点之间线性插值采样，与 CSS 的多停靠点线性渐变一致。
-func gradAt(stops []gradStop, t float32) ui.Color {
+func gradAt(stops []gradStop, t float32) style.Color {
 	if len(stops) == 0 {
-		return ui.Transparent
+		return style.Transparent
 	}
 	if t <= stops[0].At {
 		return stops[0].C
@@ -927,25 +939,27 @@ func gradAt(stops []gradStop, t float32) ui.Color {
 // titleBarReveal 给。
 var (
 	titleBarEdgeStops = []gradStop{
-		{0, ui.Hex("#0f172a").Alpha(0.10)},
-		{0.42, ui.Hex("#0f172a").Alpha(0.045)},
-		{0.72, ui.Hex("#0f172a").Alpha(0.012)},
-		{1, ui.Hex("#0f172a").Alpha(0)},
+		{0, style.Hex("#0f172a").Alpha(0.10)},
+		{0.42, style.Hex("#0f172a").Alpha(0.045)},
+		{0.72, style.Hex("#0f172a").Alpha(0.012)},
+		{1, style.Hex("#0f172a").Alpha(0)},
 	}
 	titleBarWashStops = []gradStop{
-		{0, ui.Hex("#ffffff").Alpha(0.35)},
-		{0.30, ui.Hex("#ffffff").Alpha(0.22)},
-		{0.60, ui.Hex("#ffffff").Alpha(0.10)},
-		{0.85, ui.Hex("#ffffff").Alpha(0.02)},
-		{1, ui.Hex("#ffffff").Alpha(0)},
+		{0, style.Hex("#ffffff").Alpha(0.35)},
+		{0.30, style.Hex("#ffffff").Alpha(0.22)},
+		{0.60, style.Hex("#ffffff").Alpha(0.10)},
+		{0.85, style.Hex("#ffffff").Alpha(0.02)},
+		{1, style.Hex("#ffffff").Alpha(0)},
 	}
 )
 
 // pressScale 是 .app-title-bar-btn / #switch-window-mode 的按压手感：只有按下
 // 缩到 0.94，悬停不上浮（与 .nav-icon-btn 的 pressPose 不同，后者悬停会上浮 1px）。
 func pressScale(b ui.Element) {
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if b.Pressed() {
-		b.AnimatePose(ui.Pose{Scale: 0.94}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
+		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+		b.AnimatePose(style.Transform{Scale: 0.94}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 	}
 }
 
@@ -960,13 +974,16 @@ func pressPose(b ui.Element) {
 // 并不统一（.nav-icon-btn / .nav-stat-btn 是 .94，.top-tool-btn /
 // .search-submit-btn 是 .92）。
 func pressPoseScale(b ui.Element, scale float32) {
-	pose := ui.Pose{}
+	pose := style.Transform{}
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case b.Pressed():
-		pose = ui.Pose{Scale: scale}
+		pose = style.Transform{Scale: scale}
 	case b.Hovered():
-		pose = ui.Pose{Y: -1}
+		pose = style.Transform{Y: -1}
 	}
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	b.AnimatePose(pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
 }
 
@@ -998,20 +1015,23 @@ var (
 // navIconBgColor 返回按钮这一帧该铺的底色（带 `background-color 0.18s ease`
 // 过渡）。拆成纯函数便于测试：AnimateColor 在目标变化的那一帧返回**上一帧的
 // 颜色**（曲线 t=0），而直接铺目标色会瞬时跳变。
-func navIconBgColor(b ui.Element, target ui.Color) ui.Color {
+func navIconBgColor(b ui.Element, target style.Color) style.Color {
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	return b.AnimateColor("nav-icon-bg", target, navIconBgAnim)
 }
 
 // navIconBgTo 把 `.nav-icon-btn` 的底色过渡落到按钮上。target 是本帧该走的
 // 底色（常/悬停/按下由调用方用 pressFeedback 算好）。声明成 var 便于测试换成
 // 「直接铺色」的桩做反证。
-var navIconBgTo = func(b ui.Element, target ui.Color) ui.Element {
+var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	return b.Background(navIconBgColor(b, target))
 }
 
 // navIconFadeValue 返回按钮这一帧该用的不透明度（带 `opacity 0.16s ease`
 // 过渡），与底色同理拆出纯函数便于测试。
 func navIconFadeValue(b ui.Element, target float32) float32 {
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	return b.AnimateTo("nav-icon-opacity", target, navIconFadeAnim)
 }
 
@@ -1019,7 +1039,8 @@ func navIconFadeValue(b ui.Element, target float32) float32 {
 // （禁用的 .34 是原版绝对值，`DimDisabled(false)` 已关掉框架的减半，见 disabled.go）。
 // 必须在 `disableNav` 之后调用，末次写入生效。
 var navIconFade = func(b ui.Element, off bool, rest float32) ui.Element {
-	return b.Opacity(navIconFadeValue(b, navIconOpacityTarget(off, rest)))
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	return b.Style(ui.LiveOpacity(navIconFadeValue(b, navIconOpacityTarget(off, rest))))
 }
 
 // navIconPoseFor 是 `.nav-icon-btn` 三态位移的**纯函数**（原版 globals.css）：
@@ -1032,18 +1053,21 @@ var navIconFade = func(b ui.Element, off bool, rest float32) ui.Element {
 // 所以按下**只有缩放、没有上浮**。禁用态的「不上浮」不在这里判 —— mygo 的
 // Hovered/Pressed 对禁用元素本就返回 false（等价 `:disabled:hover`），只要
 // 调用方在 Disabled 之后（或同帧稍后）调用即可。
-func navIconPoseFor(pressed, hovered bool) ui.Pose {
+func navIconPoseFor(pressed, hovered bool) style.Transform {
 	switch {
 	case pressed:
-		return ui.Pose{Scale: 0.94}
+		return style.Transform{Scale: 0.94}
 	case hovered:
-		return ui.Pose{Y: -1}
+		return style.Transform{Y: -1}
 	}
-	return ui.Pose{}
+	return style.Transform{}
 }
 
 // navIconPose 给三族 `.nav-icon-btn` 补上原版的位移手感（此前原生版只画了
 // 底色/透明度，位移一直没画）。声明成 var 便于测试换成 no-op 做反证。
 var navIconPose = func(b ui.Element) {
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.AnimatePose(navIconPoseFor(b.Pressed(), b.Hovered()), navIconAnim)
 }

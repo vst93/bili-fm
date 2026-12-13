@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,20 +41,20 @@ func TestPlayerPopoverDarkTokenOverrides(t *testing.T) {
 
 	// 底色：浅色各是各的（这里拿音量那条 rgba(255,255,255,.34) 验），
 	// 五个烟熏玻璃时段统一覆写成 rgba(71,85,105,.64)。
-	lightVeil := ui.Hex("#ffffff").Alpha(0.34)
+	lightVeil := s.Hex("#ffffff").Alpha(0.34)
 	if got := playerPopoverVeil(light, lightVeil); got != lightVeil {
 		t.Errorf("浅色弹层底色 = %v，应原样返回 %v", got, lightVeil)
 	}
-	if got := playerPopoverVeil(dark, lightVeil); got != ui.Hex("#475569").Alpha(0.64) {
+	if got := playerPopoverVeil(dark, lightVeil); got != s.Hex("#475569").Alpha(0.64) {
 		t.Errorf("深色弹层底色 = %v，应为 #475569 .64", got)
 	}
 
 	// 描边：浅色沿用各弹层自己的玻璃边；深色统一覆写成白 .2。
-	lightBorder := ui.Hex("#ffffff").Alpha(0.55)
+	lightBorder := s.Hex("#ffffff").Alpha(0.55)
 	if got := playerPopoverBorder(light, lightBorder); got != lightBorder {
 		t.Errorf("浅色弹层描边 = %v，应原样返回 %v", got, lightBorder)
 	}
-	if got := playerPopoverBorder(dark, lightBorder); got != ui.Hex("#ffffff").Alpha(0.20) {
+	if got := playerPopoverBorder(dark, lightBorder); got != s.Hex("#ffffff").Alpha(0.20) {
 		t.Errorf("深色弹层描边 = %v，应为白 .2", got)
 	}
 
@@ -62,7 +63,7 @@ func TestPlayerPopoverDarkTokenOverrides(t *testing.T) {
 	if got := playerPopoverInsets(light); got != nil {
 		t.Errorf("浅色弹层不应另铺 inset，得到 %+v", got)
 	}
-	wantInsets := []shadowSpec{{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.26)}}
+	wantInsets := []shadowSpec{{0, 1, 0, 0, s.Hex("#ffffff").Alpha(0.26)}}
 	gotInsets := playerPopoverInsets(dark)
 	if len(gotInsets) != 1 || gotInsets[0] != wantInsets[0] {
 		t.Errorf("深色弹层 inset = %+v，应为 %+v", gotInsets, wantInsets)
@@ -106,9 +107,11 @@ func TestPlayerPopoverDarkBorderWired(t *testing.T) {
 	// 换成「深色也不铺描环」的桩（保留 Tint），其余材质不变。
 	orig := playerPopoverMaterial
 	defer func() { playerPopoverMaterial = orig }()
-	playerPopoverMaterial = func(t Theme, b ui.Element, border, veil ui.Color, blur float32) ui.Element {
+	playerPopoverMaterial = func(t Theme, b ui.Element, border, veil s.Color, blur float32) ui.Element {
 		if t.ReducedTransparency {
-			return b.Background(ui.Hex(rtPopoverSurface)).Border(1, border)
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			return b.Background(s.Hex(rtPopoverSurface)).Border(1, border)
 		}
 		return b.Material(cssGlassLayer(blur, veil, nil, 1))
 	}
@@ -127,7 +130,7 @@ func TestPlayerPopoverDarkBorderWired(t *testing.T) {
 // 不透明的 `background-color: #e6edf4`（原版块写在末尾、盖过烟熏玻璃那条），
 // 所以弹层内部空白处的像素就是这支实底，且不再有玻璃层。
 func TestPlayerPopoverReducedTransparencySolid(t *testing.T) {
-	want := ui.Hex(rtPopoverSurface) // #e6edf4
+	want := s.Hex(rtPopoverSurface) // #e6edf4
 	sample := func(theme Theme) ([3]int, int) {
 		BackdropLayers()
 		// 只渲染播放栏：Shell 里其它区域（首页卡片等）也有玻璃，会把 backdrop

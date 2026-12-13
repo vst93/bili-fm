@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -136,7 +137,7 @@ func TestPartsBackKeyAppears(t *testing.T) {
 		a.DrawerBack = partsBackTarget(from, Sections)
 		a.Drawer = DrawerParts
 
-		tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+		tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 		if err := tt.Click("返回上一层列表"); err != nil {
 			t.Fatalf("从 %q 进选集后点不到返回键：%v", from, err)
 		}
@@ -152,7 +153,7 @@ func TestPartsBackKeyAppears(t *testing.T) {
 	a.BrowseInfo = &Info{Bvid: "BV9", Cid: 9, Title: "浏览中",
 		Parts: []Part{{Cid: 9, Part: "P1"}}}
 	a.Drawer = DrawerParts
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	if err := tt.Click("返回上一层列表"); err == nil {
 		t.Fatal("从主区进选集时不该出现返回键")
 	}
@@ -228,7 +229,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	plays := 0
 	a.Act.TogglePlay = func() { plays++ }
 
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	// 播放键的 Tooltip 是 playTip(false) = 「播放」。
 	if err := tt.Click("播放"); err != nil {
 		t.Fatalf("只有播放列表有歌时点不到播放键（应为可操作态）：%v", err)
@@ -247,7 +248,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	b.Theme = ThemeFor(PeriodAt(12))
 	bare := 0
 	b.Act.TogglePlay = func() { bare++ }
-	tt2 := settleTester(ui.NewTester(func(c *ui.Context) { b.playerBar(c) }, 800, 600))
+	tt2 := settleTester(ui.NewTester(func() { b.playerBar() }, 800, 600))
 	if err := tt2.Click("播放"); err != nil {
 		t.Fatalf("播放栏的播放键应仍能被命中测试找到（禁用不等于消失）：%v", err)
 	}
@@ -262,7 +263,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	withList.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	withPlays := 0
 	withList.Act.TogglePlay = func() { withPlays++ }
-	tt3 := settleTester(ui.NewTester(func(c *ui.Context) { withList.playerBar(c) }, 800, 600))
+	tt3 := settleTester(ui.NewTester(func() { withList.playerBar() }, 800, 600))
 	if err := tt3.Click("播放"); err != nil {
 		t.Fatalf("播放列表有条目时点不到播放栏的播放键：%v", err)
 	}
@@ -317,8 +318,8 @@ func TestPartPillNeverWiderThanItsColumn(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
 		a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题", Part: "P1"}
-		tst := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Padding(20).Children(func() { a.partPill(c) })
+		tst := ui.NewTester(func() {
+			ui.Column().Style(s.Padding(20)).Children(func() { a.partPill() })
 		}, w, 200)
 		tst.Frame()
 		r, ok := tst.Find("当前选集")
@@ -365,7 +366,7 @@ func TestDrawerBackResidueIsCleared(t *testing.T) {
 		a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
 		a.DrawerBack = "history" // 模拟残留
 		a.Drawer = drawer
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if a.DrawerBack != "" {
 			t.Errorf("Drawer = %q 时残留的 DrawerBack 应被清掉，得到 %q", drawer, a.DrawerBack)
 		}
@@ -409,7 +410,7 @@ func TestEscFromPartsGoesBackToList(t *testing.T) {
 	a.BrowseTo(&Info{Bvid: "BV9", Cid: 9, Title: "浏览中",
 		Parts: []Part{{Cid: 9, Part: "P1"}}})
 
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.Drawer != "history" {

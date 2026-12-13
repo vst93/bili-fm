@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,14 +55,14 @@ func TestNavIconPoseTokens(t *testing.T) {
 
 	for _, tc := range []struct {
 		pressed, hovered bool
-		want             ui.Pose
+		want             style.Transform
 	}{
-		{false, false, ui.Pose{}},
-		{false, true, ui.Pose{Y: -1}},
-		{true, false, ui.Pose{Scale: 0.94}},
+		{false, false, style.Transform{}},
+		{false, true, style.Transform{Y: -1}},
+		{true, false, style.Transform{Scale: 0.94}},
 		// 按下时鼠标仍在按钮上：原版 :active 覆盖 :hover 的 transform
 		// （整条替换），所以是缩放而不是「上浮 + 缩放」。
-		{true, true, ui.Pose{Scale: 0.94}},
+		{true, true, style.Transform{Scale: 0.94}},
 	} {
 		if got := navIconPoseFor(tc.pressed, tc.hovered); got != tc.want {
 			t.Errorf("navIconPoseFor(%v,%v) = %+v, want %+v", tc.pressed, tc.hovered, got, tc.want)
@@ -74,7 +75,7 @@ func TestNavIconPoseTokens(t *testing.T) {
 type navPoseSubject struct {
 	name  string
 	label string
-	build func(a *App, c *ui.Context)
+	build func(a *App)
 	setup func(a *App)
 }
 
@@ -89,7 +90,7 @@ func navPoseSubjects() []navPoseSubject {
 				a.Queue = []Track{*a.Track}
 				a.Index = 0
 			},
-			build: func(a *App, c *ui.Context) { a.contentActions(c) },
+			build: func(a *App) { a.contentActions() },
 		},
 		{
 			name:  "工具条",
@@ -97,7 +98,7 @@ func navPoseSubjects() []navPoseSubject {
 			setup: func(a *App) {
 				a.Info = &Info{Bvid: "BV1", Aid: 1, Cid: 2, Title: "标题"}
 			},
-			build: func(a *App, c *ui.Context) { a.contextDock(c) },
+			build: func(a *App) { a.contextDock() },
 		},
 	}
 }
@@ -110,9 +111,10 @@ func renderNavPose(t *testing.T, s navPoseSubject, hover bool) (*image.RGBA, ui.
 	if s.setup != nil {
 		s.setup(a)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Padding(20).Children(func() { s.build(a, c) })
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(style.Hex("#ffffff")))
+		ui.Column().Style(style.Padding(20)).Children(func() { s.build(a) })
 	}, 420, 140)
 	tt.Frame()
 	r, ok := tt.Find(s.label)
@@ -171,7 +173,7 @@ func TestNavIconDisabledNoLift(t *testing.T) {
 		name:  "禁用内容键",
 		label: "浏览器打开",
 		// 没有 Info → bvid == ""，三个内容图标键都禁用。
-		build: func(a *App, c *ui.Context) { a.contentActions(c) },
+		build: func(a *App) { a.contentActions() },
 	}
 	rest, rect := renderNavPose(t, s, false)
 	hovered, _ := renderNavPose(t, s, true)
@@ -189,7 +191,7 @@ func TestNavIconDisabledNoLift(t *testing.T) {
 // TestNavIconPressPoseTokens 钉住按下改走缩放、以及 `navIconPose` 读的是
 // `Pressed()` 而不是 `Hovered()`（两者同帧都为真时取缩放）。
 func TestNavIconPressPoseTokens(t *testing.T) {
-	if got := navIconPoseFor(true, true); got != (ui.Pose{Scale: 0.94}) {
+	if got := navIconPoseFor(true, true); got != (style.Transform{Scale: 0.94}) {
 		t.Errorf("按下+悬停 = %+v, want scale .94", got)
 	}
 }

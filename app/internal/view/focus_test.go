@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,17 +24,17 @@ func TestFocusRingGeometries(t *testing.T) {
 	for _, c := range []struct {
 		name       string
 		ring       focusRing
-		wantColor  ui.Color
+		wantColor  s.Color
 		wantWidth  float32
 		wantOffset float32
 	}{
-		{"player-button 系", focusStudio, ui.Hex("#0284c7"), 2, 2},
-		{"home-user-button", focusStudioWide, ui.Hex("#0284c7"), 2, 3},
-		{"合作 UP 主条目", focusStudioInset, ui.Hex("#0284c7"), 2, -2},
-		{"top-tool-btn", focusSky45, ui.Hex("#0ea5e9").Alpha(0.45), 2, 2},
-		{"稍后再看移除键", focusSky62, ui.Hex("#0ea5e9").Alpha(0.62), 2, 2},
-		{"隐身开关", focusSky44, ui.Hex("#0ea5e9").Alpha(0.44), 2, 2},
-		{"标题栏/迷你窗/滚动键", focusGlow, ui.Hex("#0284c7").Alpha(0.40), 2, 0},
+		{"player-button 系", focusStudio, s.Hex("#0284c7"), 2, 2},
+		{"home-user-button", focusStudioWide, s.Hex("#0284c7"), 2, 3},
+		{"合作 UP 主条目", focusStudioInset, s.Hex("#0284c7"), 2, -2},
+		{"top-tool-btn", focusSky45, s.Hex("#0ea5e9").Alpha(0.45), 2, 2},
+		{"稍后再看移除键", focusSky62, s.Hex("#0ea5e9").Alpha(0.62), 2, 2},
+		{"隐身开关", focusSky44, s.Hex("#0ea5e9").Alpha(0.44), 2, 2},
+		{"标题栏/迷你窗/滚动键", focusGlow, s.Hex("#0284c7").Alpha(0.40), 2, 0},
 	} {
 		if c.ring.Color != c.wantColor {
 			t.Errorf("%s：颜色 = %v，应为 %v", c.name, c.ring.Color, c.wantColor)
@@ -99,8 +100,8 @@ func TestFocusRingRectFollowsCSSOutline(t *testing.T) {
 // 则 +3.5 那段落到环外，也会红。
 func TestFocusOutlinePixels(t *testing.T) {
 	build := func() (*ui.Tester, ui.Rect) {
-		tst := ui.NewTester(func(c *ui.Context) {
-			b := ui.ButtonBase(c.Key("target")).Size(60, 30).Label("目标")
+		tst := ui.NewTester(func() {
+			b := ui.ButtonBase().Key("target").Style(s.Width(60), s.Height(30)).Label("目标")
 			focusOutline(b, 0, focusStudio)
 		}, 160, 100)
 		tst.Frame()
@@ -193,7 +194,7 @@ func TestFocusRingsOnRealControls(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Dur, a.Pos = 100, 10
-		return settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight))
+		return settleTester(ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight))
 	}
 	historyProbe := func(watchLater bool) func(*testing.T) *ui.Tester {
 		return func(t *testing.T) *ui.Tester {
@@ -206,7 +207,7 @@ func TestFocusRingsOnRealControls(t *testing.T) {
 			} else {
 				a.HistTab = HistHistory
 			}
-			return settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+			return settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 		}
 	}
 	mainProbe := func(t *testing.T) *ui.Tester {
@@ -215,13 +216,13 @@ func TestFocusRingsOnRealControls(t *testing.T) {
 		// 有在播的曲目：播放栏的按钮才不是禁用态（禁用的元素不进 Tab 序）。
 		a.Queue = []Track{{Bvid: "BV1", Title: "标题", Up: "UP"}}
 		a.Index, a.Playing, a.Dur, a.Pos = 0, true, 100, 10
-		return settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+		return settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	}
 	favoriteProbe := func(t *testing.T) *ui.Tester {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Drawer = "favorite"
-		return settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+		return settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	}
 
 	for _, c := range []struct {

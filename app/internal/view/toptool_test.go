@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // TestTopToolStyleFor 钉住搜索药丸两类小键（.top-tool-btn / .search-submit-btn）
@@ -17,33 +17,33 @@ func TestTopToolStyleFor(t *testing.T) {
 	if base.Bg.A != 0 {
 		t.Errorf("基态底色应透明，得到 %v", base.Bg)
 	}
-	if base.Ink != ui.Hex("#64748b") {
+	if base.Ink != s.Hex("#64748b") {
 		t.Errorf("基态图标色 = %v，应为 #64748b", base.Ink)
 	}
 	if base.Opacity != 0.82 {
 		t.Errorf("基态不透明度 = %v，应为 .82", base.Opacity)
 	}
 	hover := topToolStyleFor(topToolEntry, true, false)
-	if hover.Bg != ui.Hex("#ffffff").Alpha(0.65) {
+	if hover.Bg != s.Hex("#ffffff").Alpha(0.65) {
 		t.Errorf("入口键悬停底 = %v，应为白 .65", hover.Bg)
 	}
-	if hover.Ink != ui.Hex("#0284c7") {
+	if hover.Ink != s.Hex("#0284c7") {
 		t.Errorf("悬停图标色 = %v，应为 #0284c7", hover.Ink)
 	}
 	if hover.Opacity != 1 {
 		t.Errorf("悬停不透明度 = %v，应为 1", hover.Opacity)
 	}
 	press := topToolStyleFor(topToolEntry, false, true)
-	if press.Bg != ui.Hex("#ffffff").Alpha(0.16) {
+	if press.Bg != s.Hex("#ffffff").Alpha(0.16) {
 		t.Errorf("按下底 = %v，应为白 .16（--glass-bg-active）", press.Bg)
 	}
-	if press.Ink != ui.Hex("#0284c7") || press.Opacity != 1 {
+	if press.Ink != s.Hex("#0284c7") || press.Opacity != 1 {
 		t.Errorf("按下应沿用悬停的图标色/不透明度，得到 %v / %v", press.Ink, press.Opacity)
 	}
 
 	// 提交键（.search-submit-btn）：与入口键逐项相同，只差悬停底白 .50。
 	sub := topToolStyleFor(topToolSubmit, true, false)
-	if sub.Bg != ui.Hex("#ffffff").Alpha(0.50) {
+	if sub.Bg != s.Hex("#ffffff").Alpha(0.50) {
 		t.Errorf("提交键悬停底 = %v，应为白 .50", sub.Bg)
 	}
 	if sub.Ink != hover.Ink || sub.Opacity != hover.Opacity {
@@ -64,17 +64,17 @@ func TestSearchPillShadows(t *testing.T) {
 		t.Fatalf("两态各应两条，得到 %d / %d", len(rest), len(hover))
 	}
 	// 常态：0 8px 24px rgba(15,23,42,.07) + 0 1px 4px .03。
-	if rest[0] != (shadowSpec{0, 8, 24, 0, ui.Hex("#0f172a").Alpha(0.07)}) {
+	if rest[0] != (shadowSpec{0, 8, 24, 0, s.Hex("#0f172a").Alpha(0.07)}) {
 		t.Errorf("常态首条 = %+v", rest[0])
 	}
-	if rest[1] != (shadowSpec{0, 1, 4, 0, ui.Hex("#0f172a").Alpha(0.03)}) {
+	if rest[1] != (shadowSpec{0, 1, 4, 0, s.Hex("#0f172a").Alpha(0.03)}) {
 		t.Errorf("常态次条 = %+v", rest[1])
 	}
 	// 悬停：0 16px 38px .11 + 0 2px 8px .04。
-	if hover[0] != (shadowSpec{0, 16, 38, 0, ui.Hex("#0f172a").Alpha(0.11)}) {
+	if hover[0] != (shadowSpec{0, 16, 38, 0, s.Hex("#0f172a").Alpha(0.11)}) {
 		t.Errorf("悬停首条 = %+v", hover[0])
 	}
-	if hover[1] != (shadowSpec{0, 2, 8, 0, ui.Hex("#0f172a").Alpha(0.04)}) {
+	if hover[1] != (shadowSpec{0, 2, 8, 0, s.Hex("#0f172a").Alpha(0.04)}) {
 		t.Errorf("悬停次条 = %+v", hover[1])
 	}
 	if hover[0].Blur <= rest[0].Blur {
@@ -87,8 +87,9 @@ func TestSearchPillShadows(t *testing.T) {
 // （图标 --studio-muted #475569、悬停不变色），悬停没有任何颜色反馈。
 //
 // 取按钮矩形里最暗的像素（即图标笔画）：
-//   静息 = #64748b 以 opacity .82 压在药丸上 ≈ [127 140 159]
-//   悬停 = [2 132 199]（#0284c7 满不透明度）
+//
+//	静息 = #64748b 以 opacity .82 压在药丸上 ≈ [127 140 159]
+//	悬停 = [2 132 199]（#0284c7 满不透明度）
 func TestSectionButtonHoverTurnsBlue(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))

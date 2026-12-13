@@ -20,6 +20,7 @@ package view
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,6 +31,7 @@ type PlayerTimelineInput struct {
 	Cancel  bool // 按下被系统取消
 }
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // PlayerTimelineBind 是一条播放进度条的绑定。主窗与视频窗共用 playerTimeline
 // 的输入接线与绘制，只在 OnFrame 里跑各自的状态机：
 //
@@ -62,24 +64,28 @@ type PlayerTimelineBind struct {
 }
 
 // playerTimeline 画一条播放进度条（外观与交互同主窗播放栏）。
-func playerTimeline(c *ui.Context, b PlayerTimelineBind) ui.Element {
+func playerTimeline(b PlayerTimelineBind) ui.Element {
 	if b.Value == nil {
 		b.Value = new(float64)
 	}
 	hi := maxF64(b.Dur, 1)
-	s := ui.SliderBase(c, b.Value, 0, hi).FillWidth().Height(timelineH).
-		PaddingX(timelineInset).Label("播放进度").Step(0.1)
+	s := ui.SliderBase(b.Value, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Width(style.Fill), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
 	if b.Handle != nil {
+		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
 		s = s.Bind(b.Handle)
 	}
 	s.Disabled(b.Dur <= 0).DimDisabled(false)
 	if b.Dur <= 0 {
-		s.Opacity(progressDisabledOpacity)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		s.Style(ui.LiveOpacity(progressDisabledOpacity))
 	}
 	focusOutline(s, 0, focusStudio)
 
+	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 	_, _, held := s.Dragged()
+	// TODO(mygo 1.0): PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel
 	canceled := s.PressCanceled()
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	changed := s.Changed()
 
 	commit, next := false, *b.Value
@@ -98,9 +104,12 @@ func playerTimeline(c *ui.Context, b PlayerTimelineBind) ui.Element {
 	}
 	var skin *rangeSkin
 	if b.SkinFor != nil {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		sk := b.SkinFor(s.Hovered())
 		skin = &sk
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	rp := rangePaint{
 		Frac:         frac,
 		Dark:         b.Dark,
@@ -122,7 +131,7 @@ func playerTimeline(c *ui.Context, b PlayerTimelineBind) ui.Element {
 		}
 	})
 	if b.Bubble != nil {
-		b.Bubble.draw(c, s, b.Dur)
+		b.Bubble.draw(s, b.Dur)
 	}
 	return s
 }
@@ -137,13 +146,15 @@ type seekBubbleState struct {
 
 // draw 在进度条上方画 / 淡出时间气泡。语义见原 seekBubble：
 // 文案与位置只在悬停时更新，移开后停在最后位置淡出。
-func (st *seekBubbleState) draw(c *ui.Context, s ui.Element, dur float64) {
+func (st *seekBubbleState) draw(s ui.Element, dur float64) {
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	px, _, _ := s.PointerPosition()
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	over := s.Hovered()
 	show := over && dur > 0
 	w := s.Bounds().W
 	span := w - 2*timelineInset
-	measure := seekBubbleMeasure(c)
+	measure := seekBubbleMeasure()
 	if show && span > 0 {
 		ratio := clampF(float64((px-timelineInset)/span), 0, 1)
 		st.seekBubbleLabel = fmtTime(dur * ratio)
@@ -162,24 +173,26 @@ func (st *seekBubbleState) draw(c *ui.Context, s ui.Element, dur float64) {
 	left := st.seekBubbleLeft
 	th, tsh := textLineBox(seekBubbleFont, seekBubbleLH)
 	s.Children(func() {
-		box := ui.Box(c.Key("seek-bubble")).
-			Absolute().Left(left).Bottom(timelineH+6).
-			Width(bw).Height(seekBubbleH).Center().PassThrough().
-			Padding(seekBubblePadY, seekBubblePadX).Radius(seekBubbleRadius).
-			Background(ui.Hex("#ffffff").Alpha(0.86)).
-			Border(seekBubbleBorder, ui.Hex("#ffffff").Alpha(0.72)).
-			InsetShadow(0, 1, 1, 0, seekBubbleTopHighlight()).
-			Shadow(0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.14))
+		// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Width(bw) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Background(style.Hex("#ffffff").Alpha(0.86)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Shadow(style.Hex("#0f172a").Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		box := ui.Box().Key("seek-bubble").
+			Style(style.Position(style.Absolute), style.Left(left), style.Bottom(timelineH+6), style.Width(bw), style.Height(seekBubbleH), style.Align(style.Center), style.Justify(style.Center), style.Padding(seekBubblePadY, seekBubblePadX), style.Radius(seekBubbleRadius), style.Background(style.Hex("#ffffff").Alpha(0.86)), style.BorderWidth(seekBubbleBorder), style.BorderColor(style.Hex("#ffffff").Alpha(0.72)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: seekBubbleTopHighlight(), Inset: true}, style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.14)})).PassThrough(true)
+
 		target := float32(0)
 		if show {
 			target = 1
 		}
-		box.Opacity(box.AnimateTo("seek-bubble-fade", target, seekBubbleFadeAnim))
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
+		box.Style(ui.LiveOpacity(box.AnimateTo("seek-bubble-fade", target, seekBubbleFadeAnim)))
 		if label != "" {
 			box.Children(func() {
-				numericText(c, label).FontSize(seekBubbleFont).FontWeight(650).
+				numericText(label).FontSize(seekBubbleFont).FontWeight(650).
 					Height(th).Translate(0, tsh).
-					TextColor(ui.Hex("#0f172a"))
+					TextColor(style.Hex("#0f172a"))
 			})
 		}
 	})
@@ -283,6 +296,7 @@ const (
 	miniBusyRingSize     float32 = 16
 )
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // PlayerBarBind 是一次播放栏渲染的绑定目标快照。主窗与视频窗每帧各建一份，
 // 然后调用同一组 playerTransportItems / playerTimelineItems /
 // playerSettingsItems。字段全是值或回调，方便无头测试直接构造。
@@ -360,6 +374,7 @@ type PlayerFullScreenBind struct {
 	OnToggle func()
 }
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // PlayerHeatBind 是一条弹幕热力条的绑定。
 //
 // 主窗与视频窗用的是同一个 painter（playerHeatPainter → paintHeatBackdrop），
@@ -380,52 +395,62 @@ type PlayerHeatBind struct {
 }
 
 // playerTimeText 画一枚播放栏时间标签（主窗与视频窗同一份字号/字重/颜色）。
-func playerTimeText(c *ui.Context, t Theme, sec float64, size, width float32) {
-	numericText(c, fmtTime(sec)).FontSize(size).FontWeight(playerTimeWeight).
+func playerTimeText(t Theme, sec float64, size, width float32) {
+	numericText(fmtTime(sec)).FontSize(size).FontWeight(playerTimeWeight).
 		TextColor(playerTimeInk(t)).Width(width).Shrink(0).
 		LineHeight(18 / size).
-		TextAlign(ui.Center).Center()
+		TextAlign(style.Center).Center()
 }
 
 // playerTransportItems 画传输键：播放 + 下一集。视频窗的下一集没有目标
 // （没有换集能力）时由 CanNext=false 置灰并给说明。
 //
 // 尺寸全部来自 playerBarKeyMetrics：主窗与视频窗是同一套（42 正圆 + 32）。
-func playerTransportItems(c *ui.Context, b PlayerBarBind) {
+func playerTransportItems(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	width := m.Play
 	if b.ShowNext {
 		width += m.TransportGap + m.Key
 	}
-	ui.Row(c).Width(width).Shrink(0).Gap(m.TransportGap).AlignItems(ui.Center).Children(func() {
+	// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Gap(m.TransportGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(style.Width(width), style.NoShrink(true), style.Gap(m.TransportGap), style.Align(style.Center)).Children(func() {
 		tip := playerTip(b.Playing, b.Busy)
-		play := ui.ButtonBase(c.Key("play")).Size(m.Play, m.Play).Radius(m.PlayR).Center().
+		// TODO(mygo 1.0): .Size(m.Play) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(m.PlayR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		play := ui.ButtonBase().Key("play").Style(style.Width(m.Play), style.Height(m.Play), style.Radius(m.PlayR), style.Align(style.Center), style.Justify(style.Center)).
 			Label(tip).Tooltip(tip).Busy(b.Busy != PlayerIdle)
 		disablePlayerButton(play, !b.HasSrc)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 		playerPlaySurface(t, play, b.Playing, play.Hovered(), play.Pressed())
 		playerPressPose(play)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		playerRim(t, play, m.PlayR, false, sheenKindPlay, b.Playing, play.Hovered())
 		play.Children(func() {
 			if b.Busy != PlayerIdle {
 				// 一颗键里只放一个指示器：忙时是细圆环，闲时才是播放/暂停图标。
 				// ringSpinner 的 Loop 在「减少动态效果」下照常转（框架的既有
 				// 策略：还在转＝还在忙，见 reduce.go）。
-				ringSpinner(c, t.Blue, playerBusyRingSize, playerBusyRingStroke,
+				ringSpinner(t.Blue, playerBusyRingSize, playerBusyRingStroke,
 					"player-busy", 0, 0, 0, 0)
 				return
 			}
 			ic := pick(b.Playing, iconPause, iconPlayOne)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			ink := playerPlayInk(t, b.Playing, play.Hovered())
-			icon := ui.Icon(c, ic).Size(playIconSize, playIconSize).
-				TextColor(playerFadeColor(c, play, "player-play-ink", ink)).
-				Opacity(playerDisabledIconOpacityFor(!b.HasSrc)).
+			// TODO(mygo 1.0): .TextColor(playerFadeColor(play, "player-play-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+			icon := ui.Icon(ic).Style(style.Width(playIconSize), style.Height(playIconSize), style.TextColor(playerFadeColor(play, "player-play-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc))).
 				Translate(0.5, 0)
 			if !b.OnPanel {
 				// 玻璃播放栏才有这层白色压印；面板上它会让一颗键出现两层图标。
 				playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk)
 			}
 		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if play.Clicked() && b.OnPlay != nil {
 			b.OnPlay()
 		}
@@ -440,21 +465,27 @@ func playerTransportItems(c *ui.Context, b PlayerBarBind) {
 		// 传输键是正圆（原版 32×32 + border-radius: 999px）：圆角与描边同取
 		// playerTransportRadius，键面与 rim 不会是两种形状。
 		r := playerTransportRadius("next")
-		next := ui.ButtonBase(c.Key("next")).Size(m.Key, m.Key).Radius(r).Center().
+		// TODO(mygo 1.0): .Size(m.Key) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(r) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		next := ui.ButtonBase().Key("next").Style(style.Width(m.Key), style.Height(m.Key), style.Radius(r), style.Align(style.Center), style.Justify(style.Center)).
 			Label(nextText).Tooltip(nextText)
 		disablePlayerButton(next, !b.CanNext)
-		playerToolSurface(c, t, toolNext, next, false, next.Hovered(), next.Pressed())
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+		playerToolSurface(t, toolNext, next, false, next.Hovered(), next.Pressed())
 		playerPressPose(next)
 		playerRim(t, next, r, true, sheenKindStatic, false, false)
 		next.Children(func() {
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			ink := playerButtonInk(t, next.Hovered())
-			icon := ui.Icon(c, iconNext).Size(nextIconSize, nextIconSize).
-				TextColor(playerFadeColor(c, next, "player-next-ink", ink)).
-				Opacity(playerDisabledIconOpacityFor(!b.CanNext))
+			// TODO(mygo 1.0): .TextColor(playerFadeColor(next, "player-next-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.CanNext)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			icon := ui.Icon(iconNext).Style(style.Width(nextIconSize), style.Height(nextIconSize), style.TextColor(playerFadeColor(next, "player-next-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.CanNext)))
 			if !b.OnPanel {
 				playerIconShadowFn(icon, iconNext, 0, 1, playerIconShadowInk)
 			}
 		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if next.Clicked() && b.CanNext && b.OnNext != nil {
 			b.OnNext()
 		}
@@ -465,16 +496,16 @@ func playerTransportItems(c *ui.Context, b PlayerBarBind) {
 // 视频窗两行布局的第一行都调它；窄窗只收时间列，进度条始终在。时间列宽度与
 // 字号由 playerBarKeyMetrics 给（56 / 11）—— 固定宽度 + 等宽数字，播放时
 // 不左右跳。
-func playerTimelineItems(c *ui.Context, b PlayerBarBind) {
+func playerTimelineItems(b PlayerBarBind) {
 	m := playerBarKeyMetrics
 	if b.ShowPos {
-		playerTimeText(c, b.Theme, b.Pos, m.TimeSize, m.TimeW)
+		playerTimeText(b.Theme, b.Pos, m.TimeSize, m.TimeW)
 	}
 	colors := rangeColorsFor(b.Theme)
 	if b.TimelineColors != nil {
 		colors = *b.TimelineColors
 	}
-	playerTimeline(c, PlayerTimelineBind{
+	playerTimeline(PlayerTimelineBind{
 		Value:    b.SeekValue,
 		Dark:     b.Theme.Dark,
 		Dur:      b.Dur,
@@ -490,7 +521,7 @@ func playerTimelineItems(c *ui.Context, b PlayerBarBind) {
 		Handle:   b.TimelineHandle,
 	})
 	if b.ShowDur {
-		playerTimeText(c, b.Theme, b.Dur, m.TimeSize, m.TimeW)
+		playerTimeText(b.Theme, b.Dur, m.TimeSize, m.TimeW)
 	}
 }
 
@@ -511,18 +542,18 @@ func playerTimelineItems(c *ui.Context, b PlayerBarBind) {
 // volumeSlot / speedSlot 是**回填出口**（列元素，弹层挂在列上），所以是
 // `*ui.Element` 而不是值：`go tool mygo migrate-ui` 会建议改成值，但这里要的
 // 是「把这一帧建出来的列交回去」，传值拿不到。
-func playerSettingsItems(c *ui.Context, b PlayerBarBind, volumeSlot, speedSlot *ui.Element) {
+func playerSettingsItems(b PlayerBarBind, volumeSlot, speedSlot *ui.Element) {
 	m := playerBarKeyMetrics
-	*volumeSlot = playerSlot(c, m.ToolSlot, m.Key, func() { playerVolumeKey(c, b) })
-	*speedSlot = playerSlot(c, m.SpeedSlot, m.Key, func() { playerSpeedKey(c, b) })
+	*volumeSlot = playerSlot(m.ToolSlot, m.Key, func() { playerVolumeKey(b) })
+	*speedSlot = playerSlot(m.SpeedSlot, m.Key, func() { playerSpeedKey(b) })
 	if b.ShowEQ {
-		playerSlot(c, m.ToolSlot, m.Key, func() { playerEQKey(c, b) })
+		playerSlot(m.ToolSlot, m.Key, func() { playerEQKey(b) })
 	}
 	if b.ShowSponsor {
-		playerSlot(c, m.SponsorSlot, m.Key, func() { playerSponsorKey(c, b) })
+		playerSlot(m.SponsorSlot, m.Key, func() { playerSponsorKey(b) })
 	}
 	if b.FullScreen != nil {
-		playerSlot(c, m.ToolSlot, m.Key, func() { playerFullScreenKey(c, b) })
+		playerSlot(m.ToolSlot, m.Key, func() { playerFullScreenKey(b) })
 	}
 }
 
@@ -532,7 +563,7 @@ func playerSettingsItems(c *ui.Context, b PlayerBarBind, volumeSlot, speedSlot *
 // （playerToolSurface + playerPressPose + playerRim）；全屏时换「退出全屏」
 // 图标并给出激活态。图标取自应用那套 icon-park 定义（state.go 的
 // iconFullScreen / iconExitFullScreen），不在视频窗里另画。
-func playerFullScreenKey(c *ui.Context, b PlayerBarBind) {
+func playerFullScreenKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	fs := b.FullScreen
@@ -540,19 +571,26 @@ func playerFullScreenKey(c *ui.Context, b PlayerBarBind) {
 	if fs.Full {
 		ic, tip = iconExitFullScreen, "退出全屏"
 	}
-	btn := ui.ButtonBase(c.Key("fullscreen")).Size(m.Key, m.Key).Radius(m.KeyR).Center().
+	// TODO(mygo 1.0): .Size(m.Key) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Key("fullscreen").Style(style.Width(m.Key), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleToggleButton).Label(tip).Tooltip(tip).Checked(fs.Full)
-	playerToolSurface(c, t, toolFullScreen, btn, fs.Full, btn.Hovered(), btn.Pressed())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	playerToolSurface(t, toolFullScreen, btn, fs.Full, btn.Hovered(), btn.Pressed())
 	playerPressPose(btn)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, fs.Full, btn.Hovered())
 	btn.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ink := playerToolInk(t, toolFullScreen, fs.Full, btn.Hovered())
-		icon := ui.Icon(c, ic).Size(fullScreenIconSize, fullScreenIconSize).
-			TextColor(playerFadeColor(c, btn, "player-fullscreen-ink", ink))
+		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-fullscreen-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		icon := ui.Icon(ic).Style(style.Width(fullScreenIconSize), style.Height(fullScreenIconSize), style.TextColor(playerFadeColor(btn, "player-fullscreen-ink", ink)))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 		}
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if btn.Clicked() && fs.OnToggle != nil {
 		fs.OnToggle()
 	}
@@ -560,27 +598,33 @@ func playerFullScreenKey(c *ui.Context, b PlayerBarBind) {
 
 // playerVolumeKey 是音量列：点开音量弹层。与主窗播放栏同一颗键（尺寸 32、
 // 圆角 Radius、图标 20）。
-func playerVolumeKey(c *ui.Context, b PlayerBarBind) {
+func playerVolumeKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	set := b.Set
-	btn := ui.ButtonBase(c.Key("volume")).Size(m.Key, m.Key).Radius(m.KeyR).Center().
+	// TODO(mygo 1.0): .Size(m.Key) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Key("volume").Style(style.Width(m.Key), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleDisclosure).Label("音量").Tooltip("音量").Expanded(b.ShowVolume)
 	disablePlayerButton(btn, !b.HasSrc)
-	playerToolSurface(c, t, toolVolume, btn, b.ShowVolume, btn.Hovered(), btn.Pressed())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	playerToolSurface(t, toolVolume, btn, b.ShowVolume, btn.Hovered(), btn.Pressed())
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	muted := set.Muted || set.Volume <= 0
 	btn.Children(func() {
 		ic := volumeIconFor(muted)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ink := playerToolInk(t, toolVolume, b.ShowVolume, btn.Hovered())
-		icon := ui.Icon(c, ic).Size(volumeIconSize, volumeIconSize).
-			TextColor(playerFadeColor(c, btn, "player-volume-ink", ink)).
-			Opacity(playerDisabledIconOpacityFor(!b.HasSrc))
+		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-volume-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		icon := ui.Icon(ic).Style(style.Width(volumeIconSize), style.Height(volumeIconSize), style.TextColor(playerFadeColor(btn, "player-volume-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 		}
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if btn.Clicked() && b.OnVolumeKey != nil {
 		b.OnVolumeKey()
 	}
@@ -588,22 +632,28 @@ func playerVolumeKey(c *ui.Context, b PlayerBarBind) {
 
 // playerSpeedKey 是倍速列：显示当前倍速，点开档位菜单。宽度取令牌的
 // SpeedW（文字值键放得下 1.25x），高度与圆角与图标键同档。
-func playerSpeedKey(c *ui.Context, b PlayerBarBind) {
+func playerSpeedKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	set := b.Set
 	tip := speedTip(set.Speed)
-	btn := ui.ButtonBase(c.Key("speed")).Size(m.SpeedW, m.Key).Radius(m.KeyR).Center().
+	// TODO(mygo 1.0): .Size(m.SpeedW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Key("speed").Style(style.Width(m.SpeedW), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleDisclosure).Label(tip).Tooltip(tip).Expanded(b.ShowSpeed)
 	disablePlayerButton(btn, !b.HasSrc)
-	playerToolSurface(c, t, toolSpeed, btn, b.ShowSpeed, btn.Hovered(), btn.Pressed())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	playerToolSurface(t, toolSpeed, btn, b.ShowSpeed, btn.Hovered(), btn.Pressed())
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	btn.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ink := playerToolInk(t, toolSpeed, b.ShowSpeed, btn.Hovered())
-		numericText(c, speedLabel(set.Speed)).FontSize(11).FontWeight(700).
-			TextColor(playerFadeColor(c, btn, "player-speed-ink", ink))
+		numericText(speedLabel(set.Speed)).FontSize(11).FontWeight(700).
+			TextColor(playerFadeColor(btn, "player-speed-ink", ink))
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if btn.Clicked() && b.OnSpeedKey != nil {
 		b.OnSpeedKey()
 	}
@@ -612,91 +662,106 @@ func playerSpeedKey(c *ui.Context, b PlayerBarBind) {
 // playerEQKey 是第 7 列（34px）：音量均衡开关。只在主窗出现（视频窗的
 // ShowEQ 为 false，见 playerSettingsItems）：这颗键改的是共享设置，由主窗的
 // 监听落到 internal/media 的音频引擎。
-func playerEQKey(c *ui.Context, b PlayerBarBind) {
+func playerEQKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	set := b.Set
 	tip := eqTip(set.EQ)
 	on := set.EQ
-	btn := ui.ButtonBase(c.Key("eq")).Size(m.Wide, m.Key).Radius(m.KeyR).Center().
+	// TODO(mygo 1.0): .Size(m.Wide) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Key("eq").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleToggleButton).Label(tip).Tooltip(tip).Checked(on)
 	disablePlayerButton(btn, !b.HasSrc)
-	playerToolSurface(c, t, toolEq, btn, on, btn.Hovered(), btn.Pressed())
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	playerToolSurface(t, toolEq, btn, on, btn.Hovered(), btn.Pressed())
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	btn.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ink := playerToolInk(t, toolEq, on, btn.Hovered())
-		icon := ui.Icon(c, iconEQ).Size(eqIconSize, eqIconSize).
-			TextColor(playerFadeColor(c, btn, "player-eq-ink", ink)).
-			Opacity(playerDisabledIconOpacityFor(!b.HasSrc))
+		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-eq-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		icon := ui.Icon(iconEQ).Style(style.Width(eqIconSize), style.Height(eqIconSize), style.TextColor(playerFadeColor(btn, "player-eq-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, iconEQ, 0, 1, playerIconShadowInk)
 		}
 	})
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		set.SetEQ(!set.EQ)
-	}
+	})
 }
 
 // playerSponsorKey 是第 8 列（40px）：跳过赞助片段开关。状态点与 tooltip
 // 读共享设置里的 SponsorStatus / Count / Reason —— 视频窗与主窗同一份。
-func playerSponsorKey(c *ui.Context, b PlayerBarBind) {
+func playerSponsorKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	set := b.Set
-	btn := ui.ButtonBase(c.Key("sponsor")).Size(m.Wide, m.Key).Radius(m.KeyR).Center().
+	// TODO(mygo 1.0): .Size(m.Wide) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Key("sponsor").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleToggleButton).Label(sponsorTip()).Tooltip(sponsorTip()).Checked(set.Sponsor)
-	playerToolSurface(c, t, toolSponsor, btn, set.Sponsor, false, false)
+	playerToolSurface(t, toolSponsor, btn, set.Sponsor, false, false)
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	btn.Children(func() {
 		ink := playerToolInk(t, toolSponsor, set.Sponsor, false)
-		icon := ui.Icon(c, iconSponsor).Size(eqIconSize, eqIconSize).
-			TextColor(playerFadeColor(c, btn, "player-sponsor-ink", ink))
+		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-sponsor-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		icon := ui.Icon(iconSponsor).Style(style.Width(eqIconSize), style.Height(eqIconSize), style.TextColor(playerFadeColor(btn, "player-sponsor-ink", ink)))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, iconSponsor, 0, 1, playerIconShadowInk)
 		}
-		dot := ui.Box(c).Size(6, 6).Radius(RadiusPill).Absolute().Right(3).Top(3).
-			Background(sponsorDotColor(set.SponsorStatus)).
-			Border(1, ui.Hex("#ffffff").Alpha(0.75)).
+		// TODO(mygo 1.0): .Background(sponsorDotColor(set.SponsorStatus)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		dot := ui.Box().Style(style.Width(6), style.Height(6), style.Radius(RadiusPill), style.Position(style.Absolute), style.Right(3), style.Top(3), style.Background(sponsorDotColor(set.SponsorStatus)), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.75))).
 			Tooltip(sponsorStatusTitle(set.SponsorStatus,
 				pick(set.Sponsor, set.SponsorCount, 0), set.SponsorReason))
 		dot.PassThrough()
 	})
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		set.SetSponsor(!set.Sponsor)
-	}
+	})
 }
 
 // ---------------------------------------------------------------- 弹层
 
 // playerSpeedPopover 是倍速弹层（主窗与视频窗共用）。columns > 0 时按网格
 // 排（视频窗窄，7 个档位一行放不下）；0 表示主窗那一条横排。
-func playerSpeedPopover(c *ui.Context, t Theme, set *PlayerSettings, show *bool, anchor ui.Element, columns int, justOpened bool) ui.Element {
+func playerSpeedPopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, columns int, justOpened bool) ui.Element {
 	var panel ui.Element
 	if columns > 0 {
-		panel = ui.Column(c)
+		panel = ui.Column()
 	} else {
-		panel = ui.Row(c)
+		panel = ui.Row()
 	}
-	panel = panel.AttachTo(anchor, ui.AnchorLeft, ui.AnchorRight).
+	// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
+	panel = panel.AttachTo(anchor, style.AnchorLeft, style.AnchorRight).
 		Margin(0, speedPopoverEdgeGap, 0, 0).
 		Padding(4).Gap(2).Radius(speedPopoverRadius).
-		Shadow(0, pick[float32](t.Dark, 10, 8), 24, 0, ui.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))).
-		AlignItems(ui.Center)
+		Shadow(0, pick[float32](t.Dark, 10, 8), 24, 0, style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))).
+		AlignItems(style.Center)
 	panel = playerPopoverMaterial(t, panel,
-		playerPopoverBorder(t, ui.Hex("#ffffff").Alpha(0.72)),
-		playerPopoverVeil(t, ui.Hex("#ffffff").Alpha(0.82)), speedPopoverBlur)
+		playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72)),
+		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.82)), speedPopoverBlur)
 	panel = applyInsetShadows(panel, playerPopoverInsets(t))
 	panel = popoverGlass(panel, speedPopoverRadius, speedPopoverSheen(t))
 	// 打开它的那一次点击会落在弹层之外（弹层这一帧才建出来），不能当成
 	// 「点外面关闭」，否则一开就关（justOpened 由调用方按点击前的状态给）。
+	// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 	if !justOpened && panel.PressedOutside() && show != nil {
 		*show = false
 	}
 	panel.Children(func() {
 		build := func(opt float64) {
-			playerSpeedOption(c, t, set, opt, func() {
+			playerSpeedOption(t, set, opt, func() {
 				set.SetSpeed(opt)
 				if show != nil {
 					*show = false
@@ -710,13 +775,14 @@ func playerSpeedPopover(c *ui.Context, t Theme, set *PlayerSettings, show *bool,
 			return
 		}
 		// 网格：每行 columns 个，行内仍用主窗那颗档位胶囊。
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := 0; i < len(speedOptions); i += columns {
 			end := i + columns
 			if end > len(speedOptions) {
 				end = len(speedOptions)
 			}
 			row := speedOptions[i:end]
-			ui.Row(c).Gap(2).Children(func() {
+			ui.Row().Style(style.Gap(2)).Children(func() {
 				for _, opt := range row {
 					build(opt)
 				}
@@ -727,72 +793,76 @@ func playerSpeedPopover(c *ui.Context, t Theme, set *PlayerSettings, show *bool,
 }
 
 // playerSpeedOption 画一颗倍速档位胶囊（原版 .player-speed-option）。
-func playerSpeedOption(c *ui.Context, t Theme, set *PlayerSettings, opt float64, onPick func()) {
+func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func()) {
 	active := abs(opt-set.Speed) < 0.001
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("rate-%v", opt))).
-		MinWidth(36).Padding(4, 8).Radius(8).
-		Center().Label(speedLabel(opt))
+	b := ui.ButtonBase().Key(fmt.Sprintf("rate-%v", opt)).
+		Style(style.MinWidth(36), style.Padding(4, 8), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).Label(speedLabel(opt))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case active:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(t.Blue.Alpha(0.16))
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(t.Blue.Alpha(0.10))
 	}
 	b.Children(func() {
-		numericText(c, speedLabel(opt)).FontSize(11).FontWeight(650).
+		numericText(speedLabel(opt)).FontSize(11).FontWeight(650).
 			TextColor(pick(active, t.Blue, playerSpeedOptionInk(t)))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		onPick()
-	}
+	})
 }
 
 // playerVolumePopover 是音量弹层（主窗与视频窗共用）：静音键 + 音量条。
 // onRelease 在拖动提交时调用一次（落盘），held 是各自的「上一帧是否按住」。
-func playerVolumePopover(c *ui.Context, t Theme, set *PlayerSettings, show *bool, anchor ui.Element, held *bool, justOpened bool, onRelease func()) ui.Element {
+func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, held *bool, justOpened bool, onRelease func()) ui.Element {
 	lift := playerPopoverLiftSpec(t)
-	panel := ui.Row(c).AttachTo(anchor, ui.AnchorLeft, ui.AnchorRight).
-		Margin(0, volumePopoverEdgeGap, 0, 0).Width(volumePopoverW).Height(volumePopoverH).
-		Padding(0, volumePopoverPadR, 0, volumePopoverPadL).Radius(volumePopoverRadius).
-		Shadow(lift.X, lift.Y, lift.Blur, lift.Spread, lift.C).Gap(volumePopoverGap).
-		AlignItems(ui.Center)
+	// TODO(mygo 1.0): .Shadow(lift.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
+	panel := ui.Row().AttachTo(anchor, style.AnchorLeft, style.AnchorRight).
+		Style(style.Margin(0, volumePopoverEdgeGap, 0, 0), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
 	panel = playerPopoverMaterial(t, panel,
 		playerPopoverBorder(t, t.GlassBorder),
-		playerPopoverVeil(t, ui.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
+		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
 	panel = applyInsetShadows(panel, playerPopoverInsets(t))
 	panel = popoverGlass(panel, volumePopoverRadius, volumePopoverSheen(t))
+	// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
 	panel.TransformOrigin(1, 0.5)
-	if tr, ok := volumePopoverEnter(c); ok {
+	if tr, ok := volumePopoverEnter(); ok {
+		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 		panel.Transition(tr)
 	}
+	// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
 	if !justOpened && panel.PressedOutside() && show != nil {
 		*show = false
 	}
 	panel.Children(func() {
 		muted := set.Muted || set.Volume <= 0
-		mute := ui.ButtonBase(c.Key("volume-mute")).Size(volumeMuteSize, volumeMuteSize).
-			Radius(RadiusSmall).
-			Center().Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
+		mute := ui.ButtonBase().Key("volume-mute").Style(style.Width(volumeMuteSize), style.Height(volumeMuteSize), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
 			Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)
 		playerMuteSurface(t, mute, muted)
 		playerPressPose(mute)
 		playerRim(t, mute, RadiusSmall, false, sheenKindStatic, false, false)
 		mute.Children(func() {
 			ic := volumeIconFor(muted)
-			icon := ui.Icon(c, ic).Size(16, 16).
-				TextColor(playerMuteInk(t, muted))
+			// TODO(mygo 1.0): .TextColor(playerMuteInk(t, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(t, muted)))
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 		})
-		if mute.Clicked() {
+		mute.OnClick(func() {
 			set.ToggleMute()
-		}
+		})
 
 		v := set.Volume
-		sl := ui.SliderBase(c, &v, 0, 1).Grow(1).Height(timelineH).
-			PaddingX(timelineInset).Label("音量滑块")
+		// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
+		sl := ui.SliderBase(&v, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量滑块")
 		focusOutline(sl, 0, focusStudio)
+		// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 		_, _, drag := sl.Dragged()
 		sl.Draw(func(p *ui.Painter, r ui.Rect) {
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			paintRangeBar(p, r, rangePaint{
 				Frac:    float32(v),
 				Hovered: sl.Hovered(),
@@ -802,6 +872,7 @@ func playerVolumePopover(c *ui.Context, t Theme, set *PlayerSettings, show *bool
 				Geom:    volumeGeom,
 			})
 		})
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if sl.Changed() {
 			set.SetVolume(v)
 		}

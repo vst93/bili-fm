@@ -24,7 +24,7 @@ func TestIconComponentSizes(t *testing.T) {
 	// 内容操作行只在「有曲目」时存在：真空态（Info 与 Track 都为空）现在
 	// 不画这一排占位按钮（见 videoInfo / emptyInfo）。
 	a.Track = &Track{Bvid: "BV1", Title: "标题"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 
 	// 内容操作行（.video-content-actions）：34×34。
 	for _, label := range []string{"浏览器打开", "视频播放", "弹幕、评论、章节与字幕", "点赞", "投币(2个)", "取消收藏"} {
@@ -64,7 +64,7 @@ func TestPlayerBarButtonSizes(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Cid: 1, Title: "t"}
-	tst := ui.NewTester(func(c *ui.Context) { a.playerBar(c) }, 800, 200)
+	tst := ui.NewTester(func() { a.playerBar() }, 800, 200)
 
 	cases := []struct {
 		label string

@@ -19,6 +19,7 @@ import "github.com/egoist/mygo/ui"
 // 另外唱片自转的**目标角**每帧都在变（AnimatePose 在 ReduceMotion 下会瞬移到
 // 目标，于是变成一秒一跳），原版是 `.record-disc { animation: none }`，所以
 // 也得在目标角上单独处理（见 discTargetAngle / App.resetDisc）。
-func reduceMotion(c *ui.Context) bool {
+func reduceMotion() bool {
+	c := ui.Current()
 	return c.Preferences().ReduceMotion
 }

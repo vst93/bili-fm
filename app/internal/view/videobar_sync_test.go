@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,9 +35,10 @@ import (
 func videoSyncProbe(t *testing.T, ch *VideoChrome, w, h int) (*ui.Tester, **ui.Context) {
 	t.Helper()
 	var ctx *ui.Context
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		ctx = c
-		ch.View(c)
+		ch.View()
 	}, w, h)
 	tt.Frame()
 	// 两帧：热力的轨道矩形读的是已提交那一帧的布局。
@@ -303,15 +305,18 @@ func iconMaskGeometry(t *testing.T) {
 func refIconSilhouette(t *testing.T, ic *ui.SVG, size float32) silhouette {
 	t.Helper()
 	th := ThemeFor(PeriodAt(12))
-	under := ui.RGB(0, 0, 0) // 控件条压在画面上：画面留黑
+	under := style.RGB(0, 0, 0) // 控件条压在画面上：画面留黑
 	panel := composite(videoBarFill(th), under)
 	box := int(size) + 4
 	var boxRect ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(th.uiTheme())
-		ui.Box(c).Fill().Background(panel).Children(func() {
+		// TODO(mygo 1.0): .Background(panel) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(panel)).Children(func() {
 			boxRect = ui.Rect{X: 0, Y: 0, W: float32(box), H: float32(box)}
-			ui.Icon(c, ic).Size(size, size).TextColor(th.Muted)
+			// TODO(mygo 1.0): .TextColor(th.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(th.Muted))
 		})
 	}, box, box)
 	tt.Frame()
@@ -326,12 +331,12 @@ func iconSilhouette(img *image.RGBA, r ui.Rect) silhouette {
 		return out
 	}
 	c := img.RGBAAt(int(r.X)+2, int(r.Y)+2)
-	bg := lum01(ui.RGB(c.R, c.G, c.B))
+	bg := lum01(style.RGB(c.R, c.G, c.B))
 	ink := bg
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
 			cc := img.RGBAAt(x, y)
-			if v := lum01(ui.RGB(cc.R, cc.G, cc.B)); v < ink {
+			if v := lum01(style.RGB(cc.R, cc.G, cc.B)); v < ink {
 				ink = v
 			}
 		}
@@ -342,7 +347,7 @@ func iconSilhouette(img *image.RGBA, r ui.Rect) silhouette {
 	for y := 0; y < int(r.H); y++ {
 		for x := 0; x < int(r.W); x++ {
 			cc := img.RGBAAt(int(r.X)+x, int(r.Y)+y)
-			v := lum01(ui.RGB(cc.R, cc.G, cc.B))
+			v := lum01(style.RGB(cc.R, cc.G, cc.B))
 			out.on[y*int(r.W)+x] = (bg-v)/(bg-ink) > 0.5
 		}
 	}
@@ -355,7 +360,7 @@ type silhouette struct {
 	on   []bool
 }
 
-func lum01(c ui.Color) float64 {
+func lum01(c style.Color) float64 {
 	return (0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)) / 255
 }
 
@@ -405,13 +410,13 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 	}
 
 	// —— 反证：同一份共享代码，把 OnPanel 关掉就会画第二层（玻璃播放栏的行为）。
-	vidTT2 := ui.NewTester(func(c *ui.Context) {
-		b := ch.videoPlayerBind(c, ch.Theme, videoChromeLayoutFor(900), false)
+	vidTT2 := ui.NewTester(func() {
+		b := ch.videoPlayerBind(ch.Theme, videoChromeLayoutFor(900), false)
 		b.OnPanel = false
-		ui.Row(c).Padding(0, 12).Gap(8).Children(func() {
-			playerTransportItems(c, b)
+		ui.Row().Style(style.Padding(0, 12), style.Gap(8)).Children(func() {
+			playerTransportItems(b)
 			var v, s ui.Element
-			playerSettingsItems(c, b, &v, &s)
+			playerSettingsItems(b, &v, &s)
 		})
 	}, 900, 120)
 	calls = 0
@@ -772,18 +777,18 @@ func absF32(v float32) float32 {
 // 它是 TestVideoBarSingleIconLayerOnHover 那条「图标几何不变」断言的灵敏度
 // 依据 —— 判据不灵敏的话，那条断言等于没写。
 func TestSilhouetteBoundsCatchesTwoIcons(t *testing.T) {
-	one := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(40, 30).Children(func() {
-			ui.Icon(c, iconPause).Size(16, 16).TextColor(ui.Hex("#0f172a"))
+	one := ui.NewTester(func() {
+		ui.Box().Style(style.Width(40), style.Height(30)).Children(func() {
+			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
 		})
 	}, 40, 30)
 	one.Frame()
 	_, _, w1, h1 := silhouetteBounds(iconSilhouette(one.Image(), ui.Rect{X: 0, Y: 0, W: 40, H: 30}))
 
-	two := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Size(40, 30).Children(func() {
-			ui.Icon(c, iconPause).Size(16, 16).TextColor(ui.Hex("#0f172a"))
-			ui.Icon(c, iconPause).Size(16, 16).TextColor(ui.Hex("#0f172a"))
+	two := ui.NewTester(func() {
+		ui.Row().Style(style.Width(40), style.Height(30)).Children(func() {
+			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
+			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
 		})
 	}, 40, 30)
 	two.Frame()

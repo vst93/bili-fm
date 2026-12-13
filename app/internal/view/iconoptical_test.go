@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -76,10 +77,10 @@ func iconForLabel(t *testing.T, label string) *ui.SVG {
 // iconRenderedInk 在一个受控白底上单渲染一枚图标，返回墨迹的宽高 —— 用来对照
 // 「元素写多少 px」与「字形实际画多大」。
 func iconRenderedInk(ic *ui.SVG, size float32) (int, int) {
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Icon(c, ic).Size(size, size).TextColor(ui.Hex("#475569")).
-			Absolute().Left(20).Top(20)
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Icon(ic).Style(s.Width(size), s.Height(size), s.TextColor(s.Hex("#475569")), s.Position(s.Absolute), s.Left(20), s.Top(20))
 	}, 64, 64, 1)
 	x0, x1 := 999, -1
 	y0, y1 := 999, -1

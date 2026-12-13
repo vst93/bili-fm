@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -41,12 +42,12 @@ func TestPlayerFadeAnimTokens(t *testing.T) {
 // 直接铺目标色会当帧跳到新值。与墙钟无关（只取换目标后的第一帧，
 // Tester.Frame 会 settle 到动画结束，但收集到的第 0 个样本就是那一帧）。
 func TestPlayerFadeColorTransitions(t *testing.T) {
-	colA, colB := ui.Hex("#334155"), ui.Hex("#0284c7")
+	colA, colB := s.Hex("#334155"), s.Hex("#0284c7")
 	cur := colA
-	var samples []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		samples = append(samples, playerFadeColor(c, b, "probe", cur))
+	var samples []s.Color
+	tt := ui.NewTester(func() {
+		b := ui.Box()
+		samples = append(samples, playerFadeColor(b, "probe", cur))
 	}, 60, 60)
 	tt.Frame()
 	if len(samples) == 0 {

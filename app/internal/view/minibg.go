@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,8 +41,8 @@ var miniBgBlooms = []miniBgBloom{
 
 // 背景最底层的 linear-gradient(145deg, #fbfdff 0%, #f3f8fb 100%)。
 var (
-	miniBgFrom = ui.Hex("#fbfdff")
-	miniBgTo   = ui.Hex("#f3f8fb")
+	miniBgFrom = s.Hex("#fbfdff")
+	miniBgTo   = s.Hex("#f3f8fb")
 )
 
 // linearT 返回盒坐标 (x,y) 在 w×h 盒内 CSS `linear-gradient(<deg>deg, …)`
@@ -128,11 +129,13 @@ func miniBgPixels(w, h int) *image.NRGBA {
 // 烘成 400×155 的位图，白占 248KB 常驻内存，窗口尺寸一变还要重算。两条光晕
 // 都是 `circle at …`（正圆，默认 farthest-corner），正好对上框架的 RadialGradient
 // ——Radius 传 0 就是 farthest-corner，Center 是盒子的比例。
-func (a *App) miniBackground(c *ui.Context) {
-	ui.Box(c).Absolute().Fill().PassThrough().
-		LinearGradient(ui.LinearGradient{Angle: 145, Stops: miniBgBaseStops})
+func (a *App) miniBackground() {
+	ui.Box().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), ui.GradientFill(ui.LinearGradient{Angle: 145, Stops: miniBgBaseStops})).PassThrough(true)
+
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := range miniBgBloomGradients {
-		ui.Box(c).Absolute().Fill().PassThrough().RadialGradient(miniBgBloomGradients[i])
+		// TODO(mygo 1.0): .RadialGradient(miniBgBloomGradients[i]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.GradientFill(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Position(s.Absolute), s.Width(s.Fill), s.Height(s.Fill), ui.GradientFill(miniBgBloomGradients[i])).PassThrough(true)
 	}
 }
 
@@ -144,7 +147,7 @@ var (
 	miniBgBloomGradients = func() []ui.RadialGradient {
 		out := make([]ui.RadialGradient, len(miniBgBlooms))
 		for i, bl := range miniBgBlooms {
-			col := ui.RGBA(to8(bl.r/255), to8(bl.g/255), to8(bl.b/255), bl.alpha)
+			col := s.RGBA(to8(bl.r/255), to8(bl.g/255), to8(bl.b/255), bl.alpha)
 			clear := col.Alpha(0)
 			out[i] = ui.RadialGradient{
 				Center: ui.Point{X: bl.cx, Y: bl.cy},

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,7 +103,7 @@ func TestPlayerBarTopBorderUnderChildren(t *testing.T) {
 	if !a.Theme.HighContrast {
 		t.Fatal("高对比偏好没有生效（Shell 里 Theme 被时段基态重置？）")
 	}
-	if a.Theme.PlayerBorder == ui.Hex("#ffffff").Alpha(0.72) {
+	if a.Theme.PlayerBorder == s.Hex("#ffffff").Alpha(0.72) {
 		t.Fatal("高对比下 PlayerBorder 仍是浅色白 .72，测不出差异")
 	}
 	bar, ok := tst.Find("播放进度")

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,7 +26,7 @@ func partsHeaderProbe(t *testing.T) (*App, *ui.Tester) {
 	}}
 	a.Track = &Track{Bvid: "BV1", Cid: 11, Title: "标题"}
 	a.Drawer = DrawerParts
-	return a, settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700))
+	return a, settleTester(ui.NewTester(func() { a.Shell() }, 1000, 700))
 }
 
 // TestDrawerHeaderNoHoverLift 表头小键悬停**不上浮**：原版这条规则没有
@@ -105,7 +106,7 @@ func TestPartsAddAllTooltip(t *testing.T) {
 // TestPartsAddAllInk 钉住「全部添加」键的图标 / 文字色（原版 pageList.tsx
 // 的 AddOne fill="#666" + span 继承；此前误用抽屉表头通用的 #475569）。
 func TestPartsAddAllInk(t *testing.T) {
-	if partsAddAllInk != ui.Hex("#666666") {
+	if partsAddAllInk != s.Hex("#666666") {
 		t.Errorf("「全部添加」图标色 = %v，应为 #666666（原版 AddOne fill=#666）", partsAddAllInk)
 	}
 }

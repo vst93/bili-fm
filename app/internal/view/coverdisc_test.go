@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,35 +19,35 @@ import (
 // 也没有蓝色光晕。这个测试锁住三态。
 func TestCoverSurfaceStyle(t *testing.T) {
 	base := coverSurfaceFor(false, false)
-	if base.Inset != ui.Hex("#ffffff").Alpha(0.10) {
+	if base.Inset != s.Hex("#ffffff").Alpha(0.10) {
 		t.Errorf("常态内描边 = %v，应为白 .10", base.Inset)
 	}
 	if base.Dy != 8 || base.Blur != 24 {
 		t.Errorf("常态投影 = %v/%v，应为 0 8 24", base.Dy, base.Blur)
 	}
-	if base.Outer != ui.Hex("#0f172a").Alpha(0.10) {
+	if base.Outer != s.Hex("#0f172a").Alpha(0.10) {
 		t.Errorf("常态投影色 = %v，应为 #0f172a .10", base.Outer)
 	}
 
 	hover := coverSurfaceFor(false, true)
-	if hover.Inset != ui.Hex("#ffffff").Alpha(0.15) {
+	if hover.Inset != s.Hex("#ffffff").Alpha(0.15) {
 		t.Errorf("悬停内描边 = %v，应为白 .15", hover.Inset)
 	}
 	if hover.Dy != 12 || hover.Blur != 32 {
 		t.Errorf("悬停投影 = %v/%v，应为 0 12 32", hover.Dy, hover.Blur)
 	}
-	if hover.Outer != ui.Hex("#0ea5e9").Alpha(0.12) {
+	if hover.Outer != s.Hex("#0ea5e9").Alpha(0.12) {
 		t.Errorf("悬停投影色 = %v，应为 #0ea5e9 .12", hover.Outer)
 	}
 
 	play := coverSurfaceFor(true, false)
-	if play.Inset != ui.Hex("#ffffff").Alpha(0.15) {
+	if play.Inset != s.Hex("#ffffff").Alpha(0.15) {
 		t.Errorf("播放中内描边 = %v，应为白 .15", play.Inset)
 	}
 	if play.Dy != 12 || play.Blur != 36 {
 		t.Errorf("播放中投影 = %v/%v，应为 0 12 36", play.Dy, play.Blur)
 	}
-	if play.Outer != ui.Hex("#0ea5e9").Alpha(0.16) {
+	if play.Outer != s.Hex("#0ea5e9").Alpha(0.16) {
 		t.Errorf("播放中投影色 = %v，应为 #0ea5e9 .16", play.Outer)
 	}
 
@@ -65,7 +66,7 @@ func coverProbe(t *testing.T, mode string, playing bool) *ui.Tester {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	giveDarkCover(a)
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	return tst
 }

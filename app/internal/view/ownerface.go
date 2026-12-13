@@ -3,6 +3,7 @@ package view
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,28 +51,28 @@ func ownerFacePaintFor(hovered bool) ownerFacePaint {
 		return ownerFacePaint{
 			Scale: 1.06,
 			Shadows: []shadowSpec{
-				{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.30)}, // 蓝环 .3
-				{0, 8, 18, 0, ui.Hex("#0ea5e9").Alpha(0.18)}, // 蓝影 .18
+				{0, 0, 0, 1, s.Hex("#0ea5e9").Alpha(0.30)},  // 蓝环 .3
+				{0, 8, 18, 0, s.Hex("#0ea5e9").Alpha(0.18)}, // 蓝影 .18
 			},
 		}
 	}
 	return ownerFacePaint{
 		Scale: 1,
 		Shadows: []shadowSpec{
-			{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.18)}, // 蓝环 .18
-			{0, 4, 12, 0, shadowInk.Alpha(0.10)},        // 墨影 .1
+			{0, 0, 0, 1, s.Hex("#0ea5e9").Alpha(0.18)}, // 蓝环 .18
+			{0, 4, 12, 0, shadowInk.Alpha(0.10)},       // 墨影 .1
 		},
 	}
 }
 
 // ownerFaceBorder 是头像的 1.5px 白 .7 描边（原版 #video-owner-face）。
-func ownerFaceBorder() ui.Color { return ui.Hex("#ffffff").Alpha(0.70) }
+func ownerFaceBorder() s.Color { return s.Hex("#ffffff").Alpha(0.70) }
 
 // ownerFaceFocusShadows 是头像拿到键盘焦点时的 box-shadow（原版
 // `#video-owner-face:focus-visible`）：2px 蓝环 + 淡墨影，整组替换悬停那两道。
 func ownerFaceFocusShadows() []shadowSpec {
 	return []shadowSpec{
-		{0, 0, 0, 2, ui.Hex("#0284c7")},      // 0 0 0 2px var(--studio-blue)
+		{0, 0, 0, 2, s.Hex("#0284c7")},       // 0 0 0 2px var(--studio-blue)
 		{0, 4, 12, 0, shadowInk.Alpha(0.10)}, // 0 4px 12px rgba(15,23,42,.1)
 	}
 }
@@ -111,9 +112,9 @@ func ownerGlassGradient() ui.LinearGradient {
 	return ui.LinearGradient{
 		Angle: 180,
 		Stops: []ui.GradientStop{
-			{Color: ui.Hex("#ffffff").Alpha(0.22), At: 0},
-			{Color: ui.Hex("#ffffff").Alpha(0.06), At: 0.45},
-			{Color: ui.Hex("#0ea5e9").Alpha(0.06), At: 1},
+			{Color: s.Hex("#ffffff").Alpha(0.22), At: 0},
+			{Color: s.Hex("#ffffff").Alpha(0.06), At: 0.45},
+			{Color: s.Hex("#0ea5e9").Alpha(0.06), At: 1},
 		},
 	}
 }
@@ -123,12 +124,16 @@ func ownerGlassGradient() ui.LinearGradient {
 // 外加原版两道 inset（上缘白高光、下缘墨影，画在渐变之上）。
 //
 // 声明成 var 便于测试换桩退回旧的两层画法做反证。
-var ownerGlassOverlay = func(c *ui.Context, hovered bool) {
-	glass := ui.Box(c).Absolute().Left(0).Top(0).
-		Size(ownerGlassSize, ownerGlassSize).Radius(RadiusPill).PassThrough()
-	glass.Opacity(glass.AnimateTo("owner-glass-fade",
-		ownerGlassOpacity(hovered), ownerGlassFadeAnim))
+var ownerGlassOverlay = func(hovered bool) {
+	glass := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(ownerGlassSize), s.Height(ownerGlassSize), s.Radius(RadiusPill)).PassThrough(true)
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
+	glass.Style(ui.LiveOpacity(glass.AnimateTo("owner-glass-fade",
+		ownerGlassOpacity(hovered), ownerGlassFadeAnim)))
+	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
 	glass.LinearGradient(ownerGlassGradient())
-	glass.InsetShadow(0, 1, 2, 0, ui.Hex("#ffffff").Alpha(0.60))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	glass.InsetShadow(0, 1, 2, 0, s.Hex("#ffffff").Alpha(0.60))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	glass.InsetShadow(0, -1, 2, 0, shadowInk.Alpha(0.08))
 }

@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,9 +37,9 @@ func nearEq(got, want float32) bool {
 // （共用 timeTextAt）的元素盒高都必须是原版 line-height 的 18px。
 func TestPlayerTimeLineBox(t *testing.T) {
 	a := NewApp(func() {})
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			a.timeText(c, 754)
+	tst := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			a.timeText(754)
 		})
 	}, 140, 40)
 	tst.Frame()
@@ -51,9 +52,9 @@ func TestPlayerTimeLineBox(t *testing.T) {
 	}
 
 	// mini：字号 9、列宽 44，行高覆写不变（body.mini-mode 那条）。
-	mst := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			a.timeTextAt(c, 754, 9, 44)
+	mst := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			a.timeTextAt(754, 9, 44)
 		})
 	}, 100, 40)
 	mst.Frame()
@@ -73,10 +74,11 @@ func TestSpeedOptionCapsuleAutoHeight(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Speed = 1.0
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme()) // 与生产一致：档位胶囊画在设过主题的 Shell 里
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			playerSpeedOption(c, a.Theme, &a.PlayerSettings, 1.25, func() {})
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			playerSpeedOption(a.Theme, &a.PlayerSettings, 1.25, func() {})
 		})
 	}, 200, 60)
 	tst.Frame()

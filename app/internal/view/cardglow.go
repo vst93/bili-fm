@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,9 +26,9 @@ import (
 // 本轮改为**逐像素烘一张位图**（radialGradientBitmap）：渐变径向对称，烘一张
 // 单位圆、画的时候按目标半径拉伸，与 CSS 的 radial-gradient 逐像素等价。
 var cardGlowStops = []gradStop{
-	{0, ui.RGBA(255, 255, 255, 0.6)},
-	{0.4, ui.RGBA(125, 211, 252, 0.2)},
-	{0.7, ui.RGBA(125, 211, 252, 0)},
+	{0, style.RGBA(255, 255, 255, 0.6)},
+	{0.4, style.RGBA(125, 211, 252, 0.2)},
+	{0.7, style.RGBA(125, 211, 252, 0)},
 }
 
 const (
@@ -151,19 +152,19 @@ func paintCardGlowAlpha(p *ui.Painter, box ui.Rect, px, py, opacity float32) {
 // 只有子元素自己的反馈，整卡不压不亮，和原版差异明显。
 var (
 	cardPressBaseStops = []ui.GradientStop{
-		{Color: ui.Hex("#ffffff").Alpha(0.52), At: 0},
-		{Color: ui.Hex("#ffffff").Alpha(0.32), At: 0.54},
-		{Color: ui.Hex("#e2f2fb").Alpha(0.42), At: 1},
+		{Color: style.Hex("#ffffff").Alpha(0.52), At: 0},
+		{Color: style.Hex("#ffffff").Alpha(0.32), At: 0.54},
+		{Color: style.Hex("#e2f2fb").Alpha(0.42), At: 1},
 	}
 	// 左上白高光（radial at 18% 10%，34% 处收干净）。
 	cardPressTopStops = []gradStop{
-		{0, ui.Hex("#ffffff").Alpha(0.70)},
-		{0.34, ui.Hex("#ffffff").Alpha(0)},
+		{0, style.Hex("#ffffff").Alpha(0.70)},
+		{0.34, style.Hex("#ffffff").Alpha(0)},
 	}
 	// 右下的天蓝反光（radial at 86% 88%，38% 处收干净）。
 	cardPressBottomStops = []gradStop{
-		{0, ui.Hex("#0ea5e9").Alpha(0.13)},
-		{0.38, ui.Hex("#0ea5e9").Alpha(0)},
+		{0, style.Hex("#0ea5e9").Alpha(0.13)},
+		{0.38, style.Hex("#0ea5e9").Alpha(0)},
 	}
 )
 
@@ -173,9 +174,9 @@ const cardPressScale = 0.985
 // cardPressPaint 是按下态这一帧的底色与投影（原版同一条 :active 规则）。
 type cardPressPaint struct {
 	Stops  []ui.GradientStop
-	Inset  ui.Color // inset 0 1px 0 白 .84
-	Ring   ui.Color // 0 0 0 2px 天蓝 .16
-	Shadow ui.Color // 0 4px 12px 墨 .10
+	Inset  style.Color // inset 0 1px 0 白 .84
+	Ring   style.Color // 0 0 0 2px 天蓝 .16
+	Shadow style.Color // 0 4px 12px 墨 .10
 }
 
 // cardPressGradient 是按下态的线性底（原版 145° 三段渐变）。
@@ -186,9 +187,9 @@ func cardPressGradient() ui.LinearGradient {
 func cardPressPaintFor() cardPressPaint {
 	return cardPressPaint{
 		Stops:  cardPressBaseStops,
-		Inset:  ui.Hex("#ffffff").Alpha(0.84),
-		Ring:   ui.Hex("#0ea5e9").Alpha(0.16),
-		Shadow: ui.Hex("#0f172a").Alpha(0.10),
+		Inset:  style.Hex("#ffffff").Alpha(0.84),
+		Ring:   style.Hex("#0ea5e9").Alpha(0.16),
+		Shadow: style.Hex("#0f172a").Alpha(0.10),
 	}
 }
 
@@ -240,12 +241,13 @@ func cardSurface(box ui.Element, pressed bool, px, py, glow float32) {
 //
 // 所以这里只把「渐显 / 渐隐」的**时长**收到 0（当帧到位，符合「减少动态效果」
 // 的本意），光晕本身照画。这比原版保守一点，但符合用户明确的诉求。
-func (a *App) cardGlowLayer(c *ui.Context, box ui.Element, key string, hovered, pressed, locked bool) {
+func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked bool) {
 	// 滚动锁期间不给新卡挂层：只保留进入滚动前最后悬停的那张，让它按
 	// 120ms 渐隐；否则卡片在指针下滑过时会逐张亮/灭。
 	if locked && a.cardGlowKey != key {
 		return
 	}
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	px, py, over := box.PointerPosition()
 	entered := over && !locked && a.cardGlowKey != key
 	if over && !locked {
@@ -257,6 +259,7 @@ func (a *App) cardGlowLayer(c *ui.Context, box ui.Element, key string, hovered, 
 	if entered {
 		// 指针刚进入这张卡：把通道种到 0，整层从 0 渐显（AnimateTo 第一次
 		// 调用会直接返回目标值，不种就会「第一次悬停瞬亮、之后才渐显」）。
+		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 		box.Jump("card-glow", 0)
 	}
 	want := float32(0)
@@ -265,9 +268,10 @@ func (a *App) cardGlowLayer(c *ui.Context, box ui.Element, key string, hovered, 
 	}
 	// 减少动态效果：淡入淡出当帧到位（不播 120ms 动画），但光晕照画。
 	anim := cardGlowFadeAnim
-	if reduceMotion(c) {
+	if reduceMotion() {
 		anim = ui.Animation{}
 	}
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	glow := box.AnimateTo("card-glow", want, anim)
 	if want == 0 && glow < 0.01 {
 		// 淡出结束：放掉这条记录，这张卡不再挂 Draw，也不再请帧。

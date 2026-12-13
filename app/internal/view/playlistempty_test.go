@@ -41,7 +41,7 @@ func emptyStateRects(t *testing.T, winW, winH int) (l1, l2 ui.Rect) {
 	a.LoggedIn = true
 	a.Drawer = DrawerPlaylist
 	a.PlaylistTab = ListUser
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, winW, winH)
+	tt := ui.NewTester(func() { a.Shell() }, winW, winH)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 
@@ -109,7 +109,7 @@ func TestPlaylistEmptySeriesTabCentered(t *testing.T) {
 	a.LoggedIn = true
 	a.Drawer = DrawerPlaylist
 	a.PlaylistTab = ListSeries
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	r, ok := tt.Find("合集列表为空（在合集里点「播放全部」加载）")
 	if !ok {
 		t.Fatal("找不到合集 tab 的空态文案")

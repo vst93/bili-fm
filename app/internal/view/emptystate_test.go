@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,7 +14,7 @@ func TestEmptyStyleFor(t *testing.T) {
 	if tip.MinHeight != 160 || tip.PadY != 24 || tip.PadX != 12 || tip.FontSize != 13 {
 		t.Fatalf(".history-empty-tip = %+v，应为 min-h 160 / pad 24 12 / 13px", tip)
 	}
-	if tip.Ink != ui.Hex("#94a3b8") {
+	if tip.Ink != style.Hex("#94a3b8") {
 		t.Errorf(".history-empty-tip 颜色 = %v，应为 #94a3b8", tip.Ink)
 	}
 
@@ -23,7 +24,7 @@ func TestEmptyStyleFor(t *testing.T) {
 	}
 	// text-gray-400 在抽屉里被 `[data-slot="wrapper"] .text-gray-400` 覆写成
 	// #64748b —— 比其它空态深一档，之前原生版用的是 #94a3b8。
-	if center.Ink != ui.Hex("#64748b") {
+	if center.Ink != style.Hex("#64748b") {
 		t.Errorf("热门/推荐空态颜色 = %v，应为覆写后的 #64748b", center.Ink)
 	}
 
@@ -31,7 +32,7 @@ func TestEmptyStyleFor(t *testing.T) {
 	if note.MinHeight != 0 || note.PadY != 32 || note.FontSize != 14 {
 		t.Fatalf("py-8 空态 = %+v，应为无最小高度 / pad 32 / 14px", note)
 	}
-	if note.Ink != ui.Hex("#94a3b8") {
+	if note.Ink != style.Hex("#94a3b8") {
 		t.Errorf("弹幕/评论空态颜色 = %v，应为 #94a3b8", note.Ink)
 	}
 }
@@ -68,7 +69,7 @@ func emptyProbe(t *testing.T, setup func(a *App)) (*App, *ui.Tester) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.LoggedIn = true
 	setup(a)
-	return a, settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	return a, settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 }
 
 // emptyOffset 返回空态文案中心相对表头文案中心的竖直偏移（两者都随抽屉

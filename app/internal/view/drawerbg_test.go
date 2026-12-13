@@ -16,7 +16,7 @@ func drawerProbe(t *testing.T, key string) (*App, *ui.Tester) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = key
 	a.ListFor(key) // 空列表
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	return a, tst
 }
 

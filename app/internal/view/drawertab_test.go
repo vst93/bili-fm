@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,11 +34,11 @@ import (
 func freezeHeaderFades(t *testing.T) {
 	t.Helper()
 	fade, rim, lift := headerFade, headerRimFade, headerLift
-	headerFade = func(_ *ui.Context, _ ui.Element, _ string, target ui.Color, _ ui.Animation) ui.Color {
+	headerFade = func(_ ui.Element, _ string, target style.Color, _ ui.Animation) style.Color {
 		return target
 	}
-	headerRimFade = func(_ *ui.Context, _ ui.Element, target float32, _ ui.Animation) float32 { return target }
-	headerLift = func(_ *ui.Context, _ ui.Element, _ string, s shadowSpec, _ ui.Animation) shadowSpec { return s }
+	headerRimFade = func(_ ui.Element, target float32, _ ui.Animation) float32 { return target }
+	headerLift = func(_ ui.Element, _ string, s shadowSpec, _ ui.Animation) shadowSpec { return s }
 	t.Cleanup(func() { headerFade, headerRimFade, headerLift = fade, rim, lift })
 }
 
@@ -49,7 +50,7 @@ func drawerTabProbe(t *testing.T) (*App, *ui.Tester) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerSearch
 	a.Query = "关键词"
-	return a, settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	return a, settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 }
 
 // TestDrawerTabPaintTokens 钉住浅色 tab 四态（常态 / 悬停 / 选中 / 选中 + 悬停，
@@ -57,7 +58,7 @@ func drawerTabProbe(t *testing.T) (*App, *ui.Tester) {
 // 悬停毫无反馈）；按下不得抹掉选中。
 func TestDrawerTabPaintTokens(t *testing.T) {
 	th := ThemeFor(PeriodAt(12)) // 浅色
-	white := ui.Hex("#ffffff")
+	white := style.Hex("#ffffff")
 
 	base := th.headerPaintFor(headerState{}, headerTabFamily)
 	if base.Fill != white.Alpha(0.22) {
@@ -141,16 +142,16 @@ func TestDrawerTabPaintTokens(t *testing.T) {
 
 // TestDrawerTabInkTokens 钉住文字色三态。
 func TestDrawerTabInkTokens(t *testing.T) {
-	if got := drawerTabInk(false, false); got != ui.Hex("#475569") {
+	if got := drawerTabInk(false, false); got != style.Hex("#475569") {
 		t.Errorf("常态墨色 = %v，应为 #475569", got)
 	}
-	if got := drawerTabInk(false, true); got != ui.Hex("#334155") {
+	if got := drawerTabInk(false, true); got != style.Hex("#334155") {
 		t.Errorf("悬停墨色 = %v，应为 #334155", got)
 	}
-	if got := drawerTabInk(true, false); got != ui.Hex("#0369a1") {
+	if got := drawerTabInk(true, false); got != style.Hex("#0369a1") {
 		t.Errorf("选中墨色 = %v，应为 #0369a1", got)
 	}
-	if got := drawerTabInk(true, true); got != ui.Hex("#0369a1") {
+	if got := drawerTabInk(true, true); got != style.Hex("#0369a1") {
 		t.Errorf("选中 + 悬停墨色 = %v，应为 #0369a1", got)
 	}
 }
@@ -178,15 +179,15 @@ func TestDrawerTabAnimTokens(t *testing.T) {
 // TestHeaderFadeWired 实测色值真的走过渡（换目标那一帧曲线 t=0 ⇒ 返回上一帧的值），
 // 且桌面要求减少动态效果时当帧到位。
 func TestHeaderFadeWired(t *testing.T) {
-	colA, colB := ui.Hex("#ffffff").Alpha(0.22), ui.Hex("#ffffff").Alpha(0.30)
+	colA, colB := style.Hex("#ffffff").Alpha(0.22), style.Hex("#ffffff").Alpha(0.30)
 	cur := colA
-	var cols []ui.Color
+	var cols []style.Color
 	var rims []float32
 	rimTarget := float32(0.65)
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		cols = append(cols, headerFade(c, b, "probe", cur, drawerTabAnim))
-		rims = append(rims, headerRimFade(c, b, rimTarget, drawerTabAnim))
+	tt := ui.NewTester(func() {
+		b := ui.Box()
+		cols = append(cols, headerFade(b, "probe", cur, drawerTabAnim))
+		rims = append(rims, headerRimFade(b, rimTarget, drawerTabAnim))
 	}, 60, 60)
 	tt.Frame()
 	if len(cols) == 0 || len(rims) == 0 {
@@ -221,9 +222,9 @@ func TestHeaderFadeWired(t *testing.T) {
 func TestHeaderLiftGrowsFromNone(t *testing.T) {
 	cur := shadowSpec{}
 	var got []shadowSpec
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		got = append(got, headerLift(c, b, "probe", cur, drawerTabAnim))
+	tt := ui.NewTester(func() {
+		b := ui.Box()
+		got = append(got, headerLift(b, "probe", cur, drawerTabAnim))
 	}, 60, 60)
 	tt.Frame() // 首帧：零
 	cur = shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)}
@@ -330,7 +331,7 @@ func TestFolderTabSelectionAndHover(t *testing.T) {
 	a.Drawer = "favorite"
 	a.Folders = []Folder{{ID: 1, Title: "默认收藏夹", Count: 3}, {ID: 2, Title: "音乐", Count: 8}}
 	a.FolderID = 1
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 
 	active := headerRender(t, tt, "默认收藏夹 (3)", "rest")
 	inactive := headerRender(t, tt, "音乐 (8)", "rest")
@@ -392,7 +393,7 @@ func TestDanmakuTabSwitchKeepsAutoScroll(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerDanmaku
 	a.DanmakuAutoScroll = false
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 
 	if err := tt.Click("评论"); err != nil {
 		t.Fatalf("点「评论」tab：%v", err)
@@ -444,7 +445,7 @@ func TestDrawerTabGroupRoleAndSelection(t *testing.T) {
 	a.Drawer = DrawerSearch
 	a.Query = "关键词"
 	a.SortOrder = SortTotal
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 	if err := tt.Click("综合"); err != nil {
 		t.Fatalf("点「综合」失败：%v", err)
 	}

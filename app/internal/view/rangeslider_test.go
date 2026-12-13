@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,7 +34,7 @@ func playerBarProbeAt(t *testing.T, period Period, mutate func(a *App)) (*App, *
 	if mutate != nil {
 		mutate(a)
 	}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	return a, tst
@@ -61,13 +62,13 @@ func volumeTrackRect(anchor ui.Rect) ui.Rect {
 // 五个烟熏玻璃时段换成白 .28 / 白 .20。
 func TestRangeColorsForTheme(t *testing.T) {
 	light := rangeColorsFor(ThemeFor(PeriodAt(12)))
-	if light.Border != ui.Hex("#ffffff").Alpha(0.68) ||
-		light.Rest != ui.Hex("#ffffff").Alpha(0.32) {
+	if light.Border != style.Hex("#ffffff").Alpha(0.68) ||
+		light.Rest != style.Hex("#ffffff").Alpha(0.32) {
 		t.Errorf("亮色时段轨道 = %v / %v，应为白 .68 / 白 .32", light.Border, light.Rest)
 	}
 	dark := rangeColorsFor(ThemeFor(PeriodAt(0)))
-	if dark.Border != ui.Hex("#ffffff").Alpha(0.28) ||
-		dark.Rest != ui.Hex("#ffffff").Alpha(0.20) {
+	if dark.Border != style.Hex("#ffffff").Alpha(0.28) ||
+		dark.Rest != style.Hex("#ffffff").Alpha(0.20) {
 		t.Errorf("烟熏玻璃时段轨道 = %v / %v，应为白 .28 / 白 .20", dark.Border, dark.Rest)
 	}
 	if dark.Border.A >= light.Border.A {
@@ -139,9 +140,9 @@ func TestRangeTrackGeometry(t *testing.T) {
 // 画法、不同令牌」的观感差异在受控背景上量出来。dark 决定用哪一套材质
 // （见 rangeSkinFor）。
 func rangePaintProbe(colors rangeColors, frac float32, hovered, dark bool) *image.RGBA {
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(160, timelineH).Background(ui.Hex("#3b4a63")).Children(func() {
-			b := ui.Box(c).Fill()
+	tst := ui.NewTester(func() {
+		ui.Box().Style(style.Width(160), style.Height(timelineH), style.Background(style.Hex("#3b4a63"))).Children(func() {
+			b := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
 				paintRangeBar(p, r, rangePaint{Frac: frac, Hovered: hovered, Dark: dark, Colors: colors})
 			})
@@ -278,19 +279,19 @@ func TestPlayerBarTimelineThumbSwells(t *testing.T) {
 func TestPlayerTimeLabelWeight(t *testing.T) {
 	a := NewApp(func() {})
 	var bold, plain ui.Rect
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			ui.Box(c).Width(60).Children(func() {
-				b := ui.Box(c).Width(56).Height(20)
+	tst := ui.NewTester(func() {
+		ui.Row().Children(func() {
+			ui.Box().Style(style.Width(60)).Children(func() {
+				b := ui.Box().Style(style.Width(56), style.Height(20))
 				b.Draw(func(p *ui.Painter, r ui.Rect) { bold = r })
-				b.Children(func() { a.timeText(c, 754) })
+				b.Children(func() { a.timeText(754) })
 			})
-			ui.Box(c).Width(60).Children(func() {
-				b := ui.Box(c).Width(56).Height(20)
+			ui.Box().Style(style.Width(60)).Children(func() {
+				b := ui.Box().Style(style.Width(56), style.Height(20))
 				b.Draw(func(p *ui.Painter, r ui.Rect) { plain = r })
 				b.Children(func() {
-					ui.Text(c, fmtTime(754)).FontSize(11).
-						TextColor(ui.Hex("#334155").Alpha(0.72)).Width(56).Center()
+					// TODO(mygo 1.0): .TextColor(style.Hex("#334155").Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(fmtTime(754)).Style(style.FontSize(11), style.TextColor(style.Hex("#334155").Alpha(0.72)), style.Width(56), style.Align(style.Center), style.Justify(style.Center))
 				})
 			})
 		})
@@ -318,15 +319,15 @@ func TestPlayerTimeLabelWeight(t *testing.T) {
 // `:root` 的字面量，深色取原版烟熏玻璃块对轨道/滑块的那组覆写；悬停只提亮
 // 轨道顶内高光与滑块外影，两个时段共用同一条（深色块不覆写 :hover）。
 func TestRangeSkinForTokens(t *testing.T) {
-	white := ui.Hex("#ffffff")
-	blue := ui.Hex("#0284c7")
-	teal := ui.Hex("#0ea5e9")
+	white := style.Hex("#ffffff")
+	blue := style.Hex("#0284c7")
+	teal := style.Hex("#0ea5e9")
 	light := rangeSkinForTheme(false, false)
 	dark := rangeSkinForTheme(true, false)
 	hover := rangeSkinForTheme(false, true)
 	darkHover := rangeSkinForTheme(true, true)
 
-	check := func(name string, got, want ui.Color) {
+	check := func(name string, got, want style.Color) {
 		t.Helper()
 		if got != want {
 			t.Errorf("%s = %v，应为 %v", name, got, want)
@@ -337,7 +338,7 @@ func TestRangeSkinForTokens(t *testing.T) {
 	check("亮色轨道底内影", light.TrackBottom, shadowInk.Alpha(0.08))
 	check("亮色轨道外影", light.TrackGlow, teal.Alpha(0.10))
 	check("亮色滑块描边", light.ThumbBorder, white.Alpha(0.90))
-	check("亮色滑块底色", light.ThumbFill, ui.Hex("#e0f2fe").Alpha(0.62))
+	check("亮色滑块底色", light.ThumbFill, style.Hex("#e0f2fe").Alpha(0.62))
 	check("亮色滑块高光", light.ThumbGlint, white.Alpha(0.98))
 	// 同一条径向渐变的 34% 停靠点与平台止点（globals.css:3236）。
 	check("亮色滑块高光 34%", light.ThumbGlintMid, white.Alpha(0.42))
@@ -352,7 +353,7 @@ func TestRangeSkinForTokens(t *testing.T) {
 	check("深色轨道底内影", dark.TrackBottom, shadowInk.Alpha(0.10))
 	check("深色轨道外影", dark.TrackGlow, teal.Alpha(0.07))
 	check("深色滑块描边", dark.ThumbBorder, white.Alpha(0.68))
-	check("深色滑块底色", dark.ThumbFill, ui.Hex("#e0f2fe").Alpha(0.48))
+	check("深色滑块底色", dark.ThumbFill, style.Hex("#e0f2fe").Alpha(0.48))
 	check("深色滑块高光", dark.ThumbGlint, white.Alpha(0.90))
 	// 深色块是 0→14% 白 .9 / 34% 白 .28 / 58% 透明（globals.css:5221）。
 	check("深色滑块高光 34%", dark.ThumbGlintMid, white.Alpha(0.28))
@@ -360,7 +361,7 @@ func TestRangeSkinForTokens(t *testing.T) {
 		t.Errorf("深色滑块高光平台止点 = %v，应为 .14（14%%）", dark.ThumbGlintPlateau)
 	}
 	check("深色滑块顶内高光", dark.ThumbTop, white.Alpha(0.58))
-	check("深色滑块底内影", dark.ThumbBottom, ui.Transparent)
+	check("深色滑块底内影", dark.ThumbBottom, style.Transparent)
 	check("深色滑块外影", dark.ThumbGlow, blue.Alpha(0.20))
 	// 悬停：提亮顶内高光 + 收底内影 + 加蓝外影，时段不参与。
 	check("悬停轨道顶内高光", hover.TrackTop, white.Alpha(0.94))
@@ -475,7 +476,7 @@ func TestPlayerBarVolumeDarkWired(t *testing.T) {
 func paintThumbGlintLinear(p *ui.Painter, k ui.Rect, d float32, s rangeSkin) {
 	p.FillGradient(k, ui.LinearGradient{
 		From:  s.ThumbGlint,
-		To:    ui.Hex("#ffffff").Alpha(0),
+		To:    style.Hex("#ffffff").Alpha(0),
 		Angle: 135,
 	}, d/2)
 }
@@ -497,9 +498,10 @@ func TestRangeThumbGlintIsRadial(t *testing.T) {
 	// 只画高光层（黑底）：滑块底色/描边/内影都在同一像素上，但它们是均匀的，
 	// 不影响「左右两点是否等亮」这个判据。
 	probe := func(paint func(p *ui.Painter, k ui.Rect, d float32, s rangeSkin)) (float32, float32) {
-		img := ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(0, 0, 0))
-			ui.Box(c).Absolute().Left(0).Top(0).Size(d, d).
+		img := ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.RGB(0, 0, 0)))
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(d), style.Height(d)).
 				Draw(func(p *ui.Painter, r ui.Rect) { paint(p, r, d, skin) })
 		}, int(d), int(d), 1)
 		// 圆心 (34%,24%) = (9.52, 6.72)；取左右各 5px 的像素中心 (4.5,6.5)/(14.5,6.5)。

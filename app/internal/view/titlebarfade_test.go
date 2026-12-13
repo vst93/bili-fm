@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,7 +36,7 @@ func TestTitleBarRevealFades(t *testing.T) {
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.Frame()
 
 	want := func(edge, wash, brand, child float32, when string) {
@@ -69,8 +70,8 @@ func TestTitleBarRevealFades(t *testing.T) {
 func TestTitleBarFadeTransitions(t *testing.T) {
 	target := float32(0.32)
 	var samples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		samples = append(samples, titleBarFade(b, "probe", target))
 	}, 60, 60)
 	tt.Frame()
@@ -100,17 +101,17 @@ func TestTitleBarFadeTransitions(t *testing.T) {
 // （原版 `.mini-window-controls button` 的 `transition: none`）时当帧到位。
 func TestTitleBarBtnFadeTransitions(t *testing.T) {
 	type sample struct {
-		bg, ink ui.Color
+		bg, ink s.Color
 		op      float32
 	}
-	colA, colB := ui.Hex("#526174"), ui.Hex("#0284c7")
-	bgA, bgB := ui.Transparent, ui.Hex("#ffffff").Alpha(0.38)
+	colA, colB := s.Hex("#526174"), s.Hex("#0284c7")
+	bgA, bgB := s.Transparent, s.Hex("#ffffff").Alpha(0.38)
 
 	run := func(reduce bool) []sample {
 		bg, ink, op := bgA, colA, float32(0.72)
 		var samples []sample
-		tt := ui.NewTester(func(c *ui.Context) {
-			b := ui.Box(c)
+		tt := ui.NewTester(func() {
+			b := ui.Box()
 			gotBG, gotInk, gotOp := titleBarBtnFade(b, bg, ink, op, reduce)
 			samples = append(samples, sample{gotBG, gotInk, gotOp})
 		}, 60, 60)
@@ -150,8 +151,8 @@ func TestTitleBarBtnFadeTransitions(t *testing.T) {
 func TestTitleBarBtnHighlightFadeTransitions(t *testing.T) {
 	target := float32(0)
 	var samples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := ui.NewTester(func() {
+		b := ui.Box()
 		samples = append(samples, titleBarBtnHighlightFade(b, target))
 	}, 60, 60)
 	tt.Frame()
@@ -194,7 +195,7 @@ func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.Frame()
 	if len(targets) == 0 {
 		t.Fatal("主窗没有渲染标题栏小键（titleBarBtnHighlightFade 未被调到）")
@@ -234,7 +235,7 @@ func TestMiniControlFadeHonorsReduceMotion(t *testing.T) {
 	t.Cleanup(func() { titleBarBtnFade = orig })
 
 	var seen []bool
-	titleBarBtnFade = func(b ui.Element, bg, ink ui.Color, opacity float32, reduce bool) (ui.Color, ui.Color, float32) {
+	titleBarBtnFade = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (s.Color, s.Color, float32) {
 		seen = append(seen, reduce)
 		return bg, ink, opacity
 	}
@@ -243,7 +244,7 @@ func TestMiniControlFadeHonorsReduceMotion(t *testing.T) {
 		a := NewApp(func() {})
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
-		tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tt := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: reduce})
 		seen = nil
 		tt.Frame()

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,34 +30,34 @@ const (
 
 // topToolStyle 是某个状态下解析好的样式。
 type topToolStyle struct {
-	Bg      ui.Color
-	Ink     ui.Color
+	Bg      style.Color
+	Ink     style.Color
 	Opacity float32
 }
 
 // topToolHoverBg 是两类键悬停底色的唯一差别（原版 .top-tool-btn 白 .65、
 // .search-submit-btn 白 .50）。
-func topToolHoverBg(k topToolKind) ui.Color {
+func topToolHoverBg(k topToolKind) style.Color {
 	if k == topToolSubmit {
-		return ui.Hex("#ffffff").Alpha(0.50)
+		return style.Hex("#ffffff").Alpha(0.50)
 	}
-	return ui.Hex("#ffffff").Alpha(0.65)
+	return style.Hex("#ffffff").Alpha(0.65)
 }
 
 // topToolStyleFor 解析三态。按下只覆盖底色，图标色与不透明度沿用悬停。
 func topToolStyleFor(k topToolKind, hovered, pressed bool) topToolStyle {
 	s := topToolStyle{
-		Bg:      ui.Transparent,
-		Ink:     ui.Hex("#64748b"), // 原版 .top-tool-btn / .search-submit-btn 的 color
+		Bg:      style.Transparent,
+		Ink:     style.Hex("#64748b"), // 原版 .top-tool-btn / .search-submit-btn 的 color
 		Opacity: 0.82,
 	}
 	if hovered || pressed {
 		s.Bg = topToolHoverBg(k)
-		s.Ink = ui.Hex("#0284c7")
+		s.Ink = style.Hex("#0284c7")
 		s.Opacity = 1
 	}
 	if pressed {
-		s.Bg = ui.Hex("#ffffff").Alpha(0.16) // --glass-bg-active
+		s.Bg = style.Hex("#ffffff").Alpha(0.16) // --glass-bg-active
 	}
 	return s
 }
@@ -66,17 +67,20 @@ func topToolStyleFor(k topToolKind, hovered, pressed bool) topToolStyle {
 // 缩放（原版 .top-tool-btn / .search-submit-btn 的 :active 就是 .92）。过渡参数
 // 与 .nav-icon-btn 逐字相同（`transform 0.16s ease`），所以共用 navIconAnim ——
 // 此前这里走 pressPoseScale 的 120ms/EaseOut，上浮/缩放比原版更快、更硬。
-func topToolPoseFor(pressed, hovered bool) ui.Pose {
+func topToolPoseFor(pressed, hovered bool) style.Transform {
 	switch {
 	case pressed:
-		return ui.Pose{Scale: 0.92}
+		return style.Transform{Scale: 0.92}
 	case hovered:
-		return ui.Pose{Y: -1}
+		return style.Transform{Y: -1}
 	}
-	return ui.Pose{}
+	return style.Transform{}
 }
 
 func topToolPose(b ui.Element) {
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.AnimatePose(topToolPoseFor(b.Pressed(), b.Hovered()), navIconAnim)
 }
 
@@ -91,11 +95,13 @@ func topToolPose(b ui.Element) {
 // （悬停时白底与不透明度「啪」地跳出），这里按原版补上。纯函数拆出来便于测试
 // 钉住「走的是过渡而非瞬时」；两个 var 便于测试独立冻结 / 反证（同 navIconBgTo /
 // navIconFade）。
-func topToolBgColor(b ui.Element, target ui.Color) ui.Color {
+func topToolBgColor(b ui.Element, target style.Color) style.Color {
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	return b.AnimateColor("top-tool-bg", target, navIconBgAnim)
 }
 
 func topToolFadeValue(b ui.Element, target float32) float32 {
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	return b.AnimateTo("top-tool-fade", target, navIconFadeAnim)
 }
 
@@ -104,18 +110,22 @@ func topToolFadeValue(b ui.Element, target float32) float32 {
 // 但此前原生版一直瞬时写入 —— 悬停时图标「啪」地变蓝。时长与底色同为 180ms、
 // 同一条 CSS 默认缓动，所以复用 navIconBgAnim；拆纯函数便于测试钉住「走的是过渡
 // 而非瞬时」，var 便于无头测试冻结 / 反证。
-func topToolInkColor(b ui.Element, target ui.Color) ui.Color {
+func topToolInkColor(b ui.Element, target style.Color) style.Color {
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	return b.AnimateColor("top-tool-ink", target, navIconBgAnim)
 }
 
 var (
-	topToolBgTo = func(b ui.Element, target ui.Color) ui.Element {
+	topToolBgTo = func(b ui.Element, target style.Color) ui.Element {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return b.Background(topToolBgColor(b, target))
 	}
 	topToolFade = func(b ui.Element, target float32) ui.Element {
-		return b.Opacity(topToolFadeValue(b, target))
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		return b.Style(ui.LiveOpacity(topToolFadeValue(b, target)))
 	}
-	topToolInk = func(b ui.Element, target ui.Color) ui.Element {
+	topToolInk = func(b ui.Element, target style.Color) ui.Element {
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 		return b.TextColor(topToolInkColor(b, target))
 	}
 )
@@ -123,7 +133,7 @@ var (
 // shadowSpec 是一条 box-shadow（原版 CSS 里的 x y blur spread color）。
 type shadowSpec struct {
 	X, Y, Blur, Spread float32
-	C                  ui.Color
+	C                  style.Color
 }
 
 // searchPillShadows 返回搜索药丸的两态投影。原版 box-shadow 走
@@ -133,19 +143,20 @@ type shadowSpec struct {
 func searchPillShadows(hovered bool) []shadowSpec {
 	if hovered {
 		return []shadowSpec{
-			{0, 16, 38, 0, ui.Hex("#0f172a").Alpha(0.11)},
-			{0, 2, 8, 0, ui.Hex("#0f172a").Alpha(0.04)},
+			{0, 16, 38, 0, style.Hex("#0f172a").Alpha(0.11)},
+			{0, 2, 8, 0, style.Hex("#0f172a").Alpha(0.04)},
 		}
 	}
 	return []shadowSpec{
-		{0, 8, 24, 0, ui.Hex("#0f172a").Alpha(0.07)},
-		{0, 1, 4, 0, ui.Hex("#0f172a").Alpha(0.03)},
+		{0, 8, 24, 0, style.Hex("#0f172a").Alpha(0.07)},
+		{0, 1, 4, 0, style.Hex("#0f172a").Alpha(0.03)},
 	}
 }
 
 // applyShadows 按顺序把一串**外投影** box-shadow 落到元素上。
 func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 	for _, s := range ss {
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		e.Shadow(s.X, s.Y, s.Blur, s.Spread, s.C)
 	}
 	return e
@@ -157,6 +168,7 @@ func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 // 没有的光晕，而按钮内部的顶/底缘高光反而没画。这里按原版拆成两组。
 func applyInsetShadows(e ui.Element, ss []shadowSpec) ui.Element {
 	for _, s := range ss {
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		e.InsetShadow(s.X, s.Y, s.Blur, s.Spread, s.C)
 	}
 	return e
@@ -182,11 +194,11 @@ func applyHighlight(e ui.Element, h hoverHighlight) ui.Element {
 func navHoverHighlightSpecs() hoverHighlight {
 	return hoverHighlight{
 		Inset: []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)}, // inset 0 1px 1px --glass-highlight
-			{0, -1, 1, 0, ui.Hex("#0f172a").Alpha(0.03)},
+			{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.90)}, // inset 0 1px 1px --glass-highlight
+			{0, -1, 1, 0, style.Hex("#0f172a").Alpha(0.03)},
 		},
 		Outer: []shadowSpec{
-			{0, 2, 10, 0, ui.Hex("#0f172a").Alpha(0.045)},
+			{0, 2, 10, 0, style.Hex("#0f172a").Alpha(0.045)},
 		},
 	}
 }
@@ -210,7 +222,7 @@ func topToolHoverHighlightSpecs(k topToolKind) hoverHighlight {
 // 更深的内压。抽成纯函数便于把值钉死。
 func pressShadowSpecs() []shadowSpec {
 	return []shadowSpec{
-		{0, 2, 4, 0, ui.Hex("#0f172a").Alpha(0.08)},
+		{0, 2, 4, 0, style.Hex("#0f172a").Alpha(0.08)},
 	}
 }
 
@@ -243,10 +255,13 @@ var navPressShadow = func(b ui.Element) ui.Element {
 // 常态 0 6px 16px rgba(15,23,42,.08)；悬停 0 12px 28px rgba(14,165,233,.2)。
 // mygo 的投影是累加的，所以两态必须二选一（不能用「先铺常态再叠悬停」）。
 func avatarShadow(b ui.Element) {
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
-		b.Shadow(0, 12, 28, 0, ui.Hex("#0ea5e9").Alpha(0.20))
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		b.Shadow(0, 12, 28, 0, style.Hex("#0ea5e9").Alpha(0.20))
 		return
 	}
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	b.Shadow(0, 6, 16, 0, shadowInk.Alpha(0.08))
 }
 
@@ -254,8 +269,10 @@ func avatarShadow(b ui.Element) {
 // 走 `transition: transform 0.18s ease`（与 UP 头像同一时长/曲线）。
 // 头像键没有 :active 缩放，所以只上浮。
 func avatarLift(b ui.Element) {
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if !b.Hovered() {
 		return
 	}
-	b.AnimatePose(ui.Pose{Y: -1}, faceHoverAnim)
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	b.AnimatePose(style.Transform{Y: -1}, faceHoverAnim)
 }

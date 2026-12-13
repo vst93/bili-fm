@@ -114,7 +114,7 @@ func TestMiniIdleStatus(t *testing.T) {
 		for i := 0; i < items; i++ {
 			a.Playlist = append(a.Playlist, PlayItem{ID: string(rune('a' + i)), Bvid: "BV1", Title: "t"})
 		}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 		tst.Frame()
 		return tst
 	}

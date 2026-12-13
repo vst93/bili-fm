@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,8 +67,8 @@ func TestSheenGlassPixels(t *testing.T) {
 // transparent 的中点应仍是白色（alpha ≈ .035），而不是被透明的黑色拉灰。
 func TestSheenStopsPremultiplied(t *testing.T) {
 	stops := []sheenStop{
-		{At: 0, Col: ui.Hex("#ffffff").Alpha(0.07)},
-		{At: 0.5, Col: ui.Transparent},
+		{At: 0, Col: s.Hex("#ffffff").Alpha(0.07)},
+		{At: 0.5, Col: s.Transparent},
 	}
 	r, g, b, a := sheenStopsAt(stops, 0.25)
 	if a < 0.03 || a > 0.04 {

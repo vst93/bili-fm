@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,10 +28,11 @@ func cardGlowProbe(t *testing.T) (*ui.Tester, ui.Rect) {
 		Title:  "标题",
 		Fields: [cardFieldsMax]cardField{{Kind: fieldAuthor, Text: "UP主"}}, NFields: 1,
 	}
-	tst := ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.RGB(90, 90, 90))
-		ui.Box(c).Absolute().Left(20).Top(20).Size(220, 170).Children(func() {
-			a.renderCard(c, spec)
+	tst := ui.NewTester(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.RGB(90, 90, 90)))
+		ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(220), s.Height(170)).Children(func() {
+			a.renderCard(spec)
 		})
 	}, 300, 260)
 	tst.Frame()
@@ -66,9 +68,10 @@ func TestCardGlowLayerAlpha(t *testing.T) {
 // 0.7R（140px）处完全消失（原版 transparent 70%），中途有天空蓝的色相。
 func TestCardGlowRadialFalloff(t *testing.T) {
 	const bg = 120
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.RGB(bg, bg, bg))
-		ui.Box(c).Absolute().Left(0).Top(0).Size(360, 280).
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.RGB(bg, bg, bg)))
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(360), s.Height(280)).
 			Draw(func(p *ui.Painter, r ui.Rect) { paintCardGlow(p, r, 180, 140) })
 	}, 400, 300, 1)
 
@@ -101,9 +104,10 @@ func TestCardGlowRadialFalloff(t *testing.T) {
 // 片里的 ::before）：卡片很小、圆心在卡片中心时，紧贴卡片外的像素不应被提亮。
 func TestCardGlowClipsToCard(t *testing.T) {
 	const bg = 120
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.RGB(bg, bg, bg))
-		ui.Box(c).Absolute().Left(120).Top(90).Size(120, 90).
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.RGB(bg, bg, bg)))
+		ui.Box().Style(s.Position(s.Absolute), s.Left(120), s.Top(90), s.Width(120), s.Height(90)).
 			Draw(func(p *ui.Painter, r ui.Rect) { paintCardGlow(p, r, 60, 45) })
 	}, 400, 300, 1)
 
@@ -277,9 +281,9 @@ func TestCardGlowReduceMotion(t *testing.T) {
 func TestCardPressPaint(t *testing.T) {
 	g := cardPressGradient()
 	want := []ui.GradientStop{
-		{Color: ui.Hex("#ffffff").Alpha(0.52), At: 0},
-		{Color: ui.Hex("#ffffff").Alpha(0.32), At: 0.54},
-		{Color: ui.Hex("#e2f2fb").Alpha(0.42), At: 1},
+		{Color: s.Hex("#ffffff").Alpha(0.52), At: 0},
+		{Color: s.Hex("#ffffff").Alpha(0.32), At: 0.54},
+		{Color: s.Hex("#e2f2fb").Alpha(0.42), At: 1},
 	}
 	if g.Angle != 145 || len(g.Stops) != len(want) {
 		t.Fatalf("按下态底 = %+v，应为 145° 三段", g)
@@ -289,18 +293,18 @@ func TestCardPressPaint(t *testing.T) {
 			t.Errorf("停靠点 %d = %+v，应为 %+v", i, g.Stops[i], want[i])
 		}
 	}
-	if len(cardPressTopStops) != 2 || cardPressTopStops[0].C != ui.Hex("#ffffff").Alpha(0.70) ||
+	if len(cardPressTopStops) != 2 || cardPressTopStops[0].C != s.Hex("#ffffff").Alpha(0.70) ||
 		cardPressTopStops[1].At != 0.34 || cardPressTopStops[1].C.A != 0 {
 		t.Errorf("左上高光停靠点 = %+v，应为 白 .7 → 34%% 透明", cardPressTopStops)
 	}
-	if len(cardPressBottomStops) != 2 || cardPressBottomStops[0].C != ui.Hex("#0ea5e9").Alpha(0.13) ||
+	if len(cardPressBottomStops) != 2 || cardPressBottomStops[0].C != s.Hex("#0ea5e9").Alpha(0.13) ||
 		cardPressBottomStops[1].At != 0.38 || cardPressBottomStops[1].C.A != 0 {
 		t.Errorf("右下反光停靠点 = %+v，应为 天蓝 .13 → 38%% 透明", cardPressBottomStops)
 	}
 	pp := cardPressPaintFor()
-	if pp.Inset != ui.Hex("#ffffff").Alpha(0.84) ||
-		pp.Ring != ui.Hex("#0ea5e9").Alpha(0.16) ||
-		pp.Shadow != ui.Hex("#0f172a").Alpha(0.10) {
+	if pp.Inset != s.Hex("#ffffff").Alpha(0.84) ||
+		pp.Ring != s.Hex("#0ea5e9").Alpha(0.16) ||
+		pp.Shadow != s.Hex("#0f172a").Alpha(0.10) {
 		t.Errorf("按下态投影 = %+v，应为 白 .84 / 天蓝 .16 / 墨 .10", pp)
 	}
 	if cardPressScale != 0.985 {
@@ -376,9 +380,9 @@ func cardRadialSteps(radius float32) int {
 
 // premulGradAt 在**预乘 alpha** 空间采样渐变，与 CSS 的渐变插值（也是框架
 // scene 的做法）一致；gradAt 是直通 RGBA，只在相邻停靠点 alpha 相等时相同。
-func premulGradAt(stops []gradStop, t float32) ui.Color {
+func premulGradAt(stops []gradStop, t float32) s.Color {
 	if len(stops) == 0 {
-		return ui.Transparent
+		return s.Transparent
 	}
 	if t <= stops[0].At {
 		return stops[0].C
@@ -393,13 +397,14 @@ func premulGradAt(stops []gradStop, t float32) ui.Color {
 			aa, ba := float32(a.C.A)/255, float32(b.C.A)/255
 			al := aa + (ba-aa)*k
 			if al <= 0 {
-				return ui.Transparent
+				return s.Transparent
 			}
 			mix := func(x, y uint8) uint8 {
 				px, py := float32(x)/255*aa, float32(y)/255*ba
 				return uint8((px+(py-px)*k)/al*255 + 0.5)
 			}
-			return ui.Color{
+			// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
+			return s.Color{
 				R: mix(a.C.R, b.C.R), G: mix(a.C.G, b.C.G), B: mix(a.C.B, b.C.B),
 				A: uint8(al*255 + 0.5),
 			}
@@ -452,9 +457,10 @@ func TestCardGlowRadialMatchesCSS(t *testing.T) {
 		return a*mean + (1-a)*bg
 	}
 	measure := func() float32 {
-		img := ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(bg, bg, bg))
-			ui.Box(c).Absolute().Left(0).Top(0).Size(360, 280).
+		img := ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(s.RGB(bg, bg, bg)))
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(360), s.Height(280)).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintCardGlow(p, r, 180, 140) })
 		}, 400, 300, 1)
 		var worst float32
@@ -474,9 +480,10 @@ func TestCardGlowRadialMatchesCSS(t *testing.T) {
 	}
 
 	// 反证：换回旧的分环写法，误差必须明显变大（证明本测试量的就是「台阶」）。
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.RGB(bg, bg, bg))
-		ui.Box(c).Absolute().Left(0).Top(0).Size(360, 280).
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.RGB(bg, bg, bg)))
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(360), s.Height(280)).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				paintRadialStepped(p, r, cardGlowStops, 180, 140, cardGlowRadius, cardGlowOpacity, cardGlowSteps)
 			})
@@ -507,4 +514,3 @@ func TestRadialStopsPrecomputed(t *testing.T) {
 		}
 	}
 }
-

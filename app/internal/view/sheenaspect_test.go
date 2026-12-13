@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -158,9 +159,10 @@ func playerBarOnlyProbe(t *testing.T, mutate func(a *App)) *ui.Tester {
 	if mutate != nil {
 		mutate(a)
 	}
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme()) // 生产里播放栏画在 Shell 里，字体/主题都由 Shell 给
-		a.playerBar(c)
+		a.playerBar()
 	}, 1000, 120)
 	tst.Frame()
 	return tst
@@ -200,8 +202,8 @@ func TestSheenAspectBakeExactForLinearOnly(t *testing.T) {
 	spec := sheenSpec{
 		Linear: true, LAngle: 170,
 		LStops: []sheenStop{
-			{At: 0, Col: ui.Hex("#ffffff").Alpha(0.20)},
-			{At: 1, Col: ui.Transparent},
+			{At: 0, Col: s.Hex("#ffffff").Alpha(0.20)},
+			{At: 1, Col: s.Transparent},
 		},
 	}
 	const w, h = 300, 36
@@ -310,11 +312,12 @@ func TestSheenBakedSheenWiring(t *testing.T) {
 		hits = append(hits, hit{r, w, h})
 	}
 
-	ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#334155"))
-		partSearchGlass(ui.Row(c).Width(200).Height(36), 1)
-		drawerTabGlass(ui.Row(c).Width(120).Height(30), 1)
-		partPillGlass(ui.Row(c).Width(300).Height(36))
+	ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#334155")))
+		partSearchGlass(ui.Row().Style(s.Width(200), s.Height(36)), 1)
+		drawerTabGlass(ui.Row().Style(s.Width(120), s.Height(30)), 1)
+		partPillGlass(ui.Row().Style(s.Width(300), s.Height(36)))
 	}, 420, 120, 1)
 
 	if len(hits) < 3 || len(hits)%3 != 0 {

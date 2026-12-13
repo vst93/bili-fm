@@ -25,6 +25,7 @@ package view
 // 字面量尺寸或颜色 —— 散落的魔法数字正是这轮要清掉的东西。
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -155,9 +156,9 @@ func videoSettingsScrollH(h float32) float32 {
 // 玻璃」更破坏层次。
 //
 // 浅色是墨 .12（白面板上的一条浅灰线），深色是白 .10（深面板上的一条浅线）。
-func videoHairline(t Theme) ui.Color {
+func videoHairline(t Theme) s.Color {
 	if t.Dark {
-		return ui.Hex("#ffffff").Alpha(0.10)
+		return s.Hex("#ffffff").Alpha(0.10)
 	}
 	return t.Ink.Alpha(0.12)
 }
@@ -172,11 +173,16 @@ func videoHairline(t Theme) ui.Color {
 // 透，字糊在视频上」，这里把底色的**不透明度下限**抬到 0.93 / 0.95（见
 // videoBarFill）。没抬到 1.0：纯色块会把画面切成三条色带，层次感全失。
 func (t Theme) videoBar(bar ui.Element) ui.Element {
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	bar.Background(videoBarFill(t)).Border(1, t.Line).InsetShadow(0, 1, 1, 0, t.Highlight)
 	if t.Dark {
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		bar.Shadow(0, 10, 28, 0, shadowInk.Alpha(0.42))
 		return bar
 	}
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	bar.Shadow(0, 8, 24, 0, shadowInk.Alpha(0.22))
 	return bar
 }
@@ -185,11 +191,13 @@ func (t Theme) videoBar(bar ui.Element) ui.Element {
 // 顶栏在下沿、控件条在上沿各一条 1px 低对比线。两条线都画在栏内缘（inset
 // 阴影），所以跟着圆角走，不会像绝对定位的矩形那样在圆角处探出去。
 func (t Theme) videoTitleBar(bar ui.Element) ui.Element {
-	return t.videoBar(bar).InsetShadow(0, -1, 0, 0, videoHairline(t))
+	// TODO(mygo 1.0): .InsetShadow(videoHairline(t)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return t.videoBar(bar).Style(s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: videoHairline(t), Inset: true}))
 }
 
 func (t Theme) videoControlBar(bar ui.Element) ui.Element {
-	return t.videoBar(bar).InsetShadow(0, 1, 0, 0, videoHairline(t))
+	// TODO(mygo 1.0): .InsetShadow(videoHairline(t)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	return t.videoBar(bar).Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: videoHairline(t), Inset: true}))
 }
 
 // 上下两条栏的底材质不透明度下限（浅 / 深）。Panel 令牌只抬下限，色相层次
@@ -205,7 +213,7 @@ const (
 // alpha 降下来，这里按下限抬回去。理由：主窗的玻璃可以更透（背后是应用自己的
 // 背景），视频窗的栏不行 —— 背后是画面本身。系统「降低透明度」仍然完全生效
 // （Panel 在那里已经是 255，下限自然满足）。
-func videoBarFill(t Theme) ui.Color {
+func videoBarFill(t Theme) s.Color {
 	f := t.Panel
 	floor := videoBarAlpha
 	if t.Dark {
@@ -230,8 +238,8 @@ func videoBarFill(t Theme) ui.Color {
 //
 // 深浅两态只差「墨」的方向：深色的 Ink 本身是浅色，同一套 alpha 就是一层亮
 // 底，不需要第二套字面量。
-func videoKeySurfaceColors(t Theme, active, hovered, pressed bool) (fill, border ui.Color) {
-	fill, border = ui.Transparent, ui.Transparent
+func videoKeySurfaceColors(t Theme, active, hovered, pressed bool) (fill, border s.Color) {
+	fill, border = s.Transparent, s.Transparent
 	switch {
 	case active && hovered:
 		fill = t.Blue.Alpha(0.20)
@@ -247,7 +255,7 @@ func videoKeySurfaceColors(t Theme, active, hovered, pressed bool) (fill, border
 
 // videoKeyInk 是键的墨色：激活与悬停都用**同一个** accent，常态是 Muted。
 // 高对比偏好下换成播放栏那对不透明墨（与主窗键族同一套无障碍取值）。
-func videoKeyInk(t Theme, active, hovered bool) ui.Color {
+func videoKeyInk(t Theme, active, hovered bool) s.Color {
 	if t.HighContrast {
 		if active || hovered {
 			return playerHCActiveInk
@@ -262,10 +270,12 @@ func videoKeyInk(t Theme, active, hovered bool) ui.Color {
 
 // videoKeyShape 把一颗键的四态材质铺上去（底色与描边走 140ms 过渡），返回
 // 元素本身。它是视频窗所有键（顶栏 + 控件条）唯一的材质入口。
-func videoKeyShape(c *ui.Context, t Theme, b ui.Element, st headerState) ui.Element {
+func videoKeyShape(t Theme, b ui.Element, st headerState) ui.Element {
 	fill, border := videoKeySurfaceColors(t, st.Selected, st.Hovered, st.Pressed)
-	return b.Background(headerFade(c, b, "video-key-fill", fill, headerAnim)).
-		Border(1, headerFade(c, b, "video-key-border", border, headerAnim))
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	return b.Background(headerFade(b, "video-key-fill", fill, headerAnim)).
+		Border(1, headerFade(b, "video-key-border", border, headerAnim))
 }
 
 // videoKeyTitle 是视频窗顶栏 / 控件条里**全部图标键**的唯一画法：30×30、圆角
@@ -274,18 +284,18 @@ func videoKeyShape(c *ui.Context, t Theme, b ui.Element, st headerState) ui.Elem
 //
 // 它替换了此前顶栏的 playerBarTitleKey 与控件条里的四颗工具键画法 —— 同一类
 // 控件两套绘制正是这轮要清掉的重复。
-func videoKeyTitle(c *ui.Context, t Theme, key, label, tip string, ic *ui.SVG, active bool) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Size(videoKeySize, videoKeySize).
-		Radius(videoKeyRadius).Center().Label(label).Tooltip(tip)
+func videoKeyTitle(t Theme, key, label, tip string, ic *ui.SVG, active bool) ui.Element {
+	b := ui.ButtonBase().Key(key).Style(s.Width(videoKeySize), s.Height(videoKeySize), s.Radius(videoKeyRadius), s.Align(s.Center), s.Justify(s.Center)).Label(label).Tooltip(tip)
 	st := headerStateOf(b, active)
-	b = videoKeyShape(c, t, b, st)
+	b = videoKeyShape(t, b, st)
 	if st.Hovered && !st.Pressed {
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		b = b.InsetShadow(0, 1, 1, 0, t.Highlight)
 	}
 	pressScale(b)
 	b.Children(func() {
-		ui.Icon(c, ic).Size(videoIconSize, videoIconSize).
-			TextColor(headerFade(c, b, "video-key-ink", videoKeyInk(t, st.Selected, st.Hovered), headerAnim))
+		// TODO(mygo 1.0): .TextColor(headerFade(b, "video-key-ink", videoKeyInk(t, st.Selected, st.Hovered), headerAnim)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(ic).Style(s.Width(videoIconSize), s.Height(videoIconSize), s.TextColor(headerFade(b, "video-key-ink", videoKeyInk(t, st.Selected, st.Hovered), headerAnim)))
 	})
 	focusOutline(b, videoKeyRadius, t.headerFocusRing())
 	return b

@@ -143,7 +143,7 @@ func TestCoverDurationLineBox(t *testing.T) {
 	a := NewApp(func() {})
 	a.ListFor("feed").Cards = []Card{{Bvid: "BV1", Title: "标题", Cover: "", Duration: "1:23:45"}}
 	a.Drawer = "feed"
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 700))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 700))
 	r, ok := tt.Find("1:23:45")
 	if !ok {
 		t.Fatal("找不到时长角标")
@@ -196,7 +196,7 @@ func TestMiniPartLineBox(t *testing.T) {
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Part: "P1 分集", Up: "UP"}
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tt := ui.NewTester(func() { a.Shell() }, miniWidth, miniHeight)
 	tt.Frame()
 	r, ok := tt.Find("P1 分集")
 	if !ok {

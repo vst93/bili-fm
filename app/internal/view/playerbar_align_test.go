@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,43 +43,43 @@ func TestPlayerBarIconSizes(t *testing.T) {
 func TestPlayerToolPaint(t *testing.T) {
 	lt := ThemeFor(PeriodAt(12))
 	// 底色：常态 --liquid-bg 白 .22、悬停白 .34、激活 rgba(186,230,253,.30)。
-	if got := playerToolFill(lt, false, false); got != ui.Hex("#ffffff").Alpha(0.22) {
+	if got := playerToolFill(lt, false, false); got != s.Hex("#ffffff").Alpha(0.22) {
 		t.Errorf("工具键常态底 = %v，应为白 .22", got)
 	}
-	if got := playerToolFill(lt, false, true); got != ui.Hex("#ffffff").Alpha(0.34) {
+	if got := playerToolFill(lt, false, true); got != s.Hex("#ffffff").Alpha(0.34) {
 		t.Errorf("工具键悬停底 = %v，应为白 .34", got)
 	}
-	if got := playerToolFill(lt, true, false); got != ui.Hex("#bae6fd").Alpha(0.30) {
+	if got := playerToolFill(lt, true, false); got != s.Hex("#bae6fd").Alpha(0.30) {
 		t.Errorf("工具键激活底 = %v，应为 #bae6fd .30", got)
 	}
 	// 描边：常态 slate .2（**不是**通用 .player-button 的白 .55）。
-	if got := playerToolBorder(lt, toolNext, false, false); got != ui.Hex("#94a3b8").Alpha(0.20) {
+	if got := playerToolBorder(lt, toolNext, false, false); got != s.Hex("#94a3b8").Alpha(0.20) {
 		t.Errorf("工具键常态边 = %v，应为 slate .2", got)
 	}
-	if got := playerToolBorder(lt, toolNext, false, true); got != ui.Hex("#94a3b8").Alpha(0.32) {
+	if got := playerToolBorder(lt, toolNext, false, true); got != s.Hex("#94a3b8").Alpha(0.32) {
 		t.Errorf("工具键悬停边 = %v，应为 slate .32", got)
 	}
-	if got := playerToolBorder(lt, toolNext, true, false); got != ui.Hex("#0284c7").Alpha(0.28) {
+	if got := playerToolBorder(lt, toolNext, true, false); got != s.Hex("#0284c7").Alpha(0.28) {
 		t.Errorf("工具键激活边 = %v，应为蓝 .28", got)
 	}
 	// 内高光：常态白 .44、悬停白 .56。
-	if got := playerToolInset(lt, false, false); got != ui.Hex("#ffffff").Alpha(0.44) {
+	if got := playerToolInset(lt, false, false); got != s.Hex("#ffffff").Alpha(0.44) {
 		t.Errorf("工具键常态内高光 = %v，应为白 .44", got)
 	}
-	if got := playerToolInset(lt, false, true); got != ui.Hex("#ffffff").Alpha(0.56) {
+	if got := playerToolInset(lt, false, true); got != s.Hex("#ffffff").Alpha(0.56) {
 		t.Errorf("工具键悬停内高光 = %v，应为白 .56", got)
 	}
 	// 图标色：常态 #526174、悬停/激活 #0284c7、激活且悬停 #0369a1。
-	if got := playerToolInk(lt, toolNext, false, false); got != ui.Hex("#526174") {
+	if got := playerToolInk(lt, toolNext, false, false); got != s.Hex("#526174") {
 		t.Errorf("工具键常态图标 = %v，应为 #526174", got)
 	}
-	if got := playerToolInk(lt, toolNext, false, true); got != ui.Hex("#0284c7") {
+	if got := playerToolInk(lt, toolNext, false, true); got != s.Hex("#0284c7") {
 		t.Errorf("工具键悬停图标 = %v，应为 #0284c7", got)
 	}
-	if got := playerToolInk(lt, toolNext, true, false); got != ui.Hex("#0284c7") {
+	if got := playerToolInk(lt, toolNext, true, false); got != s.Hex("#0284c7") {
 		t.Errorf("工具键激活图标 = %v，应为 #0284c7", got)
 	}
-	if got := playerToolInk(lt, toolNext, true, true); got != ui.Hex("#0369a1") {
+	if got := playerToolInk(lt, toolNext, true, true); got != s.Hex("#0369a1") {
 		t.Errorf("工具键激活悬停图标 = %v，应为 #0369a1", got)
 	}
 }
@@ -92,42 +93,42 @@ func TestPlayerToolPaintDark(t *testing.T) {
 		t.Fatal("midnight 应为烟熏玻璃时段")
 	}
 	// 基态：底白 .085、边白 .15、内高光白 .22、墨色走 Theme.PlayerButton。
-	if got := playerToolFill(dt, false, false); got != ui.Hex("#ffffff").Alpha(0.085) {
+	if got := playerToolFill(dt, false, false); got != s.Hex("#ffffff").Alpha(0.085) {
 		t.Errorf("深色工具键常态底 = %v，应为白 .085", got)
 	}
-	if got := playerToolBorder(dt, toolNext, false, false); got != ui.Hex("#ffffff").Alpha(0.15) {
+	if got := playerToolBorder(dt, toolNext, false, false); got != s.Hex("#ffffff").Alpha(0.15) {
 		t.Errorf("深色工具键常态边 = %v，应为白 .15", got)
 	}
-	if got := playerToolInset(dt, false, false); got != ui.Hex("#ffffff").Alpha(0.22) {
+	if got := playerToolInset(dt, false, false); got != s.Hex("#ffffff").Alpha(0.22) {
 		t.Errorf("深色工具键常态内高光 = %v，应为白 .22", got)
 	}
 	if got := playerToolInk(dt, toolNext, false, false); got != dt.PlayerButton {
 		t.Errorf("深色工具键常态图标 = %v，应为 Theme.PlayerButton", got)
 	}
-	if dt.PlayerButton != ui.Hex("#334155").Alpha(0.84) {
+	if dt.PlayerButton != s.Hex("#334155").Alpha(0.84) {
 		t.Errorf("Theme.PlayerButton = %v，应为 rgba(51,65,85,.84)", dt.PlayerButton)
 	}
 	// 悬停：hover 规则 (1,3,0) 盖过深色基态 (1,2,1)，仍是浅色值。
-	if got := playerToolFill(dt, false, true); got != ui.Hex("#ffffff").Alpha(0.34) {
+	if got := playerToolFill(dt, false, true); got != s.Hex("#ffffff").Alpha(0.34) {
 		t.Errorf("深色工具键悬停底 = %v，应为白 .34", got)
 	}
-	if got := playerToolBorder(dt, toolNext, false, true); got != ui.Hex("#94a3b8").Alpha(0.32) {
+	if got := playerToolBorder(dt, toolNext, false, true); got != s.Hex("#94a3b8").Alpha(0.32) {
 		t.Errorf("深色工具键悬停边 = %v，应为 slate .32", got)
 	}
-	if got := playerToolInset(dt, false, true); got != ui.Hex("#ffffff").Alpha(0.56) {
+	if got := playerToolInset(dt, false, true); got != s.Hex("#ffffff").Alpha(0.56) {
 		t.Errorf("深色工具键悬停内高光 = %v，应为白 .56", got)
 	}
-	if got := playerToolInk(dt, toolNext, false, true); got != ui.Hex("#0284c7") {
+	if got := playerToolInk(dt, toolNext, false, true); got != s.Hex("#0284c7") {
 		t.Errorf("深色工具键悬停图标 = %v，应为 #0284c7", got)
 	}
 	// 激活：原版深色激活态 rgba(125,211,252,.16) 底 / .42 边 / 白 .32 内高光。
-	if got := playerToolFill(dt, true, false); got != ui.Hex("#7dd3fc").Alpha(0.16) {
+	if got := playerToolFill(dt, true, false); got != s.Hex("#7dd3fc").Alpha(0.16) {
 		t.Errorf("深色工具键激活底 = %v，应为 #7dd3fc .16", got)
 	}
-	if got := playerToolBorder(dt, toolNext, true, false); got != ui.Hex("#7dd3fc").Alpha(0.42) {
+	if got := playerToolBorder(dt, toolNext, true, false); got != s.Hex("#7dd3fc").Alpha(0.42) {
 		t.Errorf("深色工具键激活边 = %v，应为 #7dd3fc .42", got)
 	}
-	if got := playerToolInset(dt, true, false); got != ui.Hex("#ffffff").Alpha(0.32) {
+	if got := playerToolInset(dt, true, false); got != s.Hex("#ffffff").Alpha(0.32) {
 		t.Errorf("深色工具键激活内高光 = %v，应为白 .32", got)
 	}
 }
@@ -136,39 +137,39 @@ func TestPlayerToolPaintDark(t *testing.T) {
 func TestPlayerPlayPaint(t *testing.T) {
 	lt := ThemeFor(PeriodAt(12))
 	// 暂停常态：底白 .22、边 slate .22、图标 #475569。
-	if got := playerPlayFill(lt, false, false); got != ui.Hex("#ffffff").Alpha(0.22) {
+	if got := playerPlayFill(lt, false, false); got != s.Hex("#ffffff").Alpha(0.22) {
 		t.Errorf("暂停键常态底 = %v，应为白 .22", got)
 	}
-	if got := playerPlayBorder(lt, false, false); got != ui.Hex("#94a3b8").Alpha(0.22) {
+	if got := playerPlayBorder(lt, false, false); got != s.Hex("#94a3b8").Alpha(0.22) {
 		t.Errorf("暂停键常态边 = %v，应为 slate .22", got)
 	}
-	if got := playerPlayInk(lt, false, false); got != ui.Hex("#475569") {
+	if got := playerPlayInk(lt, false, false); got != s.Hex("#475569") {
 		t.Errorf("暂停键常态图标 = %v，应为 #475569", got)
 	}
 	// 暂停悬停：底 rgba(186,230,253,.5)、边蓝 .28、图标 #0284c7。
-	if got := playerPlayFill(lt, false, true); got != ui.Hex("#bae6fd").Alpha(0.50) {
+	if got := playerPlayFill(lt, false, true); got != s.Hex("#bae6fd").Alpha(0.50) {
 		t.Errorf("暂停键悬停底 = %v，应为 #bae6fd .5", got)
 	}
-	if got := playerPlayBorder(lt, false, true); got != ui.Hex("#0284c7").Alpha(0.28) {
+	if got := playerPlayBorder(lt, false, true); got != s.Hex("#0284c7").Alpha(0.28) {
 		t.Errorf("暂停键悬停边 = %v，应为蓝 .28", got)
 	}
-	if got := playerPlayInk(lt, false, true); got != ui.Hex("#0284c7") {
+	if got := playerPlayInk(lt, false, true); got != s.Hex("#0284c7") {
 		t.Errorf("暂停键悬停图标 = %v，应为 #0284c7", got)
 	}
 	// 播放中：底 rgba(125,211,252,.16)、边蓝 .30、图标 #0369a1；悬停加深。
-	if got := playerPlayFill(lt, true, false); got != ui.Hex("#7dd3fc").Alpha(0.16) {
+	if got := playerPlayFill(lt, true, false); got != s.Hex("#7dd3fc").Alpha(0.16) {
 		t.Errorf("播放键常态底 = %v，应为 #7dd3fc .16", got)
 	}
-	if got := playerPlayBorder(lt, true, false); got != ui.Hex("#0284c7").Alpha(0.30) {
+	if got := playerPlayBorder(lt, true, false); got != s.Hex("#0284c7").Alpha(0.30) {
 		t.Errorf("播放键常态边 = %v，应为蓝 .30", got)
 	}
-	if got := playerPlayInk(lt, true, false); got != ui.Hex("#0369a1") {
+	if got := playerPlayInk(lt, true, false); got != s.Hex("#0369a1") {
 		t.Errorf("播放键常态图标 = %v，应为 #0369a1", got)
 	}
-	if got := playerPlayFill(lt, true, true); got != ui.Hex("#7dd3fc").Alpha(0.22) {
+	if got := playerPlayFill(lt, true, true); got != s.Hex("#7dd3fc").Alpha(0.22) {
 		t.Errorf("播放键悬停底 = %v，应为 #7dd3fc .22", got)
 	}
-	if got := playerPlayBorder(lt, true, true); got != ui.Hex("#0284c7").Alpha(0.40) {
+	if got := playerPlayBorder(lt, true, true); got != s.Hex("#0284c7").Alpha(0.40) {
 		t.Errorf("播放键悬停边 = %v，应为蓝 .40", got)
 	}
 }
@@ -180,21 +181,21 @@ func TestPlayerPlayPaint(t *testing.T) {
 func TestPlayerPlayPaintDark(t *testing.T) {
 	dt := ThemeFor(PeriodAt(0))
 	for _, playing := range []bool{false, true} {
-		if got := playerPlayFill(dt, playing, false); got != ui.Hex("#e0f2fe").Alpha(0.24) {
+		if got := playerPlayFill(dt, playing, false); got != s.Hex("#e0f2fe").Alpha(0.24) {
 			t.Errorf("深色播放键底(playing=%v) = %v，应为 #e0f2fe .24", playing, got)
 		}
-		if got := playerPlayBorder(dt, playing, false); got != ui.Hex("#e0f2fe").Alpha(0.48) {
+		if got := playerPlayBorder(dt, playing, false); got != s.Hex("#e0f2fe").Alpha(0.48) {
 			t.Errorf("深色播放键边(playing=%v) = %v，应为 #e0f2fe .48", playing, got)
 		}
-		if got := playerPlayInk(dt, playing, false); got != ui.Hex("#0369a1") {
+		if got := playerPlayInk(dt, playing, false); got != s.Hex("#0369a1") {
 			t.Errorf("深色播放键图标(playing=%v) = %v，应为 #0369a1", playing, got)
 		}
 	}
 	// 悬停仍按浅色值（暂停 → #bae6fd .5 / 蓝 .28 / #0284c7）。
-	if got := playerPlayFill(dt, false, true); got != ui.Hex("#bae6fd").Alpha(0.50) {
+	if got := playerPlayFill(dt, false, true); got != s.Hex("#bae6fd").Alpha(0.50) {
 		t.Errorf("深色暂停键悬停底 = %v，应为 #bae6fd .5", got)
 	}
-	if got := playerPlayInk(dt, false, true); got != ui.Hex("#0284c7") {
+	if got := playerPlayInk(dt, false, true); got != s.Hex("#0284c7") {
 		t.Errorf("深色暂停键悬停图标 = %v，应为 #0284c7", got)
 	}
 }
@@ -208,7 +209,7 @@ func TestPlayerBarHoverTurnsIconBlue(t *testing.T) {
 	a.Queue = []Track{{Bvid: "BV1", Cid: 1, Title: "t"}, {Bvid: "BV2", Cid: 2, Title: "t2"}}
 	a.Index = 0
 	a.Track = &a.Queue[0]
-	tst := ui.NewTester(func(c *ui.Context) { a.playerBar(c) }, 800, 200)
+	tst := ui.NewTester(func() { a.playerBar() }, 800, 200)
 	tst.Frame()
 	r, ok := tst.Find("下一个视频")
 	if !ok {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -279,17 +280,18 @@ func TestAppearanceGlassTransmitsBackground(t *testing.T) {
 			luma := func(transparency float64, background string) float64 {
 				a := NewApp(func() {})
 				a.SetAppearance(mode, transparency)
-				tt := settleTester(ui.NewTester(func(c *ui.Context) {
+				tt := settleTester(ui.NewTester(func() {
+					c := ui.Current()
 					c.SetTheme(a.Theme.uiTheme())
-					c.Root().Background(ui.Hex(background))
+					c.Root().Style(s.Background(s.Hex(background)))
 					switch pane {
 					case "search":
-						a.searchBar(c, homeLayout{SearchWidth: 520})
+						a.searchBar(homeLayout{SearchWidth: 520})
 					case "player":
-						a.playerBar(c)
+						a.playerBar()
 					case "drawer":
 						a.Drawer = DrawerPlaylist
-						a.drawer(c)
+						a.drawer()
 					}
 				}, 600, 300))
 				x, y := 300, 5
@@ -384,11 +386,13 @@ func TestAppearanceDarkEdgesStayInsideGlass(t *testing.T) {
 		radius        float32
 	}{{42, 42, 21}, {520, 46, 13}, {520, 300, 18}} {
 		th := ThemeFor(PeriodAt(12)).withAppearance("dark", .25)
-		bg := ui.Hex("#101d31")
-		tt := ui.NewTester(func(c *ui.Context) {
+		bg := s.Hex("#101d31")
+		tt := ui.NewTester(func() {
+			c := ui.Current()
 			c.SetTheme(th.uiTheme())
-			c.Root().Background(bg)
-			ui.Box(c).Absolute().Left(12).Top(12).Size(float32(size.width), float32(size.height)).
+			c.Root().Style(s.Background(bg))
+			// TODO(mygo 1.0): .Size(float32(size.width)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Top(12), s.Width(float32(size.width)), s.Height(float32(size.height))).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerRim(p, r, size.radius, .3) })
 		}, size.width+24, size.height+24)
 		frame := tt.Image()

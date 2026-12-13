@@ -24,6 +24,7 @@ var tabularNums = []string{"tnum"}
 // 调用方照常链式设置字号 / 颜色 / 布局。
 //
 // 做成 var 是为了让测试换桩统计调用点（同 playerTimeInk / drawerFadeColor）。
-var numericText = func(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontFeatures(tabularNums...)
+var numericText = func(s string) ui.Element {
+	// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
+	return ui.Text(s).FontFeatures(tabularNums...)
 }

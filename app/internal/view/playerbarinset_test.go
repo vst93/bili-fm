@@ -3,7 +3,7 @@ package view
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // 本轮（播放栏 `--player-shadow` 的两层 inset 内影）的无头回归。原版
@@ -33,19 +33,19 @@ func TestPlayerBarShadowInsetsTokens(t *testing.T) {
 		want  []shadowSpec
 	}{
 		{"主窗浅色", light, false, []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.88)},
+			{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.88)},
 			{0, -1, 1, 0, shadowInk.Alpha(0.05)},
 		}},
 		{"主窗深色", dark, false, []shadowSpec{
-			{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.24)},
+			{0, 1, 0, 0, s.Hex("#ffffff").Alpha(0.24)},
 			{0, -1, 0, 0, shadowInk.Alpha(0.08)},
 		}},
 		{"mini 浅色", light, true, []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)},
+			{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.90)},
 			{0, -1, 1, 0, shadowInk.Alpha(0.04)},
 		}},
 		{"mini 深色", dark, true, []shadowSpec{
-			{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.24)},
+			{0, 1, 0, 0, s.Hex("#ffffff").Alpha(0.24)},
 			{0, -1, 0, 0, shadowInk.Alpha(0.08)},
 		}},
 	}
@@ -86,7 +86,7 @@ func TestPlayerBarShadowInsetsTokens(t *testing.T) {
 func TestPlayerBarShadowInsetsReducedTransparency(t *testing.T) {
 	rt := ThemeFor(PeriodAt(12)).withReduceTransparency(true)
 	got := playerBarShadowInsets(rt, false)
-	if len(got) != 1 || got[0] != (shadowSpec{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.72)}) {
+	if len(got) != 1 || got[0] != (shadowSpec{0, 1, 0, 0, s.Hex("#ffffff").Alpha(0.72)}) {
 		t.Errorf("减少透明度内影 = %+v，应为单层 inset 0 1 0 白 .72", got)
 	}
 	// 与常态（两层）不同，且与 mini 无关。
@@ -114,7 +114,7 @@ func TestPlayerBarShadowInsetsWired(t *testing.T) {
 		return barStripLuma(tst, 700-2, 20, 980)
 	}
 	mainNone := main(nil)
-	mainBlack := main([]shadowSpec{{0, -1, 4, 0, ui.Hex("#000000")}})
+	mainBlack := main([]shadowSpec{{0, -1, 4, 0, s.Hex("#000000")}})
 	if mainBlack >= mainNone {
 		t.Errorf("主窗加内影后栏内下缘应变暗：无影=%v 黑影=%v", mainNone, mainBlack)
 	}
@@ -126,7 +126,7 @@ func TestPlayerBarShadowInsetsWired(t *testing.T) {
 		return barStripLuma(tst, miniHeight-2, 5, miniWidth-5)
 	}
 	miniNone := mini(nil)
-	miniBlack := mini([]shadowSpec{{0, -1, 4, 0, ui.Hex("#000000")}})
+	miniBlack := mini([]shadowSpec{{0, -1, 4, 0, s.Hex("#000000")}})
 	if miniBlack >= miniNone {
 		t.Errorf("mini 加内影后栏内下缘应变暗：无影=%v 黑影=%v", miniNone, miniBlack)
 	}

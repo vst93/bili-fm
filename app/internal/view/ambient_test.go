@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -164,13 +165,13 @@ func ambientSample(t *testing.T, w, h int, premium bool) *image.RGBA {
 // ambientSampleAmbient 是 ambientSample 的「封面背景开关」可调版本。
 func ambientSampleAmbient(t *testing.T, w, h int, premium, ambient bool) *image.RGBA {
 	t.Helper()
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Premium = premium
 		a.Ambient = ambient
 		a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
-		ui.Box(c).Fill().Background(ui.Hex("#808080")).Children(func() { a.ambient(c) })
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#808080"))).Children(func() { a.ambient() })
 	}, w, h)
 	tst.Frame()
 	return tst.Image()
@@ -322,13 +323,13 @@ func TestAmbientFadeToOffIsAnimated(t *testing.T) {
 	base := [3]float32{128, 128, 128}
 	cover := [3]float32{51, 102, 153}
 	on := true
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Premium = true
 		a.Ambient = on
 		a.Images = solidAmbientCache{bmp: ambientSolidBitmap(51, 102, 153)}
-		ui.Box(c).Fill().Background(ui.Hex("#808080")).Children(func() { a.ambient(c) })
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#808080"))).Children(func() { a.ambient() })
 	}, w, h)
 	tst.Frame()
 	x, y := float32(w/2), float32(h/2)

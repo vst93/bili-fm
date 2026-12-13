@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -141,9 +142,9 @@ func TestVideoOpenButtonHighlights(t *testing.T) {
 	probe := func(videoOpen bool) (*image.RGBA, int) {
 		a := &App{Theme: ThemeFor(PeriodAt(12))}
 		a.VideoOpen = videoOpen
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.contentIconButtonInk(c, "video", "视频播放", iconVideo, iconOpticalSize,
-				pick(videoOpen, ui.Hex("#3b82f6"), ui.Color{}), videoOpen, false, nil)
+		tt := ui.NewTester(func() {
+			a.contentIconButtonInk("video", "视频播放", iconVideo, iconOpticalSize,
+				pick(videoOpen, style.Hex("#3b82f6"), style.Color{}), videoOpen, false, nil)
 		}, 60, 60)
 		tt.Frame()
 		return tt.Image(), blueClusters(tt.Image())

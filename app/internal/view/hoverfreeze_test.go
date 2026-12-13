@@ -19,9 +19,9 @@ type hfRec struct {
 func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 	t.Helper()
 	var recs []hfRec
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		a.hoverChannels.Store(0)
-		a.Shell(c)
+		a.Shell()
 		recs = append(recs, hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()})
 	}, 800, 600)
 	// 滚动落定窗口用无头测试的虚拟时钟，避免依赖真实时间。

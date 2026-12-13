@@ -1,6 +1,7 @@
 package view
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,8 +38,8 @@ type rangePaint struct {
 	Skin *rangeSkin
 	// BufferedFrom / BufferedTo 是缓冲层这一帧的颜色（零值 → 播放栏那对
 	// 青→天蓝）。视频窗换成灰蓝的中性带，与青→蓝的播放层一眼分色。
-	BufferedFrom ui.Color
-	BufferedTo   ui.Color
+	BufferedFrom style.Color
+	BufferedTo   style.Color
 	// HideIdleThumb 为真时滑块只在悬停 / 拖动中出现（旧视频窗的细轨道用过；
 	// 的轨道，指针压上去才浮出可拖的手柄）。
 	HideIdleThumb bool
@@ -78,8 +79,8 @@ var (
 
 // rangeColors 是轨道这一帧的（描边, 底色）。
 type rangeColors struct {
-	Border ui.Color
-	Rest   ui.Color
+	Border style.Color
+	Rest   style.Color
 }
 
 // rangeColorsFor 取轨道的两个令牌（原版 --player-track-border /
@@ -96,21 +97,21 @@ func rangeColorsFor(t Theme) rangeColors {
 // `::-webkit-slider-thumb` 的 box-shadow、滑块底色与描边（globals.css 的烟熏玻璃
 // 块，5191 / 5211 起）。亮、深两套字面量都收在这里，画法只认这一份值。
 type rangeSkin struct {
-	TrackTop    ui.Color // 轨道顶内高光
-	TrackBottom ui.Color // 轨道底内影
-	TrackGlow   ui.Color // 轨道外投影（蓝，非悬停态）
-	ThumbBorder ui.Color // 滑块 1px 描边
-	ThumbFill   ui.Color // 滑块底色 #e0f2fe
-	ThumbGlint  ui.Color // 滑块玻璃高光的**核心色**（径向渐变 0 → 平台止点）
+	TrackTop    style.Color // 轨道顶内高光
+	TrackBottom style.Color // 轨道底内影
+	TrackGlow   style.Color // 轨道外投影（蓝，非悬停态）
+	ThumbBorder style.Color // 滑块 1px 描边
+	ThumbFill   style.Color // 滑块底色 #e0f2fe
+	ThumbGlint  style.Color // 滑块玻璃高光的**核心色**（径向渐变 0 → 平台止点）
 	// ThumbGlintMid / ThumbGlintPlateau 是同一个径向渐变的 34% 停靠点与
 	// 平台止点：原版 `radial-gradient(circle at 34% 24%, 白 <core> 0
 	// <plateau>%, 白 <mid> 34%, transparent 58%)`，亮色是 .98/15%/.42，
 	// 深色是 .90/14%/.28（globals.css:3236 / 5221）。
-	ThumbGlintMid     ui.Color
+	ThumbGlintMid     style.Color
 	ThumbGlintPlateau float32
-	ThumbTop          ui.Color // 滑块顶内高光
-	ThumbBottom       ui.Color // 滑块底内影（深色规则里没有这条 → Transparent）
-	ThumbGlow         ui.Color // 滑块外投影（蓝，非悬停态）
+	ThumbTop          style.Color // 滑块顶内高光
+	ThumbBottom       style.Color // 滑块底内影（深色规则里没有这条 → Transparent）
+	ThumbGlow         style.Color // 滑块外投影（蓝，非悬停态）
 }
 
 // rangeSkinFor 取这一帧的材质（var 便于测试换桩反证接线，生产恒为 rangeSkinForTheme）。
@@ -128,38 +129,38 @@ var rangeSkinFor = rangeSkinForTheme
 func rangeSkinForTheme(dark, hovered bool) rangeSkin {
 	// 亮色一套（:root 的字面量）。
 	s := rangeSkin{
-		TrackTop:    ui.Hex("#ffffff").Alpha(0.88), // inset 0 1px 1px 白 .88
-		TrackBottom: shadowInk.Alpha(0.08),         // inset 0 -1px 1px 墨 .08
-		TrackGlow:   ui.Hex("#0ea5e9").Alpha(0.10), // 0 2px 7px 蓝 .1
-		ThumbBorder: ui.Hex("#ffffff").Alpha(0.90),
-		ThumbFill:   ui.Hex("#e0f2fe").Alpha(0.62),
+		TrackTop:    style.Hex("#ffffff").Alpha(0.88), // inset 0 1px 1px 白 .88
+		TrackBottom: shadowInk.Alpha(0.08),            // inset 0 -1px 1px 墨 .08
+		TrackGlow:   style.Hex("#0ea5e9").Alpha(0.10), // 0 2px 7px 蓝 .1
+		ThumbBorder: style.Hex("#ffffff").Alpha(0.90),
+		ThumbFill:   style.Hex("#e0f2fe").Alpha(0.62),
 		// 原版滑块高光是 `radial-gradient(circle at 34% 24%, 白 .98 0 15%,
 		// 白 .42 34%, transparent 58%)`（见 paintThumbGlintRadial）。
-		ThumbGlint:        ui.Hex("#ffffff").Alpha(0.98),
-		ThumbGlintMid:     ui.Hex("#ffffff").Alpha(0.42),
+		ThumbGlint:        style.Hex("#ffffff").Alpha(0.98),
+		ThumbGlintMid:     style.Hex("#ffffff").Alpha(0.42),
 		ThumbGlintPlateau: 0.15,
-		ThumbTop:          ui.Hex("#ffffff").Alpha(0.92), // inset 0 1px 1px 白 .92
+		ThumbTop:          style.Hex("#ffffff").Alpha(0.92), // inset 0 1px 1px 白 .92
 		// 亮色独有的底内影 `inset 0 -1px 2px rgba(2,132,199,.1)`。
-		ThumbBottom: ui.Hex("#0284c7").Alpha(0.10),
-		ThumbGlow:   ui.Hex("#0284c7").Alpha(0.24), // 0 2px 7px 蓝 .24
+		ThumbBottom: style.Hex("#0284c7").Alpha(0.10),
+		ThumbGlow:   style.Hex("#0284c7").Alpha(0.24), // 0 2px 7px 蓝 .24
 	}
 	if dark {
-		s.TrackTop = ui.Hex("#ffffff").Alpha(0.30)  // inset 0 1px 0 白 .3
-		s.TrackBottom = shadowInk.Alpha(0.10)       // inset 0 -1px 1px 墨 .1
-		s.TrackGlow = ui.Hex("#0ea5e9").Alpha(0.07) // 0 2px 7px 蓝 .07
-		s.ThumbBorder = ui.Hex("#ffffff").Alpha(0.68)
-		s.ThumbFill = ui.Hex("#e0f2fe").Alpha(0.48)
-		s.ThumbGlint = ui.Hex("#ffffff").Alpha(0.90) // 深色径向白 .9
-		s.ThumbGlintMid = ui.Hex("#ffffff").Alpha(0.28)
+		s.TrackTop = style.Hex("#ffffff").Alpha(0.30)  // inset 0 1px 0 白 .3
+		s.TrackBottom = shadowInk.Alpha(0.10)          // inset 0 -1px 1px 墨 .1
+		s.TrackGlow = style.Hex("#0ea5e9").Alpha(0.07) // 0 2px 7px 蓝 .07
+		s.ThumbBorder = style.Hex("#ffffff").Alpha(0.68)
+		s.ThumbFill = style.Hex("#e0f2fe").Alpha(0.48)
+		s.ThumbGlint = style.Hex("#ffffff").Alpha(0.90) // 深色径向白 .9
+		s.ThumbGlintMid = style.Hex("#ffffff").Alpha(0.28)
 		s.ThumbGlintPlateau = 0.14
-		s.ThumbTop = ui.Hex("#ffffff").Alpha(0.58)  // inset 0 1px 1px 白 .58
-		s.ThumbBottom = ui.Transparent              // 深色规则没有底内影
-		s.ThumbGlow = ui.Hex("#0284c7").Alpha(0.20) // 0 2px 7px 蓝 .2
+		s.ThumbTop = style.Hex("#ffffff").Alpha(0.58)  // inset 0 1px 1px 白 .58
+		s.ThumbBottom = style.Transparent              // 深色规则没有底内影
+		s.ThumbGlow = style.Hex("#0284c7").Alpha(0.20) // 0 2px 7px 蓝 .2
 	}
 	if hovered {
-		s.TrackTop = ui.Hex("#ffffff").Alpha(0.94)  // inset 0 1px 1px 白 .94
-		s.TrackBottom = shadowInk.Alpha(0.08)       // inset 0 -1px 1px 墨 .08
-		s.ThumbGlow = ui.Hex("#0284c7").Alpha(0.28) // 0 2px 7px 蓝 .28
+		s.TrackTop = style.Hex("#ffffff").Alpha(0.94)  // inset 0 1px 1px 白 .94
+		s.TrackBottom = shadowInk.Alpha(0.08)          // inset 0 -1px 1px 墨 .08
+		s.ThumbGlow = style.Hex("#0284c7").Alpha(0.28) // 0 2px 7px 蓝 .28
 	}
 	return s
 }
@@ -217,8 +218,8 @@ func clamp01(v float32) float32 {
 // 画晚了会把轨道里的青色/红色标记压掉。
 func paintRangeShadow(p *ui.Painter, track ui.Rect, hovered bool, s rangeSkin) {
 	if hovered {
-		p.Shadow(track, track.H/2, 0, 0, 0, 2, ui.Hex("#0ea5e9").Alpha(0.08))
-		p.Shadow(track, timelineTrackH/2, 0, 2, 9, 0, ui.Hex("#0ea5e9").Alpha(0.16))
+		p.Shadow(track, track.H/2, 0, 0, 0, 2, style.Hex("#0ea5e9").Alpha(0.08))
+		p.Shadow(track, timelineTrackH/2, 0, 2, 9, 0, style.Hex("#0ea5e9").Alpha(0.16))
 		return
 	}
 	p.Shadow(track, timelineTrackH/2, 0, 2, 7, 0, s.TrackGlow)
@@ -235,13 +236,13 @@ func paintRangeFill(p *ui.Painter, track ui.Rect, frac float32, c rangeColors, s
 		// 已播部分：90° 青 → 蓝（原版渐变在 --player-progress 处硬停）。
 		p.FillGradient(ui.Rect{X: track.X, Y: track.Y, W: track.W * frac, H: track.H},
 			ui.LinearGradient{
-				From:  ui.Hex("#2dd4bf").Alpha(0.78),
-				To:    ui.Hex("#0284c7").Alpha(0.82),
+				From:  style.Hex("#2dd4bf").Alpha(0.78),
+				To:    style.Hex("#0284c7").Alpha(0.82),
 				Angle: 90,
 			}, track.H/2)
 	}
 	paintRangeInsets(p, track, s)
-	p.Stroke(track, c.Border, track.H/2, 1)
+	p.Border(track, c.Border, 1, track.H/2)
 }
 
 // paintRangeInsets 画原版轨道那两条 inset 阴影：
@@ -297,7 +298,7 @@ func thumbGlintStops(s rangeSkin, buf []ui.GradientStop) []ui.GradientStop {
 		ui.GradientStop{Color: s.ThumbGlint, At: 0},
 		ui.GradientStop{Color: s.ThumbGlint, At: s.ThumbGlintPlateau},
 		ui.GradientStop{Color: s.ThumbGlintMid, At: 0.34},
-		ui.GradientStop{Color: ui.Transparent, At: 0.58},
+		ui.GradientStop{Color: style.Transparent, At: 0.58},
 	)
 }
 
@@ -312,7 +313,7 @@ func paintRangeThumb(p *ui.Painter, cx, cy float32, hovered, held bool, scale fl
 	k := ui.Rect{X: cx - d/2, Y: cy - d/2, W: d, H: d}
 	if hovered || held {
 		// 0 0 0 3px rgba(14,165,233,.1)
-		p.Shadow(k, d/2, 0, 0, 0, 3, ui.Hex("#0ea5e9").Alpha(0.10))
+		p.Shadow(k, d/2, 0, 0, 0, 3, style.Hex("#0ea5e9").Alpha(0.10))
 	}
 	// 0 2px 7px rgba(2,132,199,.24)，悬停 .28；深色时段压到 .2。
 	p.Shadow(k, d/2, 0, 2, 7, 0, s.ThumbGlow)
@@ -332,7 +333,7 @@ func paintRangeThumb(p *ui.Painter, cx, cy float32, hovered, held bool, scale fl
 				s.ThumbBottom, 0.5)
 		}
 	})
-	p.Stroke(k, s.ThumbBorder, d/2, 1)
+	p.Border(k, s.ThumbBorder, 1, d/2)
 }
 
 // paintRangeBar 画一条完整的输入条：轨道 + 滑块。音量条用它；进度条因为多出
@@ -360,26 +361,26 @@ func paintRangeBar(p *ui.Painter, r ui.Rect, rp rangePaint) {
 // 青 → 天蓝；rangePaint.BufferedFrom/To 可换（视频窗曾用一对灰蓝，现在两窗
 // 同一份），与青 → 蓝
 // 的播放层一眼分色。零值即播放栏默认。
-func (rp rangePaint) bufferedFrom() ui.Color {
+func (rp rangePaint) bufferedFrom() style.Color {
 	if rp.BufferedFrom.A > 0 {
 		return rp.BufferedFrom
 	}
-	return ui.Hex("#5eead4").Alpha(0.50)
+	return style.Hex("#5eead4").Alpha(0.50)
 }
 
-func (rp rangePaint) bufferedTo() ui.Color {
+func (rp rangePaint) bufferedTo() style.Color {
 	if rp.BufferedTo.A > 0 {
 		return rp.BufferedTo
 	}
-	return ui.Hex("#38bdf8").Alpha(0.46)
+	return style.Hex("#38bdf8").Alpha(0.46)
 }
 
 // bufferedEdge 是缓冲末端的 1px 收尾标记（原版 .player-timeline-buffered::after）。
-func (rp rangePaint) bufferedEdge() ui.Color {
+func (rp rangePaint) bufferedEdge() style.Color {
 	if rp.BufferedTo.A > 0 {
 		return rp.BufferedTo
 	}
-	return ui.Hex("#7dd3fc").Alpha(0.70)
+	return style.Hex("#7dd3fc").Alpha(0.70)
 }
 
 // timelineGeomWith 返回带指定视觉轨道高度的进度条几何（h <= 0 → 默认 6px）。

@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,12 +15,12 @@ import (
 //   - 面板底色够实时投影只会让字变糊（原版面板不透明时文字就是纯色）；
 //   - 深色文字压在浅色画面上本来就清楚，再加深投影会糊成一团。
 func TestLyricsTextShadowInk(t *testing.T) {
-	white := ui.Hex("#ffffff")
-	dark := ui.Hex("#0f172a")
+	white := s.Hex("#ffffff")
+	dark := s.Hex("#0f172a")
 
 	for _, tc := range []struct {
 		name       string
-		text       ui.Color
+		text       s.Color
 		bg, textOp float32
 		wantCast   bool
 	}{
@@ -31,7 +32,7 @@ func TestLyricsTextShadowInk(t *testing.T) {
 		{"文字全透明：不要", white, 0, 0, false},
 	} {
 		got := lyricsTextShadowInk(tc.text, tc.bg, tc.textOp)
-		casts := got != ui.Transparent
+		casts := got != s.Transparent
 		if casts != tc.wantCast {
 			t.Errorf("%s：投影 = %v（透明=%v），想 cast=%v", tc.name, got, !casts, tc.wantCast)
 			continue
@@ -60,15 +61,15 @@ func TestLyricsTextShadowInk(t *testing.T) {
 func TestLyricsTextIsDark(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		col  ui.Color
+		col  s.Color
 		want bool
 	}{
-		{"白", ui.Hex("#ffffff"), false},
-		{"浅蓝", ui.Hex("#38bdf8"), false},
-		{"浅黄", ui.Hex("#facc15"), false},
-		{"深蓝黑", ui.Hex("#0f172a"), true},
-		{"纯黑", ui.Hex("#000000"), true},
-		{"深灰", ui.Hex("#1e293b"), true},
+		{"白", s.Hex("#ffffff"), false},
+		{"浅蓝", s.Hex("#38bdf8"), false},
+		{"浅黄", s.Hex("#facc15"), false},
+		{"深蓝黑", s.Hex("#0f172a"), true},
+		{"纯黑", s.Hex("#000000"), true},
+		{"深灰", s.Hex("#1e293b"), true},
 	} {
 		if got := lyricsTextIsDark(c.col); got != c.want {
 			t.Errorf("%s：lyricsTextIsDark = %v，想 %v", c.name, got, c.want)
@@ -86,9 +87,9 @@ func TestLyricsRendersTextShadow(t *testing.T) {
 		a.LyricsBgColor = "#ffffff"
 		a.LyricsColor = "#ffffff"
 		a.LyricCurrent = "字幕"
-		tst := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(ui.Hex("#f8fafc"))
-			a.lyricsPreview(c, 100, false)
+		tst := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#f8fafc")))
+			a.lyricsPreview(100, false)
 		}, 400, 140)
 		tst.Frame()
 		img := tst.Image()

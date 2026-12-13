@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,7 +31,7 @@ func TestToastAccent(t *testing.T) {
 		if icon != tc.icon {
 			t.Errorf("toastAccent(%q) 图标 = %p，应为 %p", tc.typ, icon, tc.icon)
 		}
-		if want := ui.Hex(tc.ink); ink != want {
+		if want := s.Hex(tc.ink); ink != want {
 			t.Errorf("toastAccent(%q) 颜色 = %v，应为 %v", tc.typ, ink, want)
 		}
 	}
@@ -49,11 +50,11 @@ func TestToastFillStops(t *testing.T) {
 		{"info", "#0ea5e9"},
 	}
 	for _, tc := range cases {
-		from, to := toastFillStops(ui.Hex(tc.want))
-		if from != ui.Hex("#ffffff").Alpha(0.5) {
+		from, to := toastFillStops(s.Hex(tc.want))
+		if from != s.Hex("#ffffff").Alpha(0.5) {
 			t.Errorf("toastFillStops(%s) 起点 = %v，应为白 .5", tc.in, from)
 		}
-		if want := ui.Hex(tc.want).Alpha(0.08); to != want {
+		if want := s.Hex(tc.want).Alpha(0.08); to != want {
 			t.Errorf("toastFillStops(%s) 终点 = %v，应为 %v", tc.in, to, want)
 		}
 	}
@@ -70,6 +71,7 @@ func TestToastTransition(t *testing.T) {
 	if tr.Duration != toastEnterDuration {
 		t.Errorf("时长 = %v，应为 %v", tr.Duration, toastEnterDuration)
 	}
+	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 	for name, m := range map[string]*ui.Motion{"Enter": tr.Enter, "Exit": tr.Exit} {
 		if m == nil {
 			t.Fatalf("%s 为空", name)
@@ -115,7 +117,7 @@ func toastProbe(t *testing.T, typ, msg string) (*ui.Tester, ui.Rect) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame() // viewport 先建出来，toast 才算「在已存在的父级里出现」（Enter 生效）
 	a.NotifyType(typ, msg)
 	tst.Frame()
@@ -207,7 +209,7 @@ func TestToastFadesIn(t *testing.T) {
 	build := func() (*ui.Tester, ui.Rect) {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 		tst.Frame() // viewport 先建出来，toast 才算「在已存在的父级里出现」（Enter 生效）
 		a.NotifyType("error", "登录失败")
 		tst.Frame() // 入场首帧
@@ -247,7 +249,9 @@ func TestToastFadesIn(t *testing.T) {
 	}
 
 	// 反证：去掉 Enter 后，同一位置首帧就完全显形。
+	// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 	toastTransition = func() ui.ElementTransition {
+		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		return ui.ElementTransition{Duration: toastEnterDuration,
 			Exit: &ui.Motion{Y: -8, Opacity: 0}}
 	}
@@ -316,7 +320,7 @@ func toastPanelRect(r ui.Rect) ui.Rect {
 func TestToastSheen(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	a.NotifyType("info", "已复制链接")
 	tst.Frame()
@@ -462,7 +466,7 @@ func TestDarkToastTextReadable(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(21))
 	a.SetAppearance("dark", 0)
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	a.NotifyType("info", "已复制链接到剪贴板")
 	tst.Frame()

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,10 +19,10 @@ import (
 //	:active    { transform: scale(0.93); box-shadow: inset 0 1px 3px rgba(15,23,42,.1) }
 //	:active::before { background-color: --liquid-bg-active /* 白 .16 */ }
 func TestPlayerButtonPressTokens(t *testing.T) {
-	if got := playerButtonPressPose(false); got != (ui.Pose{}) {
+	if got := playerButtonPressPose(false); got != (style.Transform{}) {
 		t.Errorf("未按下 = %+v，应为零位移（常态/悬停都不动）", got)
 	}
-	if got := playerButtonPressPose(true); got != (ui.Pose{Scale: 0.93}) {
+	if got := playerButtonPressPose(true); got != (style.Transform{Scale: 0.93}) {
 		t.Errorf("按下 = %+v，应为 scale .93", got)
 	}
 	// 与 `.nav-icon-btn` 的 .94 区分开（两族缩放值不同）。
@@ -53,7 +54,7 @@ func TestPlayerButtonPressTokens(t *testing.T) {
 // TestPlayerPressMaterialTokens 钉住按下材质（原版 :active）：
 // 底色 --liquid-bg-active（白 .16）、内压 inset 0 1px 3px rgba(15,23,42,.1)。
 func TestPlayerPressMaterialTokens(t *testing.T) {
-	if got := playerPressFill(); got != ui.Hex("#ffffff").Alpha(0.16) {
+	if got := playerPressFill(); got != style.Hex("#ffffff").Alpha(0.16) {
 		t.Errorf("按下底色 = %v，应为白 .16（--liquid-bg-active）", got)
 	}
 	specs := playerPressShadowSpecs()
@@ -61,7 +62,7 @@ func TestPlayerPressMaterialTokens(t *testing.T) {
 		t.Fatalf("按下内压阴影应为 1 条，得到 %d", len(specs))
 	}
 	s := specs[0]
-	if s.X != 0 || s.Y != 1 || s.Blur != 3 || s.Spread != 0 || s.C != ui.Hex("#0f172a").Alpha(0.10) {
+	if s.X != 0 || s.Y != 1 || s.Blur != 3 || s.Spread != 0 || s.C != style.Hex("#0f172a").Alpha(0.10) {
 		t.Errorf("按下内压 = %+v，应为 inset 0 1px 3px 墨 .1", s)
 	}
 	// 与 `.nav-icon-btn:active` 的 `inset 0 2px 4px 墨 .08` 不同族。
@@ -79,9 +80,10 @@ func playerPressRender(t *testing.T, label, action string) (*image.RGBA, ui.Rect
 	a.Queue = []Track{{Bvid: "BV1", Cid: 1, Title: "t"}, {Bvid: "BV2", Cid: 2, Title: "t2"}}
 	a.Index = 0
 	a.Track = &a.Queue[0]
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		a.playerBar(c)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(style.Hex("#ffffff")))
+		a.playerBar()
 	}, 800, 200)
 	tt.Frame()
 	r, ok := tt.Find(label)

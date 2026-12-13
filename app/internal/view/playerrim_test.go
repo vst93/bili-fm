@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,16 +46,16 @@ func TestPlayerRimOpacity(t *testing.T) {
 // 对照与回退（TestPlayerRimLinearApproximationPutLightOnTop 用它当反证）。
 func TestPlayerRimPaintFor(t *testing.T) {
 	p := playerRimPaintFor(1.0)
-	if p.Top != ui.Hex("#ffffff").Alpha(0.85) {
+	if p.Top != style.Hex("#ffffff").Alpha(0.85) {
 		t.Errorf("描边上缘 = %v，应为白 .85", p.Top)
 	}
-	if p.SideTop != ui.Hex("#ffffff").Alpha(0.40) {
+	if p.SideTop != style.Hex("#ffffff").Alpha(0.40) {
 		t.Errorf("描边侧上 = %v，应为白 .40", p.SideTop)
 	}
-	if p.SideBottom != ui.Hex("#ffffff").Alpha(0.10) {
+	if p.SideBottom != style.Hex("#ffffff").Alpha(0.10) {
 		t.Errorf("描边侧下 = %v，应为白 .10", p.SideBottom)
 	}
-	if p.Bottom != ui.Hex("#ffffff").Alpha(0.08) {
+	if p.Bottom != style.Hex("#ffffff").Alpha(0.08) {
 		t.Errorf("描边下缘 = %v，应为白 .08", p.Bottom)
 	}
 	if p.Width != 1 {
@@ -239,11 +240,12 @@ func TestPlayerRimRingPathGeometry(t *testing.T) {
 func TestPlayerRimRingPathIsHollow(t *testing.T) {
 	const w, h = 40, 32
 	render := func(path func(r ui.Rect) ui.Path) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(0, 0, 0))
-			ui.Box(c).Size(w, h).Draw(func(p *ui.Painter, r ui.Rect) {
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.RGB(0, 0, 0)))
+			ui.Box().Style(style.Width(w), style.Height(h)).Draw(func(p *ui.Painter, r ui.Rect) {
 				pp := path(r)
-				p.FillPath(&pp, ui.RGB(255, 255, 255))
+				p.FillPath(&pp, style.RGB(255, 255, 255))
 			})
 		}, w, h, 1)
 	}
@@ -383,10 +385,10 @@ func TestPlayerRimLinearApproximationPutLightOnTop(t *testing.T) {
 		return int(img.Pix[i]) + int(img.Pix[i+1]) + int(img.Pix[i+2])
 	}
 	render := func(linear bool) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(20, 30, 40))
-			ui.Box(c).Width(w).Height(h).Radius(8).
-				Background(ui.RGB(100, 100, 100)).
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.RGB(20, 30, 40)))
+			ui.Box().Style(style.Width(w), style.Height(h), style.Radius(8), style.Background(style.RGB(100, 100, 100))).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					if linear {
 						paint := playerRimPaintFor(1.0)
@@ -427,8 +429,8 @@ func TestPlayerRimLargeSurfaceRoutesDirectional(t *testing.T) {
 	render := func(w, h float32) (conic, dir int) {
 		paintPlayerRimConicFn = func(*ui.Painter, ui.Rect, float32, float32) { conic++ }
 		playerRimDirectionalFn = func(*ui.Painter, ui.Rect, float32, float32) { dir++ }
-		ui.Render(func(c *ui.Context) {
-			ui.Box(c).Width(w).Height(h).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Render(func() {
+			ui.Box().Style(style.Width(w), style.Height(h)).Draw(func(p *ui.Painter, r ui.Rect) {
 				paintPlayerRim(p, r, 8, 1)
 			})
 		}, int(w), int(h), 1)
@@ -459,9 +461,10 @@ func TestPlayerRimLargeSurfaceRoutesDirectional(t *testing.T) {
 func TestPlayerRimDirectionalKeepsConicLightDirection(t *testing.T) {
 	const w, h = 400, 200
 	render := func(mode string) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(0, 0, 0))
-			ui.Box(c).Width(w).Height(h).Radius(18).Background(ui.RGB(0, 0, 0)).
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.RGB(0, 0, 0)))
+			ui.Box().Style(style.Width(w), style.Height(h), style.Radius(18), style.Background(style.RGB(0, 0, 0))).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					switch mode {
 					case "conic":
@@ -519,9 +522,10 @@ func TestPlayerRimPathConicMatchesTrueRing(t *testing.T) {
 	const w, h = 900, 600
 	radius := float32(18)
 	render := func(paint func(*ui.Painter, ui.Rect)) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.RGB(0, 0, 0))
-			ui.Box(c).Width(w).Height(h).Background(ui.RGB(0, 0, 0)).
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.RGB(0, 0, 0)))
+			ui.Box().Style(style.Width(w), style.Height(h), style.Background(style.RGB(0, 0, 0))).
 				Draw(func(p *ui.Painter, r ui.Rect) { paint(p, r) })
 		}, w, h, 1)
 	}
@@ -648,10 +652,12 @@ func TestPlayerRimPathConicCost(t *testing.T) {
 				// 每帧换 0.25px 偏移 ⇒ 掩码 key 变、缓存不命中（动画时的最坏情况）。
 				off := float32(i) * 0.25
 				start := time.Now()
-				ui.Render(func(c *ui.Context) {
-					c.Root().Background(ui.RGB(0, 0, 0))
-					ui.Box(c).Width(float32(size.w) + off).Height(float32(size.h)).
-						Background(ui.RGB(0, 0, 0)).
+				ui.Render(func() {
+					c := ui.Current()
+					c.Root().Style(style.Background(style.RGB(0, 0, 0)))
+					// TODO(mygo 1.0): .Width(float32(size.w) + off) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .Height(float32(size.h)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(float32(size.w)+off), style.Height(float32(size.h)), style.Background(style.RGB(0, 0, 0))).
 						Draw(func(p *ui.Painter, r ui.Rect) {
 							if paint != nil {
 								paint(p, r)
@@ -682,7 +688,7 @@ func TestPlayerRimPathConicCost(t *testing.T) {
 // 那一整段根本没画。
 func playerRimBandApprox(p *ui.Painter, r ui.Rect, radius, opacity float32) {
 	const width, pitch = 1, 12
-	band := func(rect ui.Rect, angle float32, at func(u float32) ui.Color) {
+	band := func(rect ui.Rect, angle float32, at func(u float32) style.Color) {
 		length := rect.W
 		if angle != 90 {
 			length = rect.H
@@ -700,17 +706,17 @@ func playerRimBandApprox(p *ui.Painter, r ui.Rect, radius, opacity float32) {
 		p.FillGradient(rect, ui.LinearGradient{Angle: angle, Stops: stops}, 0)
 	}
 	p.Clip(r, radius, func() {
-		cx := func(x float32) ui.Color { return playerRimConicColorAt(r, x, r.Y, opacity) }
+		cx := func(x float32) style.Color { return playerRimConicColorAt(r, x, r.Y, opacity) }
 		band(ui.Rect{X: r.X + width, Y: r.Y, W: r.W - 2*width, H: width}, 90,
-			func(u float32) ui.Color { return cx(r.X + width + u*(r.W-2*width)) })
+			func(u float32) style.Color { return cx(r.X + width + u*(r.W-2*width)) })
 		band(ui.Rect{X: r.X + width, Y: r.Y + r.H - width, W: r.W - 2*width, H: width}, 90,
-			func(u float32) ui.Color {
+			func(u float32) style.Color {
 				return playerRimConicColorAt(r, r.X+width+u*(r.W-2*width), r.Y+r.H, opacity)
 			})
 		band(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, 180,
-			func(u float32) ui.Color { return playerRimConicColorAt(r, r.X, r.Y+u*r.H, opacity) })
+			func(u float32) style.Color { return playerRimConicColorAt(r, r.X, r.Y+u*r.H, opacity) })
 		band(ui.Rect{X: r.X + r.W - width, Y: r.Y, W: width, H: r.H}, 180,
-			func(u float32) ui.Color { return playerRimConicColorAt(r, r.X+r.W, r.Y+u*r.H, opacity) })
+			func(u float32) style.Color { return playerRimConicColorAt(r, r.X+r.W, r.Y+u*r.H, opacity) })
 	})
 }
 
@@ -987,9 +993,8 @@ func TestPlayerChromaticFringeFollowsCorners(t *testing.T) {
 		if stub {
 			paintPlayerChromaticFn = func(p *ui.Painter, r ui.Rect, radius, opacity float32) {}
 		}
-		tst := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Absolute().Left(100).Top(100).Width(side).Height(side).Radius(radius).
-				Background(ui.Hex("#334155")).
+		tst := ui.NewTester(func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(100), style.Top(100), style.Width(side), style.Height(side), style.Radius(radius), style.Background(style.Hex("#334155"))).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerRim(p, r, radius, 1) })
 		}, 260, 260)
 		tst.Frame()
@@ -1123,13 +1128,14 @@ func TestPlayerChromaticFringeDrawerTop(t *testing.T) {
 // 反馈「浅色模式下底部那条高光线还是很突兀」。
 //
 // 判法：同一颗盒子分别按 opacity 1 / 0.5 画色散边，量上缘外那一行冷边的压暗量
-//（255 − R），后者应约为前者的一半。反证：把 scaleAlpha 去掉 → 两个值相等。
+// （255 − R），后者应约为前者的一半。反证：把 scaleAlpha 去掉 → 两个值相等。
 func TestPlayerChromaticFollowsRimOpacity(t *testing.T) {
 	const side, radius = 40, 10
 	darken := func(opacity float32) float64 {
-		tst := ui.NewTester(func(c *ui.Context) {
-			c.Root().Background(ui.Hex("#ffffff"))
-			ui.Box(c).Absolute().Left(10).Top(10).Width(side).Height(side).Radius(radius).
+		tst := ui.NewTester(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.Hex("#ffffff")))
+			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(side), style.Height(side), style.Radius(radius)).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerChromatic(p, r, radius, opacity) })
 		}, side+20, side+20)
 		tst.Frame()
@@ -1152,9 +1158,10 @@ func TestPlayerChromaticFollowsRimOpacity(t *testing.T) {
 // 量下缘外那一行（暖边）的 R 通道：半像素补偿后 ≈ 64，不乘就是 ≈ 128。
 func TestPlayerChromaticHalfPixelAlpha(t *testing.T) {
 	const side, radius = 40, 10
-	tst := ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#000000"))
-		ui.Box(c).Absolute().Left(10).Top(10).Width(side).Height(side).Radius(radius).
+	tst := ui.NewTester(func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(style.Hex("#000000")))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(side), style.Height(side), style.Radius(radius)).
 			Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerChromatic(p, r, radius, 1) })
 	}, side+20, side+20)
 	tst.Frame()

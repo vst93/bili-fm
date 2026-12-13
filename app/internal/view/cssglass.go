@@ -2,6 +2,7 @@ package view
 
 import (
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,7 +29,7 @@ import (
 // 由调用方用 paintPlayerRim 画；材质只负责 ::before 那一层。
 type cssGlass struct {
 	blur      glass.Blur
-	veil      ui.Color
+	veil      s.Color
 	sheen     *sheenBaked
 	sheenFade float32
 }
@@ -38,7 +39,7 @@ type cssGlass struct {
 // sheen 是 background-image（nil 表示这一帧不铺）。sheenFade 是洗光整层
 // 不透明度（1 = 原值）：窗口越透，固定的烘焙洗光越该一起收，否则它在
 // veil 已经淡下去之后变成最大的一层白纱。
-func cssGlassLayer(radius float32, veil ui.Color, sheen *sheenBaked, sheenFade float32) cssGlass {
+func cssGlassLayer(radius float32, veil s.Color, sheen *sheenBaked, sheenFade float32) cssGlass {
 	if sheenFade <= 0 {
 		sheen = nil
 	}
@@ -82,13 +83,13 @@ func paintBakedSheenFaded(p *ui.Painter, r ui.Rect, radius float32, baked *sheen
 // 按栏宽高比烘的位图」（见 TestPlayerBarSheenWired）。
 var paintFadedSheen = func(p *ui.Painter, r ui.Rect, radius float32, bmp *ui.Bitmap, fade float32) {
 	p.Clip(r, radius, func() {
-		p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{Tint: ui.Hex("#ffffff").Alpha(fade)})
+		p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{Tint: s.Hex("#ffffff").Alpha(fade)})
 	})
 }
 
 // searchPillVeil 是原版 .home-searchbar::before 的 background-color
 // `--liquid-bg: rgba(255,255,255,.22)`。
-func searchPillVeil() ui.Color { return ui.Hex("#ffffff").Alpha(0.22) }
+func searchPillVeil() s.Color { return s.Hex("#ffffff").Alpha(0.22) }
 
 // liquidBlurRadius 是原版 `--liquid-blur: blur(20px)` 的半径（DIP）。
 const liquidBlurRadius = 20

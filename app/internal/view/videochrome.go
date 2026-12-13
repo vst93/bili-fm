@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/danmaku"
@@ -154,6 +155,7 @@ type VideoWindow interface {
 	SetAlwaysOnTop(bool)
 }
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // VideoChrome 是原生视频窗的界面外壳。零值可用（主题按当前时段取）。
 type VideoChrome struct {
 	// Theme 是主窗这一帧的主题（main.openVideo 传 c.app.Theme）。深浅两态
@@ -165,7 +167,7 @@ type VideoChrome struct {
 
 	// Content 画画面本身（internal/video 传 ui.Video）。为 nil 时画一块黑底，
 	// 布局与命中测试仍照常工作（无头测试不需要真播放器）。
-	Content func(c *ui.Context) ui.Element
+	Content func() ui.Element
 
 	// OnClose 是「退出视频播放」：关掉视频窗、回主窗（是否续播音频由
 	// video.RelayOnClose 决定）。它**不是**退出应用 —— 调用方必须把它接到
@@ -795,7 +797,8 @@ func videoChromeLayoutFor(w float32) videoChromeLayout {
 
 // View 画出整个视频窗：画面铺满，标题栏与控件条浮在画面上，按自动隐藏的
 // 状态淡入淡出，全屏切换时压一层黑幕做过渡。
-func (v *VideoChrome) View(c *ui.Context) {
+func (v *VideoChrome) View() {
+	c := ui.Current()
 	now := c.Now()
 	v.init(now)
 	// 忙态先算：控件条的 holdChrome、播放键的圆环、以及回传主窗的
@@ -807,12 +810,14 @@ func (v *VideoChrome) View(c *ui.Context) {
 	// 媒体推进 / hold（遮挡暂停）处理。这里只保证这些处理照常发生，**不**
 	// 承诺隐藏后 muted 视频会继续播——框架会故意 hold 被遮挡的 muted 视频。
 	// 所以隐藏分支只保留 Content，跳过控件条 / 忙态圆环 / 弹幕 / 点击层。
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	hidden := c.WindowHidden()
 	t := v.Theme
 	c.SetTheme(t.uiTheme())
 
 	root := c.Root()
-	root.Background(ui.Hex("#000000"))
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	root.Background(style.Hex("#000000"))
 
 	// 广告跳过是共享设置：主窗开着它时，视频窗也按同一份分段真的跳过。
 	// 只在播放中判（暂停在恰饭段上不应该自己跳走）。
@@ -835,21 +840,24 @@ func (v *VideoChrome) View(c *ui.Context) {
 
 	// 画面。Content 为 nil 时留一块黑底（无头测试与「播放器还没起来」）。
 	// 隐藏时也照常建它：见上面的说明，引擎的推进不能停。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if v.Content != nil {
-		v.Content(c)
+		v.Content()
 	} else {
-		ui.Box(c).Fill().Background(ui.Hex("#000000"))
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#000000")))
 	}
 	if hidden {
 		return
 	}
 
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	px, py, over := root.PointerPosition()
 	// 指针是不是落在两条栏（或它们弹出的弹层）的矩形里，**按几何算**，
 	// 不看命中测试。原因是一个正反馈环：alpha 一降 → 栏被 IgnoreInput →
 	// Hovered 变假 → 不再 hold → alpha 继续降 → 冲到 0（按钮与滑块全部
 	// 收不到输入，拖不动），随后指针事件又把 alpha 拉满 —— 看到的正是
 	// 「整个 UI 闪 + 控件失效」。几何判定与 alpha 无关，环就断了。
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	winW, winH := c.Size()
 	inChrome := over && v.pointerInChrome(px, py, float32(winW), float32(winH))
 	frame := v.idle.observe(now, px, py, over, v.holdChrome(full) || inChrome)
@@ -861,12 +869,14 @@ func (v *VideoChrome) View(c *ui.Context) {
 	// 下面那块「视频画面」上。
 	// 弹幕数量每帧都可能变。把它们放在独立父节点下，避免后面的控件
 	// 按兄弟序号换身份，丢掉悬停 / 按压 / 滑块的指针捕获（倍速时更频繁）。
-	ui.Box(c.Key("video-danmaku")).Absolute().Left(0).Right(0).Top(0).Bottom(0).
-		PassThrough().Children(func() { v.danmaku(c) })
+	ui.Box().Key("video-danmaku").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0)).
+		PassThrough(true).Children(func() { v.danmaku() })
 
 	// 画面上的单击 / 双击。它铺满整窗、在控件条之下：控件条可见时点键不会
 	// 落到这里，控件条收起时（IgnoreInput）点击正好穿到画面上。
-	pic := ui.Box(c.Key("video-picture")).Absolute().Left(0).Right(0).Top(0).Bottom(0).Label("视频画面")
+	pic := ui.Box().Key("video-picture").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0)).Label("视频画面")
+	// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if pic.DoubleClicked() {
 		v.clicks.double()
 		v.toggleFullScreen(now)
@@ -884,20 +894,22 @@ func (v *VideoChrome) View(c *ui.Context) {
 	// 完全隐藏后不再为每一帧视频构建按钮、进度条、热力和弹层。
 	// 媒体推进、弹幕、画面点击、快捷键与自动唤醒仍照常运行。
 	if alpha > 0 {
-		gear := v.titleBar(c, t, alpha, full)
-		v.controlBar(c, t, alpha, full)
-		v.settingsPanel(c, t, gear)
+		gear := v.titleBar(t, alpha, full)
+		v.controlBar(t, alpha, full)
+		v.settingsPanel(t, gear)
 	}
 
 	// 全屏进出的黑幕（画在控件条之上，连它们一起过渡）。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if f := v.fs.fade(now); f > 0 {
-		ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).
-			Background(ui.Hex("#000000")).Opacity(f).IgnoreInput(true)
+		// TODO(mygo 1.0): .Opacity(f) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0), style.Background(style.Hex("#000000")), style.Opacity(f)).IgnoreInput(true)
 	}
 
-	v.bindKeys(c, full)
+	v.bindKeys(full)
 
 	if frame.Animating || v.fs.fading(now) {
+		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 		c.AnimationFrame()
 	}
 	// After 取最早期限。缓冲开始 / 结束时画面可能不动，仍要按迟滞期限更新忙态。
@@ -906,11 +918,13 @@ func (v *VideoChrome) View(c *ui.Context) {
 		wake = b
 	}
 	if wake > 0 {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(wake)
 	}
 	if v.clicks.pending {
 		// 视频 / 动画每一帧都可能重设定时器，必须按剩余时间排，不能从
 		// 当前帧重新等 300ms（否则连续视频帧会把单击一直往后推）。
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(max(v.clicks.at.Add(videoDoubleClick).Sub(now), 0))
 	}
 	// 弹幕在播放时是连续运动：不请求逐帧重绘的话，只有别的动画（控件条
@@ -1044,35 +1058,36 @@ func (v *VideoChrome) holdChrome(full bool) bool {
 // 设置与退出视频播放仍在 —— 全屏里除了 Esc，还需要一条纯指针的出路。
 //
 // 返回值是这一帧的齿轮键（设置面板的锚点）。
-func (v *VideoChrome) titleBar(c *ui.Context, t Theme, alpha float32, full bool) ui.Element {
-	bar := ui.Row(c.Key("video-title-bar")).Absolute().Left(videoInset).Right(videoInset).Top(videoInset).
-		Height(videoChromeTitleH).Padding(0, videoPadX).Radius(videoChromeRadius).
-		AlignItems(ui.Center).Gap(videoGap).DragWindow()
+func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) ui.Element {
+	bar := ui.Row().Key("video-title-bar").Style(style.Position(style.Absolute), style.Left(videoInset), style.Right(videoInset), style.Top(videoInset), style.Height(videoChromeTitleH), style.Padding(0, videoPadX), style.Radius(videoChromeRadius), style.Align(style.Center), style.Gap(videoGap)).DragWindow()
 	// 顶栏的 hairline 在**下沿**（对着画面的那条边）：一条 1px 低对比线，
 	// 不靠更厚的玻璃建立层次。
 	bar = t.videoTitleBar(bar)
-	bar.Opacity(alpha)
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	bar.Style(ui.LiveOpacity(alpha))
 	if alpha <= 0.01 {
 		bar.IgnoreInput(true)
 	}
 	var gear ui.Element
 	bar.Children(func() {
-		ui.Text(c, v.Title).FontSize(videoFontTitle).FontWeight(videoTitleWeight).
-			TextColor(t.Ink).Grow(1).SingleLine().Ellipsis("…")
+		// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(v.Title).Style(style.FontSize(videoFontTitle), style.FontWeight(style.Weight(videoTitleWeight)), style.TextColor(t.Ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
 		// 置顶排第一（最左）：它是窗口级动作，与主窗迷你模式的固定键同源。
-		v.pinKey(c, t)
+		v.pinKey(t)
 		// 弹幕：与设置面板里的「弹幕总开关」是同一个事实源（主窗落盘后
 		// 同步回来）。主窗菜单与 macOS 菜单里的入口本轮已按用户要求移除。
-		v.danmakuKey(c, t)
+		v.danmakuKey(t)
 		// 设置：弹出视频窗内置设置面板（同一族：30×30、齿轮、同一套悬停态）。
-		gear = v.settingsGearKey(c, t)
+		gear = v.settingsGearKey(t)
 		if !full {
-			if b := videoKeyTitle(c, t, "video-min", "最小化", "最小化", iconMinus, false); b.Clicked() {
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+			if b := videoKeyTitle(t, "video-min", "最小化", "最小化", iconMinus, false); b.Clicked() {
 				v.minimize()
 			}
 		}
 		// 退出视频播放：关窗回主窗，**不是**退出应用（见 OnClose 的注释）。
-		if b := videoKeyTitle(c, t, "video-exit", "退出视频播放", "退出视频播放", iconClose, false); b.Clicked() {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+		if b := videoKeyTitle(t, "video-exit", "退出视频播放", "退出视频播放", iconClose, false); b.Clicked() {
 			v.close()
 		}
 	})
@@ -1089,18 +1104,20 @@ func (v *VideoChrome) titleBar(c *ui.Context, t Theme, alpha float32, full bool)
 //
 // 它是 disclosure（会弹出一块面板），读屏需要听到展开 / 收起，所以
 // RoleDisclosure + Expanded。
-func (v *VideoChrome) settingsGearKey(c *ui.Context, t Theme) ui.Element {
-	b := videoKeyTitle(c, t, "video-settings", "视频设置", "视频设置",
+func (v *VideoChrome) settingsGearKey(t Theme) ui.Element {
+	c := ui.Current()
+	b := videoKeyTitle(t, "video-settings", "视频设置", "视频设置",
 		iconLyricsGear, v.showSettings)
 	b.Role(ui.RoleDisclosure).Expanded(v.showSettings)
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes v.showSettings, v.showSpeed, v.showVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		v.showSettings = !v.showSettings
 		// 两个控件条弹层与设置面板是同一类东西：同一时刻只开一个。
 		if v.showSettings {
 			v.showSpeed, v.showVolume = false, false
 		}
 		v.idle.touch(c.Now())
-	}
+	})
 	return b
 }
 
@@ -1114,61 +1131,59 @@ func (v *VideoChrome) settingsGearKey(c *ui.Context, t Theme) ui.Element {
 // 宽度不够时按 videoChromeLayout 渐进收纳：先收总时长、再收次要键、最后收
 // 当前时间；520 以下进度条独占一行。**不收音量条** —— 它本来就不在栏里
 // （音量在任何宽度都是同一颗键 + 同一个弹层）。
-func (v *VideoChrome) controlBar(c *ui.Context, t Theme, alpha float32, full bool) {
+func (v *VideoChrome) controlBar(t Theme, alpha float32, full bool) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, _ := c.Size()
 	lo := videoChromeLayoutFor(w)
 	var bar ui.Element
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if lo.TwoRows {
-		bar = ui.Column(c.Key("video-control-bar")).Absolute().Left(videoInset).Right(videoInset).Bottom(videoInset).
-			Height(videoChromeBarTwoH).Padding(videoRowGap, videoPadX).Radius(videoChromeRadius).
-			Gap(videoRowGap)
+		bar = ui.Column().Key("video-control-bar").Style(style.Position(style.Absolute), style.Left(videoInset), style.Right(videoInset), style.Bottom(videoInset), style.Height(videoChromeBarTwoH), style.Padding(videoRowGap, videoPadX), style.Radius(videoChromeRadius), style.Gap(videoRowGap))
 	} else {
-		bar = ui.Row(c.Key("video-control-bar")).Absolute().Left(videoInset).Right(videoInset).Bottom(videoInset).
-			Height(videoChromeBarH).Padding(0, videoPadX).Radius(videoChromeRadius).
-			AlignItems(ui.Center).Gap(videoGap)
+		bar = ui.Row().Key("video-control-bar").Style(style.Position(style.Absolute), style.Left(videoInset), style.Right(videoInset), style.Bottom(videoInset), style.Height(videoChromeBarH), style.Padding(0, videoPadX), style.Radius(videoChromeRadius), style.Align(style.Center), style.Gap(videoGap))
 	}
 	// 控件条的 hairline 在**上沿**（对着画面的那条边）。
 	bar = t.videoControlBar(bar)
-	bar.Opacity(alpha)
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	bar.Style(ui.LiveOpacity(alpha))
 	if alpha <= 0.01 {
 		bar.IgnoreInput(true)
 	}
 
-	b := v.videoPlayerBind(c, t, lo, full)
+	b := v.videoPlayerBind(t, lo, full)
 	// 弹幕热力：数据与主窗同一份（同一个 cid 缓存），绘制与主窗同一个
 	// painter。Draw 在栏底色之后、所有子元素之前 —— 热力是一条贴底的
 	// 背景带，落在进度条轨道那一段宽度里（见 playerHeatPainter）。
-	if heat := playerHeatPainter(c, b.Heat); heat != nil {
+	if heat := playerHeatPainter(b.Heat); heat != nil {
 		bar.Draw(heat)
 	}
 	var volumeSlot, speedSlot ui.Element
 	bar.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if lo.TwoRows {
-			ui.Row(c).FillWidth().Height(timelineH).AlignItems(ui.Center).
-				Gap(videoGap).Children(func() {
-				playerTimelineItems(c, b)
+			ui.Row().Style(style.Width(style.Fill), style.Height(timelineH), style.Align(style.Center), style.Gap(videoGap)).Children(func() {
+				playerTimelineItems(b)
 			})
-			ui.Row(c).FillWidth().Height(playerBarKeyMetrics.Play).AlignItems(ui.Center).
-				Gap(videoGap).Children(func() {
-				playerTransportItems(c, b)
-				playerSettingsItems(c, b, &volumeSlot, &speedSlot)
-				ui.Box(c).Grow(1)
+			ui.Row().Style(style.Width(style.Fill), style.Height(playerBarKeyMetrics.Play), style.Align(style.Center), style.Gap(videoGap)).Children(func() {
+				playerTransportItems(b)
+				playerSettingsItems(b, &volumeSlot, &speedSlot)
+				ui.Box().Style(style.Grow(1))
 			})
 		} else {
-			ui.Row(c).FillWidth().Grow(1).AlignItems(ui.Center).
-				Gap(videoGap).Children(func() {
-				playerTransportItems(c, b)
-				playerTimelineItems(c, b)
-				playerSettingsItems(c, b, &volumeSlot, &speedSlot)
+			ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Align(style.Center), style.Gap(videoGap)).Children(func() {
+				playerTransportItems(b)
+				playerTimelineItems(b)
+				playerSettingsItems(b, &volumeSlot, &speedSlot)
 			})
 		}
 		// 弹层与主窗同一份实现：倍速用 4 列网格（视频窗窄，7 个档位一行
 		// 放不下），音量是 184×42 的横条。
 		if v.showSpeed {
-			playerSpeedPopover(c, t, b.Set, &v.showSpeed, speedSlot, 4, !b.ShowSpeed)
+			playerSpeedPopover(t, b.Set, &v.showSpeed, speedSlot, 4, !b.ShowSpeed)
 		}
 		if v.showVolume {
-			playerVolumePopover(c, t, b.Set, &v.showVolume, volumeSlot, &v.wasVolHeld,
+			playerVolumePopover(t, b.Set, &v.showVolume, volumeSlot, &v.wasVolHeld,
 				!b.ShowVolume, func() { b.Set.PersistVolume() })
 		}
 	})
@@ -1184,7 +1199,8 @@ func (v *VideoChrome) controlBar(c *ui.Context, t Theme, alpha float32, full boo
 // playerbar_shared.go（与主窗同一份）。这里多传的只有两样：OnPanel（这条栏
 // 压在视频窗的 Panel 上，图标不再叠玻璃那层白压印）与 FullScreen（主窗没有
 // 的那一颗全屏键）。热力条传的是主窗同一个 cid 缓存里的数据。
-func (v *VideoChrome) videoPlayerBind(c *ui.Context, t Theme, lo videoChromeLayout, full bool) PlayerBarBind {
+func (v *VideoChrome) videoPlayerBind(t Theme, lo videoChromeLayout, full bool) PlayerBarBind {
+	c := ui.Current()
 	set := v.settings()
 	dur := v.Pl.Duration().Seconds()
 	pos := v.Pl.Position().Seconds()
@@ -1306,15 +1322,15 @@ func (v *VideoChrome) seekFrame(dur float64) func(PlayerTimelineInput) (bool, fl
 // danmakuKey 是弹幕总开关（视频窗内的入口之一，紧跟在置顶后面）。
 // 状态回到主窗落盘，再经 internal/video 同步回这个窗口；设置面板里的
 // 「弹幕总开关」是同一个方法、同一个事实源。
-func (v *VideoChrome) danmakuKey(c *ui.Context, t Theme) {
+func (v *VideoChrome) danmakuKey(t Theme) {
 	tip := "弹幕 · 已开"
 	if !v.Danmaku {
 		tip = "弹幕 · 已关"
 	}
-	b := videoKeyTitle(c, t, "video-danmaku", "弹幕", tip, iconDanmaku, v.Danmaku)
-	if b.Clicked() {
+	b := videoKeyTitle(t, "video-danmaku", "弹幕", tip, iconDanmaku, v.Danmaku)
+	b.OnClick(func() {
 		v.toggleDanmaku()
-	}
+	})
 }
 
 // pinKey 是顶栏最前面（最左）那颗「置顶」键：与主窗迷你模式的固定键
@@ -1324,13 +1340,13 @@ func (v *VideoChrome) danmakuKey(c *ui.Context, t Theme) {
 //
 // 它是保持型开关（原版置顶键是 aria-pressed 的 toggle button）：把 Pinned 作为
 // 按压态交给读屏。切换只动窗口的 always-on-top 与这个状态，不碰播放器。
-func (v *VideoChrome) pinKey(c *ui.Context, t Theme) {
+func (v *VideoChrome) pinKey(t Theme) {
 	tip := pick(v.Pinned, "取消置顶", "置顶")
-	b := videoKeyTitle(c, t, "video-pin", tip, tip, miniPinIcon(v.Pinned), v.Pinned)
+	b := videoKeyTitle(t, "video-pin", tip, tip, miniPinIcon(v.Pinned), v.Pinned)
 	b.Role(ui.RoleToggleButton).Checked(v.Pinned)
-	if b.Clicked() {
+	b.OnClick(func() {
 		v.togglePin()
-	}
+	})
 }
 
 // togglePin 切换视频窗的置顶：先翻本地状态并下发，再把新状态交给调用方
@@ -1379,12 +1395,14 @@ func (v *VideoChrome) DanmakuDrawn() int { return v.danmakuDrawn }
 // danmaku 推进并画出弹幕层。时间轴以播放器位置为准，本地时钟按 dt*倍速
 // 前进（见 danmaku.Overlay.Sync）；宽度用 ui 的真实字形测量，轨道间距才
 // 与屏幕上的字对得上。
-func (v *VideoChrome) danmaku(c *ui.Context) {
+func (v *VideoChrome) danmaku() {
+	c := ui.Current()
 	v.danmakuDrawn = 0
 	o := v.DanmakuOverlay
 	if o == nil {
 		return
 	}
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, h := c.Size()
 	now := c.Now()
 	var dt time.Duration
@@ -1403,7 +1421,8 @@ func (v *VideoChrome) danmaku(c *ui.Context) {
 	s := v.DanmakuSettings
 	s.On = s.On && v.Danmaku
 	o.SetMeasure(func(text string, size float32) float32 {
-		tw, _ := c.MeasureText(0, ui.Span{Text: text, Size: size})
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+		tw, _ := c.MeasureText(0, ui.Span{Text: text, Style: style.FontSize(size)})
 		return tw
 	})
 	// 加载 / 缓冲中位置不动，但 Playing() 可能仍为真：这时按暂停处理，
@@ -1418,19 +1437,21 @@ func (v *VideoChrome) danmaku(c *ui.Context) {
 		return
 	}
 	size := s.FontSize()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, sp := range o.Sprites() {
 		// 还没从右沿进场 / 已经完全从左边出去：不建元素（渲染点计数只算
 		// 真正可见的条目）。
 		if sp.X >= float32(w) || sp.X+sp.W <= 0 {
 			continue
 		}
-		el := ui.Text(c, sp.Text).FontSize(size).SingleLine().
-			TextColor(danmakuInk(sp.Color, true)).
-			// 视频画面明暗不可控：一层淡影保证白字在亮画面上也能读。
-			TextShadow(0, 1, 2, ui.RGBA(0, 0, 0, 0.55)).
-			Absolute().Left(sp.X).Top(sp.Y + top).IgnoreInput(true)
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .TextColor(danmakuInk(sp.Color, true)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Left(sp.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Top(sp.Y + top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		el := ui.Text(sp.Text).Style(style.FontSize(size), style.SingleLine(true), style.TextColor(danmakuInk(sp.Color, true)), ui.TextShadow(0, 1, 2, style.RGBA(0, 0, 0, 0.55)), style.Position(style.Absolute), style.Left(sp.X), style.Top(sp.Y+top)).IgnoreInput(true)
 		if s.Opacity < 1 {
-			el.Opacity(float32(s.Opacity))
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			el.Style(ui.LiveOpacity(float32(s.Opacity)))
 		}
 		v.danmakuDrawn++
 	}
@@ -1475,12 +1496,12 @@ func videoRangeSkin(t Theme, hovered bool) rangeSkin {
 	if t.Dark {
 		return s
 	}
-	s.TrackTop = ui.Hex("#ffffff").Alpha(0.92)
+	s.TrackTop = style.Hex("#ffffff").Alpha(0.92)
 	s.TrackBottom = shadowInk.Alpha(0.05)
-	s.ThumbBorder = ui.Hex("#ffffff").Alpha(0.95)
-	s.ThumbFill = ui.Hex("#bae6fd").Alpha(0.96)
-	s.ThumbGlow = ui.Hex("#0284c7").Alpha(0.32)
-	s.ThumbBottom = ui.Hex("#0284c7").Alpha(0.16)
+	s.ThumbBorder = style.Hex("#ffffff").Alpha(0.95)
+	s.ThumbFill = style.Hex("#bae6fd").Alpha(0.96)
+	s.ThumbGlow = style.Hex("#0284c7").Alpha(0.32)
+	s.ThumbBottom = style.Hex("#0284c7").Alpha(0.16)
 	return s
 }
 
@@ -1628,9 +1649,11 @@ func (v *VideoChrome) minimize() {
 }
 
 // bindKeys 注册视频窗的快捷键。Esc 的语义按全屏状态分层（见 videoKeyFor）。
-func (v *VideoChrome) bindKeys(c *ui.Context, full bool) {
+func (v *VideoChrome) bindKeys(full bool) {
+	c := ui.Current()
 	for _, b := range VideoKeyBindings {
 		mods, key := b.Mods, b.Key
+		// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
 		c.OnWindowShortcut(mods, key, func() {
 			a := videoKeyFor(mods, key, full)
 			if a == videoKeyNone {

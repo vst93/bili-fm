@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,7 +23,7 @@ func TestInactiveAccentKeepsTheAccent(t *testing.T) {
 			th.InactiveAccent, th.Accent)
 	}
 	// 反证：零值 InactiveAccent 正是框架「淡成灰」的默认路径。
-	if th.InactiveAccent == (ui.Color{}) {
+	if th.InactiveAccent == (s.Color{}) {
 		t.Fatal("InactiveAccent 是零值，框架会淡成灰")
 	}
 	// 三个时段（以及迷你窗共用的浅色主题）都要一致。
@@ -41,8 +42,9 @@ func TestTooltipDelayReachesFrameTheme(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	got := time.Duration(0)
-	tst := ui.NewTester(func(c *ui.Context) {
-		a.Shell(c)
+	tst := ui.NewTester(func() {
+		c := ui.Current()
+		a.Shell()
 		got = c.Theme().TooltipDelay
 	}, 800, 600)
 	tst.Frame()
@@ -56,12 +58,14 @@ func TestTooltipDelayReachesFrameTheme(t *testing.T) {
 // （tester 的 SetWindowActive(false)），框架画的强调色仍要是主题蓝。
 func TestUIPageKeepsAccentInBackground(t *testing.T) {
 	th := ThemeFor(PeriodAt(12)).uiTheme()
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(th)
-		ui.Box(c).Fill().Background(ui.Hex("#ffffff"))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff")))
 		// CheckboxBase 是框架自己用强调色填充的控件。
 		var on bool = true
-		ui.CheckboxBase(c, &on).Label("选中项")
+		// TODO(mygo 1.0): ui.CheckboxBase takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+		ui.CheckboxBase(&on).Label("选中项")
 	}, 80, 80)
 	tst.Frame()
 	tst.SetWindowActive(false)

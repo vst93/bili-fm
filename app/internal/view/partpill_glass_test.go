@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,16 +20,17 @@ import (
 
 // partPillBackdrop 是像素对照用的深底：sheen / rim 都是白色光泽，铺在白底上量
 // 不出信号（与 partSearchGlass 的测试同理）。
-var partPillBackdrop = ui.Hex("#334155")
+var partPillBackdrop = s.Hex("#334155")
 
 // TestPartPillGlassPaint 直接钉住 partPillGlass 画出的两层材质：在 300×36 的胶囊
 // 上叠玻璃后，框域里有明显像素被改动（画的是光泽 / 描边，不是空操作）。
 func TestPartPillGlassPaint(t *testing.T) {
 	render := func(glass bool) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(partPillBackdrop)
-			b := ui.Row(c).Width(300).Height(36).Radius(RadiusPill).
-				Background(ui.Hex("#ffffff").Alpha(0.15))
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(partPillBackdrop))
+			// TODO(mygo 1.0): .Background(s.Hex("#ffffff").Alpha(0.15)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			b := ui.Row().Style(s.Width(300), s.Height(36), s.Radius(RadiusPill), s.Background(s.Hex("#ffffff").Alpha(0.15)))
 			if glass {
 				b = partPillGlass(b)
 			}
@@ -62,10 +64,11 @@ func TestPartPillGlassPaint(t *testing.T) {
 func TestPartPillGlassLayers(t *testing.T) {
 	const w, h = 300, 36
 	render := func(withSheen, withRim bool) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(partPillBackdrop)
-			b := ui.Row(c).Width(w).Height(h).Radius(RadiusPill).
-				Background(ui.Hex("#ffffff").Alpha(0.15))
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(partPillBackdrop))
+			// TODO(mygo 1.0): .Background(s.Hex("#ffffff").Alpha(0.15)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			b := ui.Row().Style(s.Width(w), s.Height(h), s.Radius(RadiusPill), s.Background(s.Hex("#ffffff").Alpha(0.15)))
 			if withSheen || withRim {
 				b = b.Draw(func(p *ui.Painter, r ui.Rect) {
 					if withSheen {
@@ -174,9 +177,10 @@ func TestPartPillGlassWired(t *testing.T) {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Part: "第一集"}
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(partPillBackdrop)
-			ui.Column(c).Padding(20).Children(func() { a.partPill(c) })
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(partPillBackdrop))
+			ui.Column().Style(s.Padding(20)).Children(func() { a.partPill() })
 		}, 520, 120, 1)
 	}
 	on, off := render(false), render(true)
@@ -207,11 +211,11 @@ func TestPartPillGlassSheenSpec(t *testing.T) {
 	if sheenGlass.RCX != 0.22 || sheenGlass.RCY != -0.05 || sheenGlass.RRX != 1.40 || sheenGlass.RRY != 0.80 {
 		t.Errorf("--glass-sheen-static 几何 = %+v，与原版 radial-gradient(140%% 80%% at 22%% -5%%) 不符", sheenGlass)
 	}
-	if sheenGlass.RCol != ui.Hex("#ffffff").Alpha(0.24) {
+	if sheenGlass.RCol != s.Hex("#ffffff").Alpha(0.24) {
 		t.Errorf("--glass-sheen-static 径向色 = %v，应为白 .24", sheenGlass.RCol)
 	}
-	if len(sheenGlass.LStops) != 3 || sheenGlass.LStops[0].Col != ui.Hex("#ffffff").Alpha(0.07) ||
-		sheenGlass.LStops[1].Col != ui.Hex("#ffffff").Alpha(0.015) {
+	if len(sheenGlass.LStops) != 3 || sheenGlass.LStops[0].Col != s.Hex("#ffffff").Alpha(0.07) ||
+		sheenGlass.LStops[1].Col != s.Hex("#ffffff").Alpha(0.015) {
 		t.Errorf("--glass-sheen-static 线性色停 = %+v，应为白 .07 → .015 → 透明", sheenGlass.LStops)
 	}
 	// 反证：烟熏玻璃那套的径向中心在 y=-20%，不能拿来当胶囊的光泽。
@@ -223,10 +227,11 @@ func TestPartPillGlassSheenSpec(t *testing.T) {
 	// mode: 0 = 只铺底（对照）、1 = 走 partPillGlass、2 = 手动画 glass sheen + rim、
 	// 3 = 手动画 dark sheen + rim。
 	render := func(mode int) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(partPillBackdrop)
-			b := ui.Row(c).Width(w).Height(h).Radius(RadiusPill).
-				Background(ui.Hex("#ffffff").Alpha(0.15))
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(s.Background(partPillBackdrop))
+			// TODO(mygo 1.0): .Background(s.Hex("#ffffff").Alpha(0.15)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			b := ui.Row().Style(s.Width(w), s.Height(h), s.Radius(RadiusPill), s.Background(s.Hex("#ffffff").Alpha(0.15)))
 			switch mode {
 			case 1:
 				partPillGlass(b)
