@@ -247,6 +247,9 @@ type List struct {
 	// 从头部裁掉同样多——总行数不变，列表仍停在底部，canAutoLoadMore 每帧都
 	// 为真，于是会连续翻页、内容在脚下快速替换（用户报的「八九页后卡片闪烁」）。
 	autoLoadLatched bool
+	// lastGridY 是上一帧网格的滚动偏移（判断用户是否向上滚，用于重新武装
+	// 「滚到底自动翻页」的闩锁）。
+	lastGridY float32
 	// Trimmed 是自上一帧以来被 setCards 从**头部**释放的卡片数。卡片网格
 	// 在下一帧构建时据此把视口同时上移同样多的行：封顶后追加 + 裁头总高度
 	// 不变，若不补偿，视口会一直钉在底部，用户表现为「滚到底只加载一页，
@@ -1249,6 +1252,11 @@ type App struct {
 	// drawerOffset 是抽屉被拖拽的下滑偏移（v0.4.5 的 ui.Draggable）：
 	// 0 = 贴底完全展开，抽屉高度 = 甩到底、关闭。
 	drawerOffset *ui.Signal[ui.Point]
+	// drawerDragFrom/Base/Dragging 是面板头部拖拽的起始指针、起始偏移与
+	// 「正在拖」标记（视图每帧重建，状态必须放在 App 上）。
+	drawerDragFrom float32
+	drawerDragBase float32
+	drawerDragging bool
 	// modalOpenedAt 同理，给模态框的缩放入场用。
 	modalOpenedAt time.Time
 

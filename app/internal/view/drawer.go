@@ -283,12 +283,11 @@ func (a *App) drawer() {
 		// Rigid：向上拖到 0 就停住，不能再被橡胶带拉出负偏移（用户报
 		// 「表头可以按住往上拖」）。向下仍然可拖到 h 关闭；Bounds 的
 		// 0..h 与原版「只往下滑」一致。
-		panel.Draggable(a.drawerOffset, ui.DraggableOptions{
-			Axis:   style.Vertical,
-			Rigid:  true,
-			Bounds: &ui.Rect{Y: 0, H: h},
-			Snap:   drawerSnap(h),
-		})
+		// 拖拽自己做而不用 ui.Draggable：视图每帧重建，Draggable 的手势状态挂在
+		// 元素上，重建后手势就断了（按下与第一次移动之间就换了一棵树）。
+		// 面板带 Key：按压按 Key 跨重建收养（fork 的 pressOrphanKey），移动事件
+		// 会继续送到新元素上的同一个 handler。
+		a.drawerDragPanel(panel, h)
 		// 正文按 key 渲染（退场时 a.Drawer 已空，临时摆回最后显示的 key）。
 		real := a.Drawer
 		a.Drawer = key
@@ -339,6 +338,37 @@ const drawerHeaderFillAlpha = 0.20
 // drawerHeader 是抽屉头部（`[data-slot="wrapper"] > section > header`）：
 // 高 48、右侧留 44 给绝对定位的关闭键、下边框 1px rgba(100,116,139,0.14)。
 // 表头里放：抽屉自己的 tab（或标题）+ 刷新键。
+// drawerDragPanel 给抽屉面板挂头部拖拽：向下拖到一定比例松手关闭，向上
+// 被 Rigid 钳在 0（用户确认「向下拖动关闭倒是还可以」）。
+func (a *App) drawerDragPanel(panel ui.Element, h float32) {
+	panel.Key("drawer-panel")
+	panel.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			a.drawerDragFrom = ev.Window.Y
+			a.drawerDragBase = a.drawerOffset.Peek().Y
+			a.drawerDragging = true
+		case ui.PointerMove:
+			if !a.drawerDragging || ev.Button != 0 {
+				return
+			}
+			y := a.drawerDragBase + (ev.Window.Y - a.drawerDragFrom)
+			y = min(max(y, 0), h)
+			a.drawerOffset.Set(ui.Point{X: 0, Y: y})
+		case ui.PointerRelease, ui.PointerCancel:
+			if !a.drawerDragging {
+				return
+			}
+			a.drawerDragging = false
+			if a.drawerOffset.Peek().Y > h*0.35 && ev.Kind == ui.PointerRelease {
+				a.closeDrawer()
+			} else {
+				a.drawerOffset.Set(ui.Point{})
+			}
+		}
+	})
+}
+
 func (a *App) drawerHeader() {
 	t := a.Theme
 	// HeroUI 的 DrawerHeader/DrawerBody 都是 px-6（24），所以表头左边距
@@ -1207,9 +1237,13 @@ func (a *App) drawerBody() {
 			// 离开底部（用户向上滚）就重新武装。另外列表整屏放得下
 			// （first==0 且最后一行已在视野）时也要继续翻页把屏幕填满：
 			// 高窗口下第一页可能只有几排，不能因为「还在底部」就停住。
-			if last < rows-1 || (first == 0 && last >= rows-1) {
+			// 用户向上滚（偏移变小）也要重新武装：封顶滑窗下总行数不变，
+			// 「末行是否还可见」在只滚一行时仍为真，光看行号会卡住闩锁。
+			y := l.GridScroll.Y()
+			if last < rows-1 || (first == 0 && last >= rows-1) || y < l.lastGridY-0.5 {
 				l.autoLoadLatched = false
 			}
+			l.lastGridY = y
 			// canAutoLoadMore 还会拦住「上一次翻页失败 / 在加载中」的情况。
 			if canAutoLoadMore(l, first, last, rows) && !l.autoLoadLatched {
 				l.autoLoadLatched = true
@@ -1445,8 +1479,7 @@ func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState
 // Trimmed 已由 main.setCards 对齐到 cardRetentionAlign（2/3 列的公倍数），
 // 所以 drop/cols 一定是整行。调用发生在 ui.List 之前，属于本帧的布局请求，
 // 不会被「滚到底」的 end 请求覆盖。
-func (a *App) anchorAfterHeadTrim(list interface {
-	Visible() (int, int)
+func (a *App) anchorAfterHeadTrim(st *listState, list interface {
 	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
 }, l *List, cols int) {
 	dropped := l.Trimmed
@@ -1458,7 +1491,8 @@ func (a *App) anchorAfterHeadTrim(list interface {
 	if rows <= 0 {
 		return
 	}
-	first, _ := list.Visible()
+	// 上一帧布局出的首行：本帧新建的列表还没布局，直接问它是 0。
+	first, _ := st.Visible()
 	target := first - rows
 	if target < 0 {
 		target = 0
@@ -1525,7 +1559,7 @@ func (a *App) cardGrid(l *List) {
 		})
 	})
 	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(l.GridScroll)
-	a.anchorAfterHeadTrim(list, l, cols)
+	a.anchorAfterHeadTrim(st, list, l, cols)
 	a.prefetchCardCovers(st, &l.prefetch, cards, cols)
 	a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
 	st.observe(list)
