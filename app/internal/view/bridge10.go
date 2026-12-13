@@ -159,6 +159,7 @@ type sliderBridge struct {
 	held     *ui.Signal[bool]
 	canceled *ui.Signal[bool]
 	changed  *ui.Signal[bool]
+	px       *ui.Signal[float32]
 }
 
 // slider 按 key 返回跨帧存活的滑块桥。
@@ -175,6 +176,7 @@ func (a *App) slider(key string) *sliderBridge {
 			held:     ui.NewSignal(false),
 			canceled: ui.NewSignal(false),
 			changed:  ui.NewSignal(false),
+			px:       ui.NewSignal(float32(0)),
 		}
 		a.sliders[key] = b
 	}
@@ -195,6 +197,7 @@ func (b *sliderBridge) attach(el ui.Element) {
 		}
 	})
 	el.OnChange(func() { b.changed.Set(true) })
+	el.OnPointerMove(func(x, y float32) { b.px.Set(x) })
 }
 
 // animValue 是原 el.AnimateTo(key, target, anim) 的跨帧等价：

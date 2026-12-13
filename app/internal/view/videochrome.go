@@ -250,7 +250,7 @@ type VideoChrome struct {
 	// progressHandle 是这条进度条的 ui.Handle：拖动走共享 playerTimeline，
 	// 弹幕热力靠它量出**进度条轨道**的布局矩形（热力宽度必须等于轨道宽，
 	// 见 playerHeatPainter）。主窗用的是 App.progressHandle，同一个字段。
-	progressHandle ui.Handle
+	progressHandle ui.Element
 
 	// HeatOn / DanmakuHeat / HeatVersion 是弹幕热力：与主窗**同一份数据**
 	// （App.HeatOn / DanmakuHeat / HeatVersion，internal/video 每帧推过来，

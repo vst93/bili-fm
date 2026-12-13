@@ -923,7 +923,7 @@ type App struct {
 	// 弹幕热力靠它量出轨道真正布局出来的矩形 —— 宽度必须与进度条一致；
 	// 458c170 把进度条搬进 playerbar_shared.go 时漏了这行绑定，热力就退回
 	// 「整条播放栏」的宽度（用户 2026-11 报的那条回归）。
-	progressHandle        ui.Handle
+	progressHandle        ui.Element
 	subtitleScrollIdx     int
 	subtitleScrollPending bool
 	subtitleVisibleFirst  int
@@ -1280,11 +1280,6 @@ type App struct {
 	// 新页先完成锚点布局，下一帧才允许再次判断是否到底。
 	repliesSrc       []Comment
 	repliesChangedAt time.Time
-
-	// grids 是每个抽屉的卡片网格状态（ui.GridView 要一个稳定的 GridState，
-	// 按抽屉分开存才能各自保留滚动位置）。
-	gridsMu sync.Mutex
-	grids   map[string]*ui.GridState
 }
 
 // NewApp 建一个用当前时段主题的应用。

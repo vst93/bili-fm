@@ -52,11 +52,11 @@ type PlayerTimelineBind struct {
 	OnFrame func(PlayerTimelineInput) (commit bool, value float64)
 	// OnSeek 是提交 seek 的出口（主窗走 Act.Seek，视频窗直通播放器）。
 	OnSeek func(sec float64)
-	// Handle 可选：把这条滑块绑到一个 ui.Handle，调用方以后能用它查到
+	// Handle 可选：把这条滑块绑到一个 *ui.Element，调用方以后能用它查到
 	// 轨道**布局出来的**矩形（弹幕热力就靠它对齐宽度，见 playerHeatPainter）。
 	// 主窗传 &App.progressHandle，视频窗传 &VideoChrome.progressHandle ——
 	// 两窗都绑，热力才都能量到自己的轨道。
-	Handle *ui.Handle
+	Handle *ui.Element
 	// Bubble 是悬停时间气泡（主窗与视频窗都挂同一份）。
 	Bubble *seekBubbleState
 	// Overlay 在轨道画完之后叠一层（可选钩子，默认不叠）。
@@ -69,30 +69,38 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		b.Value = new(float64)
 	}
 	hi := maxF64(b.Dur, 1)
-	s := ui.SliderBase(b.Value, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Width(style.Fill), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
+	sb := bridgeApp.slider(fmt.Sprintf("timeline:%p", b.Value))
+	// 不在拖动：把播放位置同步进滑块信号；拖动中框架已把用户位置写进信号，
+	// 不能再被旧的播放位置覆盖。
+	if !sb.held.Get() {
+		sb.sig.Set(*b.Value)
+	}
+	s := ui.SliderBase(sb.sig, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Width(style.Fill), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
+	sb.attach(s)
 	if b.Handle != nil {
-		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-		s = s.Bind(b.Handle)
+		s.Ref(b.Handle)
 	}
 	s.Disabled(b.Dur <= 0).DimDisabled(false)
 	if b.Dur <= 0 {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		s.Style(ui.LiveOpacity(progressDisabledOpacity))
 	}
 	focusOutline(s, 0, focusStudio)
 
-	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-	_, _, held := s.Dragged()
-	// TODO(mygo 1.0): PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel
-	canceled := s.PressCanceled()
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	changed := s.Changed()
+	held := sb.held.Get()
+	canceled := sb.canceled.Get()
+	changed := sb.changed.Get()
+	sb.canceled.Set(false)
+	sb.changed.Set(false)
+	if held || changed {
+		*b.Value = sb.sig.Get()
+	}
 
 	commit, next := false, *b.Value
 	if b.OnFrame != nil {
 		commit, next = b.OnFrame(PlayerTimelineInput{Held: held, Changed: changed, Cancel: canceled})
 	}
 	*b.Value = next
+	sb.sig.Set(next)
 	if commit && b.OnSeek != nil {
 		// 用用户放下的值提交（主窗的 progressPlan 已经把 next 夹好）。
 		b.OnSeek(next)
@@ -131,7 +139,7 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		}
 	})
 	if b.Bubble != nil {
-		b.Bubble.draw(s, b.Dur)
+		b.Bubble.draw(s, sb.px.Get(), b.Dur)
 	}
 	return s
 }
@@ -317,10 +325,10 @@ type PlayerBarBind struct {
 	SeekValue *float64
 	OnFrame   func(PlayerTimelineInput) (commit bool, value float64)
 	OnSeek    func(sec float64)
-	// TimelineHandle 可选：绑定该窗口的进度条句柄（主窗 App.progressHandle /
+	// TimelineHandle 可选：绑定该窗口的进度条元素（主窗 App.progressHandle /
 	// 视频窗 VideoChrome.progressHandle）。弹幕热力用它取轨道真正的布局矩形，
 	// 宽度才能与进度条一致。
-	TimelineHandle *ui.Handle
+	TimelineHandle *ui.Element
 	// Bubble 是悬停时间气泡的状态（每帧复用同一份，不能新建）。
 	Bubble *seekBubbleState
 	// Timeline 允许调用方换掉材质 / 颜色；零值按主窗播放栏。
@@ -383,7 +391,7 @@ type PlayerHeatBind struct {
 	Dur    float64
 	Dark   bool
 	// Track 是这一帧进度条滑块的句柄：热力从它量出轨道矩形。
-	Track *ui.Handle
+	Track *ui.Element
 	// Painted 在绘制回调里写入实际画出的矩形（测试拿它断言几何）。
 	Painted *ui.Rect
 	// Version 变化时请一次整窗重绘（0.7.0 的局部重绘可能漏掉 Draw 层）。
@@ -754,54 +762,56 @@ func playerSpeedPopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Elem
 	} else {
 		panel = ui.Row()
 	}
-	// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
-	panel = panel.AttachTo(anchor, style.AnchorLeft, style.AnchorRight).Style(style.Margin(0, speedPopoverEdgeGap, 0, 0), style.Padding(4), style.Gap(2), style.Radius(speedPopoverRadius), style.Shadow(style.BoxShadow{X: 0, Y: pick[float32](t.Dark, 10, 8), Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))})).AlignItems(style.Center)
-	panel = playerPopoverMaterial(t, panel,
-		playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72)),
-		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.82)), speedPopoverBlur)
-	panel = applyInsetShadows(panel, playerPopoverInsets(t))
-	panel = popoverGlass(panel, speedPopoverRadius, speedPopoverSheen(t))
-	// 打开它的那一次点击会落在弹层之外（弹层这一帧才建出来），不能当成
-	// 「点外面关闭」，否则一开就关（justOpened 由调用方按点击前的状态给）。
-	// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-	if !justOpened && panel.PressedOutside() && show != nil {
-		*show = false
-	}
-	panel.Children(func() {
-		build := func(opt float64) {
-			playerSpeedOption(t, set, opt, func() {
-				set.SetSpeed(opt)
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
+		dir := style.Horizontal
+		if columns > 0 {
+			dir = style.Vertical
+		}
+		panel = p.Style(style.Direction(dir), style.Margin(0, speedPopoverEdgeGap, 0, 0), style.Padding(4), style.Gap(2), style.Radius(speedPopoverRadius), style.Shadow(style.BoxShadow{X: 0, Y: pick[float32](t.Dark, 10, 8), Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))}), style.Align(style.Center))
+		panel = playerPopoverMaterial(t, panel,
+			playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72)),
+			playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.82)), speedPopoverBlur)
+		panel = applyInsetShadows(panel, playerPopoverInsets(t))
+		panel = popoverGlass(panel, speedPopoverRadius, speedPopoverSheen(t))
+		// 打开它的那一次点击会落在弹层之外（弹层这一帧才建出来），不能当成
+		// 「点外面关闭」，否则一开就关（justOpened 由调用方按点击前的状态给）。
+		if !justOpened {
+			panel.OnPressOutside(func() {
 				if show != nil {
 					*show = false
 				}
 			})
 		}
-		if columns <= 0 {
-			for _, opt := range speedOptions {
-				build(opt)
+		panel.Children(func() {
+			build := func(opt float64) {
+				playerSpeedOption(t, set, opt, func() {
+					set.SetSpeed(opt)
+					if show != nil {
+						*show = false
+					}
+				})
 			}
-			return
-		}
-		// 网格：每行 columns 个，行内仍用主窗那颗档位胶囊。
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i := 0; i < len(speedOptions); i += columns {
-			end := i + columns
-			if end > len(speedOptions) {
-				end = len(speedOptions)
-			}
-			row := speedOptions[i:end]
-			ui.Row().Style(style.Gap(2)).Children(func() {
-				for _, opt := range row {
+			if columns <= 0 {
+				for _, opt := range speedOptions {
 					build(opt)
 				}
-			})
-		}
+				return
+			}
+			// 网格：每行 columns 个，行内仍用主窗那颗档位胶囊。
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			for i := 0; i < len(speedOptions); i += columns {
+				end := i + columns
+				if end > len(speedOptions) {
+					end = len(speedOptions)
+				}
+				row := speedOptions[i:end]
+				ui.Row().Style(style.Gap(2)).Children(func() {
+					for _, opt := range row {
+						build(opt)
+					}
+				})
+			}
+		})
 	})
 	return panel
 }
@@ -832,69 +842,75 @@ func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func())
 // onRelease 在拖动提交时调用一次（落盘），held 是各自的「上一帧是否按住」。
 func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, held *bool, justOpened bool, onRelease func()) ui.Element {
 	lift := playerPopoverLiftSpec(t)
-	// TODO(mygo 1.0): .Shadow(lift.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
-	panel := ui.Row().AttachTo(anchor, style.AnchorLeft, style.AnchorRight).
-		Style(style.Margin(0, volumePopoverEdgeGap, 0, 0), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
-	panel = playerPopoverMaterial(t, panel,
-		playerPopoverBorder(t, t.GlassBorder),
-		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
-	panel = applyInsetShadows(panel, playerPopoverInsets(t))
-	panel = popoverGlass(panel, volumePopoverRadius, volumePopoverSheen(t))
-	// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
-	panel.TransformOrigin(1, 0.5)
-	if tr, ok := volumePopoverEnter(); ok {
-		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		panel.Transition(tr)
-	}
-	// TODO(mygo 1.0): PressedOutside() is gone: run the code in .OnPressOutside(func() { … })
-	if !justOpened && panel.PressedOutside() && show != nil {
-		*show = false
-	}
-	panel.Children(func() {
-		muted := set.Muted || set.Volume <= 0
-		mute := ui.ButtonBase().Key("volume-mute").Style(style.Width(volumeMuteSize), style.Height(volumeMuteSize), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
-			Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)
-		playerMuteSurface(t, mute, muted)
-		playerPressPose(mute)
-		playerRim(t, mute, RadiusSmall, false, sheenKindStatic, false, false)
-		mute.Children(func() {
-			ic := volumeIconFor(muted)
-			// TODO(mygo 1.0): .TextColor(playerMuteInk(t, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(t, muted)))
-			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
-		})
-		mute.OnClick(func() {
-			set.ToggleMute()
-		})
-
-		v := set.Volume
-		// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
-		sl := ui.SliderBase(&v, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量滑块")
-		focusOutline(sl, 0, focusStudio)
-		// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-		_, _, drag := sl.Dragged()
-		sl.Draw(func(p *ui.Painter, r ui.Rect) {
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			paintRangeBar(p, r, rangePaint{
-				Frac:    float32(v),
-				Hovered: elHovered(sl, "playerbar_shared.go:868"),
-				Held:    drag,
-				Dark:    t.Dark,
-				Colors:  rangeColorsFor(t),
-				Geom:    volumeGeom,
+	var panel ui.Element
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
+		panel = p.Style(style.Direction(style.Horizontal), style.Origin(1, 0.5), style.Margin(0, volumePopoverEdgeGap, 0, 0), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
+		panel = playerPopoverMaterial(t, panel,
+			playerPopoverBorder(t, t.GlassBorder),
+			playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
+		panel = applyInsetShadows(panel, playerPopoverInsets(t))
+		panel = popoverGlass(panel, volumePopoverRadius, volumePopoverSheen(t))
+		if _, ok := volumePopoverEnter(); ok {
+			panel.Style(ui.Animate(&ui.Transition{
+				Animation: ui.Animation{Duration: volumePopoverEnterDuration, Ease: ui.CubicBezier(0.23, 1, 0.32, 1)},
+				Opacity:   true,
+				Pose:      true,
+			}), style.Enter(style.Scale(volumePopoverEnterScale), style.Opacity(0)))
+		}
+		if !justOpened {
+			panel.OnPressOutside(func() {
+				if show != nil {
+					*show = false
+				}
 			})
-		})
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if sl.Changed() {
-			set.SetVolume(v)
 		}
-		if held != nil {
-			if *held && !drag && onRelease != nil {
-				onRelease()
+		panel.Children(func() {
+			muted := set.Muted || set.Volume <= 0
+			mute := ui.ButtonBase().Key("volume-mute").Style(style.Width(volumeMuteSize), style.Height(volumeMuteSize), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
+				Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)
+			playerMuteSurface(t, mute, muted)
+			playerPressPose(mute)
+			playerRim(t, mute, RadiusSmall, false, sheenKindStatic, false, false)
+			mute.Children(func() {
+				ic := volumeIconFor(muted)
+				// TODO(mygo 1.0): .TextColor(playerMuteInk(t, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(t, muted)))
+				playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
+			})
+			mute.OnClick(func() {
+				set.ToggleMute()
+			})
+
+			sb := bridgeApp.slider("volume")
+			if !sb.held.Get() {
+				sb.sig.Set(set.Volume)
 			}
-			*held = drag
-		}
+			sl := ui.SliderBase(sb.sig, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量滑块")
+			sb.attach(sl)
+			focusOutline(sl, 0, focusStudio)
+			drag := sb.held.Get()
+			sl.Draw(func(p *ui.Painter, r ui.Rect) {
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				paintRangeBar(p, r, rangePaint{
+					Frac:    float32(sb.sig.Get()),
+					Hovered: elHovered(sl, "playerbar_shared.go:868"),
+					Held:    drag,
+					Dark:    t.Dark,
+					Colors:  rangeColorsFor(t),
+					Geom:    volumeGeom,
+				})
+			})
+			if sb.changed.Get() {
+				set.SetVolume(sb.sig.Get())
+				sb.changed.Set(false)
+			}
+			if held != nil {
+				if *held && !drag && onRelease != nil {
+					onRelease()
+				}
+				*held = drag
+			}
+		})
 	})
 	return panel
 }
