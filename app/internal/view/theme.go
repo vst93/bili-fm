@@ -1011,7 +1011,9 @@ var (
 // 颜色**（曲线 t=0），而直接铺目标色会瞬时跳变。
 func navIconBgColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return animColorValue("nav-icon-bg", target, navIconBgAnim)
+	// 通道按元素分开：一排 .nav-icon-btn 共用一个底色通道时，最后构建的
+	// 那颗键会把别的键的底色一起顶掉（按下态永远显示不出来）。
+	return animColorValue(animKeyFor(b, "nav-icon-bg"), target, navIconBgAnim)
 }
 
 // navIconBgTo 把 `.nav-icon-btn` 的底色过渡落到按钮上。target 是本帧该走的
@@ -1026,7 +1028,7 @@ var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
 // 过渡），与底色同理拆出纯函数便于测试。
 func navIconFadeValue(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return animValue("nav-icon-opacity", target, navIconFadeAnim)
+	return animValue(animKeyFor(b, "nav-icon-opacity"), target, navIconFadeAnim)
 }
 
 // navIconFade 是 `.nav-icon-btn` 的不透明度过渡：目标由常态度与是否禁用决定
