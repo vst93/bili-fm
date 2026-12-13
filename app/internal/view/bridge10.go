@@ -631,13 +631,7 @@ func (a *App) animColorValue(key string, target style.Color, anim ui.Animation) 
 	if v.Target() != target {
 		v.Set(target)
 	}
-	c := v.Peek()
-	if c.A == 0 {
-		// 0.11 的颜色动画从零（未设置）起步；1.0 的 AnimatedColor 即使全透明
-		// 也带着 set 标记，与零值不相等（结构体比较的测试会因此报红）。
-		return style.Color{}
-	}
-	return c
+	return v.Peek()
 }
 
 // animatePose 是原 el.AnimatePose(pose, anim)：逐字段跨帧动画后作为

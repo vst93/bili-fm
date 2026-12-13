@@ -264,7 +264,7 @@ func TestIconParkSecondBatchWiring(t *testing.T) {
 		want string
 		why  string
 	}{
-		{"shell.go", "ui.Icon(c, iconMini).Size(15, 15)", "标题栏「切换到迷你模式」（用户 2026-10-18 要求恢复）"},
+		{"shell.go", "iconMini", "标题栏「切换到迷你模式」（用户 2026-10-18 要求恢复）"},
 		{"mini.go", `"mini-restore", "切换到窗口模式", iconRestore`, "迷你窗「切换到窗口模式」"},
 		{"mini.go", "miniPinIcon(a.Pinned)", "迷你窗「窗口置顶」的 filled 变体"},
 		{"home.go", "iconHalo", "封面背景开关（Halo）"},
@@ -273,12 +273,12 @@ func TestIconParkSecondBatchWiring(t *testing.T) {
 		{"playlist.go", "iconPlayFilled", "播放列表当前行的 filled Play"},
 		{"drawer.go", "iconPlayFilled", "合集「播放全部」的 filled Play"},
 		{"drawer.go", "pick(inList, iconCheck, iconAdd)", "选集卡片已添加/添加"},
-		{"drawer.go", "iconAdd).Size(16, 16)", "「全部添加」用 AddOne"},
+		{"drawer.go", "ui.Icon(iconAdd).Style(style.Width(16), style.Height(16)", "「全部添加」用 AddOne"},
 		{"toast.go", "iconCheckOne", "toast 成功图标"},
 		{"toast.go", "iconCloseOne", "toast 失败图标"},
 		{"modal.go", "Icon: iconCheckOne", "对话框成功图标"},
 		{"modal.go", "Icon: iconCloseOne", "对话框失败图标"},
-		{"modal.go", "ui.Icon(c, iconCloseSmall)", "登录面板关闭用 CloseSmall"},
+		{"modal.go", "ui.Icon(iconCloseSmall)", "登录面板关闭用 CloseSmall"},
 	}
 	for _, c := range cases {
 		src, err := os.ReadFile(c.file)

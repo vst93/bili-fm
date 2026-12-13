@@ -167,11 +167,16 @@ func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 // `.nav-icon-btn::after` 的前两条 `inset` 误当外投影铺了，按钮周围多出一圈原版
 // 没有的光晕，而按钮内部的顶/底缘高光反而没画。这里按原版拆成两组。
 func applyInsetShadows(e ui.Element, ss []shadowSpec) ui.Element {
-	for _, s := range ss {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		e.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}))
+	if len(ss) == 0 {
+		return e
 	}
-	return e
+	// 1.0 的阴影是**一个**属性：分多次 Style(Shadow) 会互相覆盖（只剩最后一条）。
+	// 全部塞进同一次 s.Shadow(first, more…)。
+	shadows := make([]style.BoxShadow, len(ss))
+	for i, s := range ss {
+		shadows[i] = style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}
+	}
+	return e.Style(style.Shadow(shadows[0], shadows[1:]...))
 }
 
 // hoverHighlight 是原版 `::after` 那组 box-shadow，按 inset / 外投影分成两组

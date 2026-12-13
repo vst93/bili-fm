@@ -450,7 +450,9 @@ func titleBarCtrlTray(el ui.Element, radius float32) {
 	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	el.Style(style.Background(tbTrayBg), style.BorderWidth(0, 1, 1, 1), style.BorderColor(tbTrayBorder), style.Radius(0, 0, radius, radius), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: tbTrayInk, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: tbTrayRim, Inset: true}))
+	el.Style(style.Background(tbTrayBg), style.BorderWidth(0, 1, 1, 1), style.BorderColor(tbTrayBorder), style.Radius(0, 0, radius, radius), style.Shadow(
+		style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: tbTrayInk, Inset: true},
+		style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: tbTrayRim, Inset: true}))
 }
 
 // windowControlButtonSized 是 windowControlButton 的可调尺寸版：迷你模式的

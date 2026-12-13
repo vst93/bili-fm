@@ -711,10 +711,10 @@ func TestTitleBarMiniEntryRestored(t *testing.T) {
 	}
 	// 源码链：入口键用 iconMini（15px）并触发 SetMini(true)。
 	flat := flattenNoComments(t, "shell.go")
-	if !strings.Contains(flat, "ui.Icon(c,iconMini).Size(15,15)") {
+	if !strings.Contains(flat, "ui.Icon(iconMini).Style(style.Width(15),style.Height(15)") {
 		t.Error("迷你入口没用 iconMini 15px（原版 <ZoomInternal size=\"15\">）")
 	}
-	if !strings.Contains(flat, `b.Clicked()&&a.Act.SetMini!=nil{a.Act.SetMini(true)}`) {
+	if !strings.Contains(flat, `ifa.Act.SetMini!=nil{a.Act.SetMini(true)}`) {
 		t.Error("迷你入口点击没有触发 SetMini(true)")
 	}
 }

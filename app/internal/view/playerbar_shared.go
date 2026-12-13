@@ -460,7 +460,7 @@ func playerTransportItems(b PlayerBarBind) {
 			icon := ui.Icon(ic).Style(style.Width(playIconSize), style.Height(playIconSize), style.TextColor(iconInk), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)), style.Translate(0.5, 0))
 			if !b.OnPanel {
 				// 玻璃播放栏才有这层白色压印；面板上它会让一颗键出现两层图标。
-				playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk, iconInk)
+				playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk, iconInk)
 			}
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })

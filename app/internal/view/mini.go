@@ -354,7 +354,7 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.hasSource())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 						icon := ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(iconInk), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource())), s.Translate(0.5, 0))
-						playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk, iconInk)
+						playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk, iconInk)
 					})
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					play.OnClick(func() {
@@ -426,7 +426,7 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						iconInk := a.Theme.text(playerFadeColor(vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, elHovered(vol, "mini.go:416"))))
 						icon := ui.Icon(ic).Style(s.Width(18), s.Height(18), s.TextColor(iconInk), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource())))
-						playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk, iconInk)
+						playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk, iconInk)
 					})
 					// TODO(mygo 1.0): this handler changes a.ShowVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					vol.OnClick(func() {

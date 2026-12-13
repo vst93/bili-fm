@@ -233,7 +233,9 @@ func TestHeaderLiftGrowsFromNone(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("探针视图没有被构建")
 	}
-	if got[0] != (shadowSpec{}) {
+	// 颜色比较只看通道：AnimatedColor 的全透明值带着 set 标记，与零值结构体
+	// 不相等，但视觉上是同一个「没有颜色」。
+	if got[0].X != 0 || got[0].Y != 0 || got[0].Blur != 0 || got[0].Spread != 0 || got[0].C.A != 0 {
 		t.Errorf("常态 → 抬起应仍为零几何起步，得到 %+v", got[0])
 	}
 }
