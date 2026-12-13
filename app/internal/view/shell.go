@@ -35,7 +35,8 @@ func (a *App) Shell() {
 	})
 	ui.Dynamic(func() {
 		tick.Get()
-		a.shellBody()
+		// Untrack 的原因见 bridge10.go 的 PerFrameBody。
+		untrack(a.shellBody)
 	})
 }
 

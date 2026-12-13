@@ -63,6 +63,11 @@ func PerFrameView(body func()) *ui.Content {
 
 // PerFrameBody 是 PerFrameView 的裸形态：给 ui.NewTester 直接驱动某个 0.11
 // 视图函数（n.view / ch.View 等）的测试用。
+// untrack 以不订阅的方式跑 fn（ui.Untrack 需要返回值）。
+func untrack(fn func()) {
+	ui.Untrack(func() struct{} { fn(); return struct{}{} })
+}
+
 func PerFrameBody(body func()) {
 	tick := ui.NewSignal(uint64(0))
 	ui.OnFrame(func(ui.Frame) bool {
@@ -71,7 +76,10 @@ func PerFrameBody(body func()) {
 	})
 	ui.Dynamic(func() {
 		tick.Get()
-		body()
+		// untrack：body 里读到的引擎状态（FocusVisible、Size 等）不订阅到
+		// 重建体上 —— 否则按下按钮→焦点变化会在输入派发中途同步触发重挂载，
+		// 释放事件落空，click 丢失。
+		untrack(body)
 	})
 }
 
