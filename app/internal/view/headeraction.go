@@ -212,6 +212,15 @@ func (t Theme) headerPaintDark(st headerState) headerPaint {
 	return p
 }
 
+// animKeyFor 把动画通道的键补上元素自己的 Key：表头动作键共用一族通道时
+// 必须分开（0.11 的元素动画本来就是按元素记的）。
+func animKeyFor(b ui.Element, key string) string {
+	if k := b.AnimKey(); k != "" {
+		return key + "@" + k
+	}
+	return key
+}
+
 // headerFade / headerLift / headerRimFade 把色值、投影几何与聚光边交给过渡层。
 // 桌面要求减少动态效果时当帧到位（原版对应的 prefers-reduced-motion 块写的是
 // `transition: none`）。声明成 var 便于测试冻结动画相位。
@@ -221,26 +230,29 @@ var (
 			return target
 		}
 		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-		return animColorValue(key, target, a)
+		// 键里带上元素自己的 Key：表头十来个动作键共用 "header-fill" 这类
+		// 通道会互相顶掉（选中态的颜色串到别的键上）。
+		return animColorValue(animKeyFor(b, key), target, a)
 	}
 	headerLift = func(b ui.Element, key string, s shadowSpec, a ui.Animation) shadowSpec {
 		if reduceMotion() {
 			return s
 		}
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
+		k := animKeyFor(b, key)
 		return shadowSpec{
-			X:      animValue(key+"-x", s.X, a),
-			Y:      animValue(key+"-y", s.Y, a),
-			Blur:   animValue(key+"-blur", s.Blur, a),
-			Spread: animValue(key+"-spread", s.Spread, a),
-			C:      animColorValue(key+"-ink", s.C, a),
+			X:      animValue(k+"-x", s.X, a),
+			Y:      animValue(k+"-y", s.Y, a),
+			Blur:   animValue(k+"-blur", s.Blur, a),
+			Spread: animValue(k+"-spread", s.Spread, a),
+			C:      animColorValue(k+"-ink", s.C, a),
 		}
 	}
 	headerRimFade = func(b ui.Element, target float32, a ui.Animation) float32 {
 		if reduceMotion() {
 			return target
 		}
-		return animValue("header-rim", target, a)
+		return animValue(animKeyFor(b, "header-rim"), target, a)
 	}
 )
 

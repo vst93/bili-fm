@@ -966,6 +966,7 @@ func danmakuFollowProbe(t *testing.T, mode string, on bool) *ui.Tester {
 	}
 	a.DanmakuAutoScroll = on
 	return settleTester(perFrameTester(func() {
+		bridgeApp = a
 		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
 		c.Root().Style(s.Background(s.RGB(96, 96, 96)))
