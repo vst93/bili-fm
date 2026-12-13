@@ -571,10 +571,13 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	a.Drawer = "feed"
 	a.drawerShown = "feed"
 	a.drawerOpenKey = "feed"
-	tst := ui.NewTester(func() { a.Shell() }, 320, 220)
+	// 1.0 的 Tester 有自己的模拟时钟（从固定起点走），不能用 time.Now()：
+	// 抽帧时把 view 的 Now() 记下来。
+	var clock time.Time
+	tst := ui.NewTester(func() { a.Shell(); clock = ui.Current().Now() }, 320, 220)
 
 	// 入场起手：时间戳在未来，面板停在窗口下方（偏移 h），标题应远低于就位位。
-	a.drawerEnterAt = time.Now().Add(time.Second)
+	a.drawerEnterAt = clock.Add(time.Second)
 	tst.Frame()
 	start, ok := tst.Find("标题")
 	if !ok {
@@ -582,7 +585,7 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	}
 
 	// 入场走完：时间戳在过去一整个时长，面板贴底就位，标题上移。
-	a.drawerEnterAt = time.Now().Add(-2 * drawerIn)
+	a.drawerEnterAt = clock.Add(-2 * drawerIn)
 	tst.Frame()
 	end, _ := tst.Find("标题")
 	if !(end.Y < start.Y) {
@@ -594,14 +597,14 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	a.drawerShown = "feed"
 	a.drawerClosing = true
 	a.drawerOpenKey = ""
-	a.drawerExitAt = time.Now().Add(time.Second)
+	a.drawerExitAt = clock.Add(time.Second)
 	tst.Frame()
 	if _, ok := tst.Find("标题"); !ok {
 		t.Fatal("退场起手面板就不见了（应在贴底继续渲染）")
 	}
 
 	// 退场走完：时间戳在过去一整个时长，面板移出视图。
-	a.drawerExitAt = time.Now().Add(-2 * drawerIn)
+	a.drawerExitAt = clock.Add(-2 * drawerIn)
 	tst.Frame()
 	if _, ok := tst.Find("标题"); ok {
 		t.Fatal("退场走完后面板应移出视图")

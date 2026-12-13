@@ -210,8 +210,15 @@ type listState struct {
 	last    int
 	pending []scrollReq
 	// prev 是上一帧的列表元素：每帧重建后元素是新对象，而旧的列表结构体
-	// 仍保留着它最后一次布局的可见范围（Visible 读的是结构体字段）。
-	prev interface{ Visible() (int, int) }
+	// 仍保留着它最后一次布局的可见范围（Visible 读的是结构体字段），也已
+	// 挂载过（ScrollTo 只在挂载后有效）。
+	prev listElement
+}
+
+// listElement 是列表桥用到的 ui.List 元素能力。
+type listElement interface {
+	Visible() (int, int)
+	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
 }
 
 type scrollReq struct {
@@ -253,13 +260,24 @@ func (st *listState) ScrollTo(i int, align style.Alignment) {
 	st.pending = append(st.pending, scrollReq{i, align})
 }
 
-// apply 把挂起的滚动请求应用到本帧新建的列表元素上。
+// apply 把挂起的滚动请求应用到本帧新建的列表元素上。元素此刻可能还没挂载
+// （ScrollTo 对没挂载的列表是空操作），那就留到 observe 时对上一帧已挂载的
+// 元素应用 —— 每帧重建的桥里，上一帧的元素就是刚布局完的那个。
 func (st *listState) apply(list interface {
 	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
+	Valid() bool
 }) {
 	if st == nil || list == nil {
 		return
 	}
+	// 刚构建的元素此刻还没挂载，ScrollTo 对它是空操作：留到 observe 时交给
+	// 上一帧那个已经挂载、刚布局完的元素。
+}
+
+// flush 把挂起的请求交给 list。
+func (st *listState) flush(list interface {
+	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
+}) {
 	for _, q := range st.pending {
 		list.ScrollTo(q.i, q.align)
 	}
@@ -267,9 +285,12 @@ func (st *listState) apply(list interface {
 }
 
 // observe 记下上一帧列表的可见范围，供本帧读取。
-func (st *listState) observe(list interface{ Visible() (int, int) }) {
+func (st *listState) observe(list listElement) {
 	if st == nil || list == nil {
 		return
+	}
+	if st.prev != nil && len(st.pending) > 0 {
+		st.flush(st.prev)
 	}
 	if st.prev != nil {
 		if first, last := st.prev.Visible(); last >= first {

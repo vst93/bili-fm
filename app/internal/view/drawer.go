@@ -306,9 +306,19 @@ func (a *App) drawer() {
 		// DragOffset 是本帧面板实际显示的偏移（跟手 / 回弹途中都算），
 		// 叠在布局位移之上，用它让遮罩跟着下滑变淡。
 		// TODO(mygo 1.0): DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]
-		dragY = offset + a.drawerOffset.Peek().Y
+		// drawerOffset 由 openDrawer 建立；直接摆状态跑抽屉（测试）时可能还
+		// 没有它。
+		var dragOff float32
+		if a.drawerOffset != nil {
+			dragOff = a.drawerOffset.Peek().Y
+		}
+		dragY = offset + dragOff
 		// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
-		if !a.drawerClosing && drawerDismissed(a.drawerOffset.Peek().Y, h, panel.Transitioning().Get()) {
+		trans := panel.Transitioning()
+		// 不在任何过渡里的元素（例如手动摆好状态、直接跑抽屉的测试）拿到的
+		// reader 是 nil：当作没有过渡。
+		transitioning := trans != nil && trans.Get()
+		if !a.drawerClosing && drawerDismissed(dragOff, h, transitioning) {
 			// 拖拽已经把它滑出去了，下一帧走退场收尾（offset 保持，别弹回）。
 			a.closeDrawer()
 		}
@@ -456,7 +466,7 @@ func (a *App) drawerTabs() {
 		// 直接换成一行「暂无收藏内容」，既和正文的空态重复，也把两个滚动键藏掉了。
 		a.collectScrollBtn("collect-left", "向左滚动", -200)
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Height(32)).
-			TrackScroll(&a.CollectScroll).Children(func() {
+			TrackScroll(a.CollectScroll).Children(func() {
 			// 收藏夹胶囊一排也是 HeroUI 的 <Tabs aria-label="收藏夹切换">：
 			// 整排是 role=tablist + FocusGroup，每颗胶囊是 role=tab + aria-selected。
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).
@@ -1853,9 +1863,9 @@ func cardElementKey(index int, bvid string) string {
 // card 是一张列表卡片：封面 + 时长角标 + 标题 + meta 行（原版 ListCard）。
 func (a *App) card(index int) {
 	l := a.list()
-	// 退场/清空时列表可能已换成空表，而行回调还拿着上一帧的行号：越界就
-	// 画一张空占位，别 panic。
-	if index < 0 || index >= len(l.Cards) {
+	// 退场/清空时列表可能已换成空表（甚至没有表），而行回调还拿着上一帧的
+	// 行号：越界就画一张空占位，别 panic。
+	if l == nil || index < 0 || index >= len(l.Cards) {
 		ui.Box().Style(style.Grow(1), style.Basis(0))
 		return
 	}

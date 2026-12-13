@@ -1067,7 +1067,7 @@ type App struct {
 	InteractionReqID int
 
 	// CollectScroll 是收藏夹表头横向滚动的位置（左右键拨动它）。
-	CollectScroll ui.ScrollState
+	CollectScroll *ui.ScrollState
 
 	// locateNow 在点了「定位到当前」后置位，下一帧把当前行滚进视野。
 	locateNow bool
@@ -1505,7 +1505,7 @@ func (a *App) InvalidateBrowsing() {
 	a.Folders = nil
 	a.FolderID = 0
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	a.CollectScroll = ui.ScrollState{}
+	a.CollectScroll = ui.NewScrollState()
 	a.UpOffset = ""
 	a.FeedOffset = ""
 	a.HistCursor = HistCursor{}
@@ -1542,7 +1542,16 @@ func (a *App) ListFor(key string) *List {
 }
 
 // list 返回当前抽屉的列表状态。
-func (a *App) list() *List { return a.ListFor(a.Drawer) }
+func (a *App) list() *List {
+	key := a.Drawer
+	if key == "" {
+		// 退场期间 a.Drawer 已清空、内容仍按 drawerShown 渲染，而 1.0 的
+		// 列表行回调可能在构建闭包返回后才跑（那时 a.Drawer 已还原）：
+		// 用最后显示的那个 key 兜底。
+		key = a.drawerShown
+	}
+	return a.ListFor(key)
+}
 
 // SectionIndex 返回分区 key 的下标，找不到时返回 0。
 func SectionIndex(key string) int {
