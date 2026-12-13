@@ -3711,7 +3711,9 @@ func (a *App) danmakuBody() {
 				a.Act.PersistFollow()
 			}
 		}
-		if a.DanmakuAutoScroll && a.danmakuScrollIdx != cur {
+		// 还没滚到位（pending）就每帧重发：列表每帧重建，只发一次的话
+		// 目标只落在当帧那个列表元素上，下一帧就被状态还原回顶部。
+		if a.DanmakuAutoScroll && (a.danmakuScrollIdx != cur || a.danmakuScrollPending) {
 			a.danmakuList.ScrollTo(cur, style.Center)
 			a.danmakuScrollIdx = cur
 			a.danmakuScrollPending = true
