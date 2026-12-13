@@ -40,7 +40,19 @@
 | `Loop` | 3 | `ui.Loop(period, ease)` 一次创建，`.Get()` 读相位 |
 | `Right/Left`、`Chosen` 等 | 少量 | 检查为何脚本未覆盖（多为函数字面量链内） |
 
-## 测试迁移（未开始）
+## 测试迁移（进行中，2026-12-13 第三轮）
+
+- 测试文件编译全部通过（`go vet ./...` 干净、`go test -run XXX ./...` 全包编译）
+- 根包测试通过（`go test .`）
+- `internal/video` 仍有 10 个失败（原生视频状态同步、视图点击链路）
+- `internal/view` 167 个测试文件待跑
+
+测试 API 迁移要点：Tester `Move→MoveTo(Point)`、`Press/Release/ClickAt/Wheel` 收
+Point、`KeyDown/Up→KeyPress/Release`、`NewTester` 收 float32、`Access→AccessNamed`、
+`SetSize→Resize`、`Now` 无公开访问（用 testclock_test.go 的随帧时钟）、
+`ScrollState.Y` 改 `Y()`/`ScrollTo`、`ui.ListState` → `listState`。
+
+## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
 但需逐个修编译（Tester API 近似）+ 断言语义。`./check.sh fast` 是门禁
