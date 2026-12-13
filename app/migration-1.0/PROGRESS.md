@@ -118,6 +118,19 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 卡片光晕时序（3）、appearance 键盘/点击（2）、抽屉会话（2）、ambient/lightfield（2）、
 杂项。部分测试在整包运行时受全局桥状态串扰，需要按测试隔离桥上下文。
 
+## 2026-12-13 第七轮：collab 几何与兼容模式收口
+
+- fork 调试打印清理，兼容补丁收口到 `EnableRebuildCompat`；framework 自带测试
+  仅余 beta.12 上游既有 5 红。
+- collab 弹层：`PopoverBase` 改为显式 `Placement{SideBottom, Start, Offset: collabMenuGap}`
+  （面板 margin 在 layer 里不生效），几何断言通过。
+- 进度条/seek、卡片/选集/播放列表虚拟化、封面过渡、a11y、弹幕高亮等
+  已绿；`internal/video` 全绿。
+- 剩余 view 失败（整包运行约 21）：collab 关闭链（outside/Esc/换视频/选中，
+  框架层 dismiss 已触发但桥的 bool 镜像存在重复构建次序问题）、卡片光晕
+  渐隐时序、appearance 键盘调整（焦点跨重建）、抽屉会话滚动、ambient/lightfield
+  及若干源码扫描断言。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
