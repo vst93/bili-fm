@@ -467,6 +467,18 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 - 视频设置面板的「点外关闭 / 滚轮内滚」同属弹层+内滚一族，留待统一处理。
 - 全量维持 26。
 
+## 2026-12-13 第三十八轮：21 → 19
+
+- 音量滑杆拖不动：`sliderBridge.attach` 的 `OnPointer` 覆盖了 SliderBase 自带的
+  「按下即按指针取值」处理（1.0 的 OnPointer 是单赋值）→ 改用 OnPress + 指针
+  坐标走 OnPointerMove。
+- 共享音量/静音：`PlayerSettings` 是 **App 的嵌入字段**（`a.Volume` 就是
+  `set.Volume`）。先写 a.Volume 再 SetVolume 必然早退、监听器不响，视频窗
+  收不到新音量 → 弹层只走 `set.SetVolume`；主窗那行「每帧同步」因此是自比较，
+  已删（两窗本就是同一份内存）。
+- 音量条渐变断言按实际几何取样（渐变从 7px 内缩处起画）。
+- 全量 21 → 19。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
