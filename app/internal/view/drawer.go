@@ -1623,7 +1623,8 @@ func (a *App) prefetchPartCovers(st *listState, gate *prefetchGate, parts []Part
 // 名额后面，滚停后才一张张回来，表现为「图片疯狂闪动加载」）。gate 为 nil
 // 是给单测直接调用预取算法的路径（不做节流）。
 func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols int, cover func(int) string) {
-	c := ui.Current()
+	// 1.0：这里不再需要窗口上下文（请求下一帧改由 OnFrame 的每帧重建承担），
+	// 因此单测可以直接调用这套算法。
 	first, last := prefetchWindow(st, n, cols)
 	prevFirst, prevLast := 0, 0
 	if gate != nil {
@@ -1638,11 +1639,6 @@ func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols in
 		for i := first; i < last; i++ {
 			a.Images.Bitmap(cover(i), imagecache.WidthCard)
 		}
-	} else if c != nil {
-		// 窗口刚变化：主动再求一帧，让「变化 → 稳定」的第二帧一定到来。
-		// 否则抽屉首帧的预估窗口与布局后的真实窗口差一次时，列表布局本身
-		// 不会再求帧（Visible 没变），预取就永远等不到 stable。
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	}
 	// 滚出窗口的请求始终取消（包括滚动中）：只遍历**上一帧预取窗口**，
 	// 不再每帧扫 N 张卡。选集抽屉可能有上千个分 P，旧写法展开时每帧

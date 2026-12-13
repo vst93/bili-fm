@@ -1778,7 +1778,6 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
-		println("TEMP icon click", key)
 		if fn != nil {
 			fn()
 
@@ -1868,7 +1867,6 @@ func (a *App) inkButton(key, label string, ic *ui.SVG, size float32, ink style.C
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
-		println("TEMP icon click", key)
 		if fn != nil {
 			fn()
 

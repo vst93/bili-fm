@@ -1054,7 +1054,9 @@ func TestDrawerHeaderDragDownStillCloses(t *testing.T) {
 // ResetGrid，GridScroll 里的旧 Y 会让下一帧 TrackScroll 把新列表拽回原位置；
 // 播放列表 / 评论还有独立的 Rows / Scroll 状态。
 func TestListResetScroll(t *testing.T) {
-	l := &List{}
+	// 1.0：ScrollState / listState 是指针，零值 List 里是 nil：按 NewApp 的
+	// 初始化方式造一份。
+	l := &List{Scroll: ui.NewScrollState(), Grid: &listState{}, GridScroll: ui.NewScrollState(), Rows: &listState{}, RowsScroll: ui.NewScrollState()}
 	l.Scroll.ScrollTo(0, 120)
 	l.Grid.key = func(int) any { return 1 }
 	l.GridScroll.ScrollTo(0, 120)
