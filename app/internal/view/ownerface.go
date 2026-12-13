@@ -124,16 +124,11 @@ func ownerGlassGradient() ui.LinearGradient {
 // 外加原版两道 inset（上缘白高光、下缘墨影，画在渐变之上）。
 //
 // 声明成 var 便于测试换桩退回旧的两层画法做反证。
-var ownerGlassOverlay = func(hovered bool) {
+var ownerGlassOverlay = func(hovered *ui.Signal[bool]) {
 	glass := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(ownerGlassSize), s.Height(ownerGlassSize), s.Radius(RadiusPill)).PassThrough(true)
-	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	glass.Style(ui.LiveOpacity(glass.AnimateTo("owner-glass-fade",
-		ownerGlassOpacity(hovered), ownerGlassFadeAnim)))
-	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-	glass.LinearGradient(ownerGlassGradient())
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	fade := ui.AnimateTo(func() float32 { return ownerGlassOpacity(hovered.Get()) }, ownerGlassFadeAnim)
+	glass.Style(ui.LiveOpacity(fade))
+	glass.Style(ui.GradientFill(ownerGlassGradient()))
 	glass.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.Hex("#ffffff").Alpha(0.60), Inset: true}))
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	glass.Style(s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
 }

@@ -18,7 +18,29 @@ import (
 //	主区   1fr      .home-stage（上：搜索药丸；下：封面圆盘 + 视频信息）
 //	播放栏 56px     #player（单行）
 //	抽屉   覆盖层   [data-slot="wrapper"] > section（底部滑入）
+//
+// Shell 是主窗口的 Content。
+//
+// 1.0 迁移桥：视图从「每帧重跑」改成了保留模式（只构建一次），而本应用的整体
+// 架构仍是 0.11 的即时模式语义（状态存在 App 字段里、每帧读取、按钮回调改状态
+// 后靠下一帧重新构建体现）。这里用 ui.OnFrame 每帧递增一个版本信号，再以
+// ui.Dynamic 驱动 shellBody 每帧重建，保持迁移前（0.11）的渲染语义不变；
+// 需要 1.0 原生动画的地方（AnimateTo/AnimateColor 等）改用应用级
+// *ui.Animated 值，见 App.animFloat 等辅助方法。
 func (a *App) Shell() {
+	tick := ui.NewSignal(uint64(0))
+	ui.OnFrame(func(ui.Frame) bool {
+		tick.Update(func(v uint64) uint64 { return v + 1 })
+		return true
+	})
+	ui.Dynamic(func() {
+		tick.Get()
+		a.shellBody()
+	})
+}
+
+// shellBody 是主窗口的每帧构建体（原 Shell 的实现，由 Shell 的 Dynamic 驱动）。
+func (a *App) shellBody() {
 	// 先记下框架报的「窗口什么都没显示」（mygo 0.8.0 的 Context.WindowHidden）。
 	// **必须在 Background 提前返回之前**：框架的规矩是「视图在隐藏时构建一次、
 	// 重新显示时再构建一次，从它第一次问这个状态开始」。在这里问，隐藏/重现

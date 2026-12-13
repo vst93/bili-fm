@@ -1,6 +1,7 @@
 package view
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/view/fonts"
@@ -40,4 +41,10 @@ const fontStack = fonts.Family + ", PingFang SC, Microsoft YaHei UI, Noto Sans C
 // `ui.Font{Size: n}` —— 后者不带 Family，会悄悄用回系统字体。
 func fontOf(size float32, weight int) ui.Font {
 	return ui.Font{Family: fontStack, Size: size, Weight: weight}
+}
+
+// fontAttrs 返回统一字体栈下某个 ui.Font 对应的 1.0 样式属性束：
+// ui.ShapeText / Painter.ShapeText 在 1.0 收 style.Attr，不再收 ui.Font。
+func fontAttrs(f ui.Font) style.Attr {
+	return s.Of(s.Font(f.Family), s.FontSize(f.Size), s.FontWeight(f.Weight))
 }

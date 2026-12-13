@@ -19,16 +19,16 @@ const toastDuration = 2 * time.Second
 // 起点（见 TestToastFadesIn）。
 var toastEnterDuration = 300 * time.Millisecond
 
-// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 // toastTransition 是原版根的 `transition-all duration-300` + `-translate-y-2`
 // （Tailwind 0.5rem = 8px，向上）：入场从上方 8px 淡入、退场向上一路淡出。
 // 声明成 var 便于测试换桩做反证（去掉 Enter = 不再淡入，首帧即显形）。
-var toastTransition = func() ui.ElementTransition {
-	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-	return ui.ElementTransition{
-		Duration: toastEnterDuration,
-		Enter:    &ui.Motion{Y: -8, Opacity: 0},
-		Exit:     &ui.Motion{Y: -8, Opacity: 0},
+var toastTransition = func() *ui.Transition {
+	return &ui.Transition{
+		Animation: ui.Animation{Duration: toastEnterDuration, Ease: ui.EaseOut},
+		Colors:    true,
+		Opacity:   true,
+		Position:  true,
+		Shadow:    true,
 	}
 }
 
@@ -64,34 +64,25 @@ func toastFillStops(tint s.Color) (s.Color, s.Color) {
 // top-4 right-4）、玻璃卡片 + 135° 类型渐变 + 左侧类型图标 + 文案，2s 后
 // 自动消失（退场由 toastTransition 上滑淡出）。
 func (a *App) toastViewport() {
-	ui.ToastViewportBase(func(viewport ui.Element, toasts []ui.Toast) {
+	ui.ToastViewportBase(func(viewport ui.Element) {
 		// 原版 toast 在右上角（fixed top-4 right-4），彼此 gap 8。
 		// 注意 viewport 由框架固定成 Absolute().Left(0).Top(0).Right(0).Bottom(0)
 		// 的全窗容器（Justify(End) 即贴底），所以不能靠 Top/Right 改位置——
 		// 要用主轴/交叉轴对齐把它挪到顶部靠右。
-		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
-		viewport.Justify(s.Start).AlignItems(s.End).Padding(16).Gap(8)
-		for _, t := range toasts {
-			// TODO(mygo 1.0): ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one
-			p := ui.ToastBase(t)
+		viewport.Style(s.Justify(s.Start), s.Align(s.End), s.Padding(16), s.Gap(8))
+	}, func(p ui.ToastParts) {
+		t := p.Toast
+		{
 			tint, ic := toastAccent(t.Type)
 			from, to := toastFillStops(tint)
 			// 入场/退场：原版是 CSS transition（上方 8px、300ms）。
-			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-			p.Root.Transition(toastTransition())
+			p.Root.Style(ui.Animate(toastTransition()), s.Enter(s.Opacity(0), s.Y(-8)), s.Exit(s.Opacity(0), s.Y(-8)))
 			// 浅色材质用「只模糊不染色」的 glass.Blur 打底（原版 .toast-glass 的
 			// `backdrop-filter: blur(20px) saturate(1.45)`；saturate 框架没有对应
 			// 项）。**不能**用 glass.Glass{}：原版 Toast.tsx 的内联 background
 			// 把 .toast-glass 的白 .24 底色一起顶掉了，Regular 玻璃的提亮会让整块
 			// 比原版白一档（这正是 11-07 剩余差异 ④）。深色底不透明，见下。
-			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Row is an attribute now: put s.Direction(s.Horizontal) in the element's Style, given a signal or a function of the state
-			root := p.Root.Row().Gap(8).Padding(8, 16).Radius(toastRadius)
+			root := p.Root.Style(s.Direction(s.Horizontal), s.Gap(8), s.Padding(8, 16), s.Radius(toastRadius))
 			if a.Theme.Mode == "dark" {
 				// 深色底不透明（floatingFill .97），不能再学浅色那样把它作为
 				// Absolute 子盒铺——框架的 Absolute 子元素在本元素的流式子元素
@@ -101,9 +92,9 @@ func (a *App) toastViewport() {
 			} else {
 				root.Material(blurLayer(glass.Blur{Radius: glassBlurSigma}))
 			}
-			root.Border(1, a.Theme.GlassBorder).
-				Shadow(0, 14, 40, 0, s.Hex("#0f172a").Alpha(0.10)).
-				AlignItems(s.Center)
+			root.Style(s.BorderWidth(1), s.BorderColor(a.Theme.GlassBorder),
+				s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 40, Spread: 0, Color: s.Hex("#0f172a").Alpha(0.10)}),
+				s.Align(s.Center))
 			ins := toastSpecularInsets()
 			p.Root.Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic

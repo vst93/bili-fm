@@ -32,7 +32,7 @@ func wrapTextLines(s string, font ui.Font, width float32, maxLines int) []string
 		return []string{s}
 	}
 	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-	layout := ui.ShapeText(s, font, width)
+	layout := ui.ShapeText(s, fontAttrs(font), width)
 	runes := []rune(s)
 	// ShapeText 的 Caret 用 UTF-16 索引，先把每个 rune 边界映射过去，逐 rune
 	// 观察 Caret 的 Y：Y 一旦抬高，就是框架在此处软换行了。
@@ -44,7 +44,7 @@ func wrapTextLines(s string, font ui.Font, width float32, maxLines int) []string
 	start := 0
 	prevY := float32(math.Inf(-1))
 	for i := 0; i <= len(runes); i++ {
-		y := layout.Caret(units[i]).Y
+		_, y, _ := layout.Caret(units[i])
 		if i == 0 {
 			prevY = y
 			continue
@@ -79,15 +79,15 @@ func wrapHangingFirst(body string, font ui.Font, firstW float32) (first, rest st
 		return "", body
 	}
 	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-	layout := ui.ShapeText(body, font, firstW)
+	layout := ui.ShapeText(body, fontAttrs(font), firstW)
 	runes := []rune(body)
 	units := make([]int, len(runes)+1)
 	for i, r := range runes {
 		units[i+1] = units[i] + utf16.RuneLen(r)
 	}
-	prevY := layout.Caret(units[0]).Y
+	_, prevY, _ := layout.Caret(units[0])
 	for i := 1; i <= len(runes); i++ {
-		if layout.Caret(units[i]).Y != prevY {
+		if _, y, _ := layout.Caret(units[i]); y != prevY {
 			return string(runes[:i]), string(runes[i:])
 		}
 	}
@@ -130,7 +130,7 @@ func textWidth(s string, font ui.Font) float32 {
 		return 0
 	}
 	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-	w, _ := ui.ShapeText(s, font, 0).Size()
+	w := ui.ShapeText(s, fontAttrs(font), 0).Width
 	return w
 }
 
@@ -148,7 +148,7 @@ func paintTextLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, line
 			continue
 		}
 		// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-		p.TextLayout(ui.ShapeText(s, font, 0), r.X, r.Y+float32(i)*linePitch+shift, c)
+		p.Text(p.ShapeText(s, fontAttrs(font), 0), r.X, r.Y+float32(i)*linePitch+shift, c)
 	}
 }
 
@@ -169,6 +169,6 @@ func paintHangingLines(p *ui.Painter, r ui.Rect, lines []string, font ui.Font, l
 			x = r.X - indent
 		}
 		// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
-		p.TextLayout(ui.ShapeText(s, font, 0), x, r.Y+float32(i)*linePitch+shift, c)
+		p.Text(p.ShapeText(s, fontAttrs(font), 0), x, r.Y+float32(i)*linePitch+shift, c)
 	}
 }

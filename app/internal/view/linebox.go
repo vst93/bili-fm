@@ -77,7 +77,7 @@ func cjkLineBoxMeasured(size float32) float32 {
 	if size <= 0 {
 		return 0
 	}
-	_, h := ui.ShapeText("字", fontOf(size, 0), 0).Size()
+	h := ui.ShapeText("字", fontAttrs(fontOf(size, 0)), 0).Height
 	return h
 }
 
@@ -91,7 +91,7 @@ func textLineBoxFor(s string, size float32) float32 {
 	if s == "" || size <= 0 {
 		return 0
 	}
-	_, h := ui.ShapeText(s, fontOf(size, 0), 0).Size()
+	h := ui.ShapeText(s, fontAttrs(fontOf(size, 0)), 0).Height
 	return h
 }
 

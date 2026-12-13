@@ -939,12 +939,12 @@ func (a *App) videoInfoHead() {
 	ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(0, 0, 18, 0)).Children(func() {
 		// .video-owner-wrap：头像 + 名字列，间距 11（原版 gap）。玻璃罩锚在这一层
 		// 的左上角，所以头像与名字必须同处一个 wrap。
-		wrap := ui.Row().Style(style.Gap(ownerWrapGap), style.Align(style.Center), style.MinWidth(0))
+		ownerWrapHovered := ui.NewSignal(false)
+		wrap := ui.Row().Style(style.Gap(ownerWrapGap), style.Align(style.Center), style.MinWidth(0)).OnHover(func(in bool) { ownerWrapHovered.Set(in) })
 		wrap.Children(func() {
 			// .video-owner-wrap::before：48×48 磨砂玻璃罩，常态 opacity 1、
 			// 悬停 .7（原版）。盖在头像上但不吃指针。
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			ownerGlassOverlay(wrap.Hovered())
+			ownerGlassOverlay(ownerWrapHovered)
 
 			// #video-owner-face：44×44 + 2px margin（外框 48）、1.5px 白描边、
 			// 蓝环 + 墨影；悬停换蓝影并 scale(1.06)。
