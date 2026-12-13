@@ -112,17 +112,13 @@ func untrack(fn func()) {
 
 func PerFrameBody(body func()) {
 	tick := ui.NewSignal(uint64(0))
-	down := ui.NewSignal(false)
-	// 按住期间暂停整帧重挂载：重挂载会让按下的元素消失，跨帧拖拽（进度条
-	// 拖动、抽屉下滑）的释放事件就落空了。引擎自身的按压/悬停样式不依赖
-	// 重建，视觉照常。
 	ui.OnFrame(func(ui.Frame) bool {
 		// 每帧重建的元素会丢掉上一帧的悬停链：帧前按指针位置重算一次，
 		// 悬停/按下信号在 body 构建前就是新的。
 		ui.RefreshHover()
-		if !down.Peek() && !app10().anyHeld() {
-			tick.Update(func(v uint64) uint64 { return v + 1 })
-		}
+		// fork 的「孤儿按压」补丁已能跨重建收养按下的元素（含滑块拖拽），
+		// 不必再暂停重建：每帧照建，拖动中的实时预览才跟得上。
+		tick.Update(func(v uint64) uint64 { return v + 1 })
 		return true
 	})
 	ui.Dynamic(func() {
@@ -326,11 +322,15 @@ func (a *App) boolBridge(key string, v *bool) *boolBridge {
 	return b
 }
 
-// sync 读信号前调用：应用在帧外改写了 bool 时以 bool 为准（框架的关闭
-// 只写信号，不改 bool，所以不会被这里的同步顶回去）。
+// sync 读信号前调用，双向同步一次：应用在帧外改写了 bool 时以 bool 为准
+// （bool→signal）；否则若框架改写了信号（外部点击关闭等），把结论写回 bool
+// （signal→bool）。两侧同一帧都变到同一值时按应用侧处理。
 func (b *boolBridge) sync(v *bool) *ui.Signal[bool] {
 	if *v != b.last {
 		b.sig.Set(*v)
+	} else if got := b.sig.Peek(); got != b.last {
+		*v = got
+		b.last = got
 	}
 	return b.sig
 }

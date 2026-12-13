@@ -70,9 +70,9 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 	}
 	hi := maxF64(b.Dur, 1)
 	sb := app10().slider(fmt.Sprintf("timeline:%p", b.Value))
-	// 不在拖动：把播放位置同步进滑块信号；拖动中框架已把用户位置写进信号，
-	// 不能再被旧的播放位置覆盖。
-	if !sb.held.Peek() {
+	// 不在拖动、也没有待处理的一次用户改动：把播放位置同步进滑块信号。
+	// 拖动中（held）与松手那一帧（changed 尚未消费）都不能覆盖用户的落点。
+	if !sb.held.Peek() && !sb.changed.Peek() {
 		sb.sig.Set(*b.Value)
 	}
 	s := ui.SliderBase(sb.sig, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Width(style.Fill), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
