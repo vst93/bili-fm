@@ -69,7 +69,7 @@ func TestManagerThemeFollowsWindow(t *testing.T) {
 	}
 
 	// 现在「窗口开着」：渲染一帧，外壳应当用最新令牌。
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if n.chrome == nil {
 		t.Fatal("视图没有建出外壳")
@@ -136,7 +136,7 @@ func colorDist(a, b s.Color) int {
 func TestNativeViewFallsBackThenKeepsTheme(t *testing.T) {
 	pl := &stubPlayer{playing: true, ready: true, dur: 60 * time.Second, pos: 1 * time.Second}
 	n := &nativeWindow{pl: pl, title: "x", dm: &danmaku.Overlay{}}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if n.chrome == nil {
 		t.Fatal("视图没有建出外壳")

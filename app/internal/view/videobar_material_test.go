@@ -154,7 +154,7 @@ func videoBarProbeImage(t *testing.T, th Theme, screen s.Color) *image.RGBA {
 			return ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(screen))
 		},
 	}
-	tt := ui.NewTester(func() { ch.View() }, 640, 360)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 	tt.Frame()
 	return tt.Image()
 }

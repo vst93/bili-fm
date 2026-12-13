@@ -52,7 +52,7 @@ func videoChromeCloseProbe(t *testing.T, w, h int) (*VideoChrome, *videoStubPlay
 		OnMinimize: func() { calls.min.Add(1) },
 		OnQuit:     func() { calls.quit.Add(1) },
 	}
-	tt := ui.NewTester(func() { ch.View() }, float32(w), float32(h))
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, float32(w), float32(h))
 	tt.Frame()
 	return ch, pl, tt, calls
 }

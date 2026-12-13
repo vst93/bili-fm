@@ -45,7 +45,7 @@ func playerBindVideo(t *testing.T, set *PlayerSettings) (*VideoChrome, *videoStu
 		Win:   newVideoStubWindow(),
 		Set:   set,
 	}
-	tt := ui.NewTester(func() { ch.View() }, 900, 500)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 900, 500)
 	tt.Frame()
 	return ch, pl, tt
 }

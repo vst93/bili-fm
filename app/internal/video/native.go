@@ -248,7 +248,7 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 		Frameless: true,
 		// 起播前那一帧是黑的（视频自己的底色），显式给黑色避免白闪。
 		BackgroundColor: "#000000",
-		Content:         view.PerFrameView(n.view),
+		Content:         ui.View(n.viewAll),
 	})
 	if n.win == nil {
 		pl.Close()
@@ -478,6 +478,18 @@ func (n *nativeWindow) focus() {
 //  1. 把窗口自己持有的状态（播放器、倍速、音量、静音）同步给外壳 —— 主窗的
 //     音量键 / 倍速菜单也会改它们，两边必须同源；
 //  2. 每帧把状态回传主窗（约每秒一次，见 report）。
+//
+// viewAll 是窗口的 Content：画面层只挂一次，外壳每帧重建。
+func (n *nativeWindow) viewAll() {
+	ch := n.chromeFor()
+	// 1.0：VideoPlayer 是保留式元素，每帧重建会反复注册状态效果（reactive
+	// 会报「effects keep waking each other」）。画面在这里挂一次，外壳的
+	// View 只画控件（ChromeOnly）。
+	ch.ChromeOnly = true
+	ch.PlaceVideo()
+	view.PerFrameBody(n.view)
+}
+
 func (n *nativeWindow) view() {
 	ch := n.chromeFor()
 	n.prepareFastPlayback()
@@ -553,7 +565,8 @@ func (n *nativeWindow) chromeFor() *view.VideoChrome {
 		// 「播完再点播放」要把「已报过播完」的闩复位（见 VideoChrome.OnReplay）。
 		OnReplay: func() { n.endedFired = false },
 		Content: func() ui.Element {
-			return ui.Video(n.player()).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
+			// 画面层不吃指针：它只显示，点击由外壳的「视频画面」层接。
+			return ui.Video(n.player()).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true)
 		},
 		// 弹幕：条目层由 internal/danmaku 管，外壳只负责按 Sprites 画字。
 		Danmaku:         n.dmOn,

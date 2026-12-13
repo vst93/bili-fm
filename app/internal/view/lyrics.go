@@ -164,7 +164,7 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 	// 可拖动（面板铺满窗口时根本身没有剩余命中区）。
 	draw := func(root ui.Element) {
 		pp := attachPointer(root, "lyrics-root")
-		over := pp.over.Get()
+		over := pp.over.Peek()
 		root.Children(func() {
 			// TODO(mygo 1.0): .Background(bgColor.Alpha(bgOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			panel := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(14), style.Background(bgColor.Alpha(bgOpacity)), style.Padding(lyricsPanelPadY, lyricsPanelPadX), style.Align(style.Center), style.Justify(style.Center)).DragWindow()
@@ -247,9 +247,9 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 						// 才吞得掉那一次点击（否则拖完窗口还会弹设置页，用户
 						// 2026-11-11 明确要求不要）。
 						pp := attachPointer(b, "lyrics-drag")
-						dx, dy := pp.x.Get()-a.lyricsDragX, pp.y.Get()-a.lyricsDragY
-						a.lyricsDragX, a.lyricsDragY = pp.x.Get(), pp.y.Get()
-						held := pp.down.Get()
+						dx, dy := pp.x.Peek()-a.lyricsDragX, pp.y.Peek()-a.lyricsDragY
+						a.lyricsDragX, a.lyricsDragY = pp.x.Peek(), pp.y.Peek()
+						held := pp.down.Peek()
 						if held {
 							a.lyricsDragIdle = 0
 							if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {
@@ -481,7 +481,7 @@ func (a *App) lyricsWidthRow() {
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("宽度 · "+fmt.Sprintf("%.0f%%", DefaultLyricsWidthRatio*100)).
 			Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
-		_, ch := bridgeApp.valueSlider("lyrics-width", &percent, 20, 80, 1)
+		_, ch := app10().valueSlider("lyrics-width", &percent, 20, 80, 1)
 		if ch {
 			changed = true
 		}
@@ -503,7 +503,7 @@ func (a *App) lyricsOffsetRow() {
 		// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("微调 · "+lyricsOffsetLabel(DefaultLyricsOffset)).
 			Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
-		_, ch := bridgeApp.valueSlider("lyrics-offset", &a.LyricsOffset, -10, 10, 0.1)
+		_, ch := app10().valueSlider("lyrics-offset", &a.LyricsOffset, -10, 10, 0.1)
 		if ch {
 			changed = true
 		}
@@ -596,7 +596,7 @@ func (a *App) lyricsSliderRow(label, def string, value *float64, lo, hi, step fl
 		ui.Text(label+" · "+def).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
 		// SliderBase 没有外观（只有拖动行为），设置页看起来像不能配置；
 		// 用带主题外观的原生 Slider。
-		_, ch := bridgeApp.valueSlider("lyrics:"+label, value, lo, hi, step)
+		_, ch := app10().valueSlider("lyrics:"+label, value, lo, hi, step)
 		if ch {
 			changed = true
 		}

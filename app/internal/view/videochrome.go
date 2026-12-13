@@ -168,6 +168,9 @@ type VideoChrome struct {
 	// Content 画画面本身（internal/video 传 ui.Video）。为 nil 时画一块黑底，
 	// 布局与命中测试仍照常工作（无头测试不需要真播放器）。
 	Content func() ui.Element
+	// ChromeOnly 为真时 View 不画 Content（画面由调用方在每帧重建之外只挂
+	// 一次 —— 1.0 的 VideoPlayer 是保留式元素，每帧重建会反复注册状态效果）。
+	ChromeOnly bool
 
 	// OnClose 是「退出视频播放」：关掉视频窗、回主窗（是否续播音频由
 	// video.RelayOnClose 决定）。它**不是**退出应用 —— 调用方必须把它接到
@@ -852,11 +855,8 @@ func (v *VideoChrome) View() {
 
 	// 画面。Content 为 nil 时留一块黑底（无头测试与「播放器还没起来」）。
 	// 隐藏时也照常建它：见上面的说明，引擎的推进不能停。
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if v.Content != nil {
-		v.Content()
-	} else {
-		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#000000")))
+	if !v.ChromeOnly {
+		v.PlaceVideo()
 	}
 	if hidden {
 		return
@@ -937,6 +937,16 @@ func (v *VideoChrome) View() {
 	}
 }
 
+// PlaceVideo 画出画面层（Content 或黑底）。生产路径里由 nativeWindow 在
+// 每帧重建之外调用一次；无头测试直接走 View 的默认路径。
+func (v *VideoChrome) PlaceVideo() {
+	if v.Content != nil {
+		v.Content()
+		return
+	}
+	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#000000")))
+}
+
 // initBridge 返回这个窗口自己的迁移桥，并把它设为当前视图的桥上下文。
 func (v *VideoChrome) initBridge() *App {
 	if v.bridge == nil {
@@ -952,7 +962,7 @@ func (v *VideoChrome) init(now time.Time) {
 		v.bridge = &App{}
 	}
 	if v.ptrX == nil {
-		v.ptrX, v.ptrY, v.ptrOver = ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(false)
+		v.ptrX, v.ptrY, v.ptrOver = ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(true)
 	}
 	if v.inited {
 		return

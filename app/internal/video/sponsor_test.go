@@ -33,7 +33,7 @@ func nativeSponsorProbe(t *testing.T, sponsor bool, pos time.Duration) (*nativeW
 		settings: set,
 		segments: []view.Segment{{Start: 40, End: 45}},
 	}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	return n, pl, tt
 }
@@ -81,7 +81,7 @@ func TestNativeSponsorLeadAndTolerance(t *testing.T) {
 	set.Ensure()
 	n := &nativeWindow{pl: pl2, title: "x", settings: set,
 		segments: []view.Segment{{Start: 40, End: 45, VideoDuration: 297}}}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if len(pl2.seeks) != 0 {
 		t.Errorf("时长偏差 >2s 的分段不该跳过，实际 seeks=%v", pl2.seeks)
@@ -96,7 +96,7 @@ func TestNativeSponsorPausedNoSeek(t *testing.T) {
 	set.Ensure()
 	n := &nativeWindow{pl: pl, title: "x", settings: set,
 		segments: []view.Segment{{Start: 40, End: 45}}}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if len(pl.seeks) != 0 {
 		t.Errorf("暂停时不该自动跳过，实际 seeks=%v", pl.seeks)
@@ -111,7 +111,7 @@ func TestNativeSponsorSegmentsSyncedLater(t *testing.T) {
 	set := &view.PlayerSettings{Volume: 1, LastVolume: 1, Speed: 1, Sponsor: true}
 	set.Ensure()
 	n := &nativeWindow{pl: pl, title: "x", settings: set}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if len(pl.seeks) != 0 {
 		t.Fatalf("还没有分段时不该 seek，实际 %v", pl.seeks)

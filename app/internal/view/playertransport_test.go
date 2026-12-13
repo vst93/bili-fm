@@ -74,7 +74,7 @@ func playerShapeVideo(t *testing.T, th Theme) *ui.Tester {
 		Win:   newVideoStubWindow(),
 		Set:   &PlayerSettings{},
 	}
-	tt := ui.NewTester(func() { ch.View() }, 900, 500)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 900, 500)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 	return tt

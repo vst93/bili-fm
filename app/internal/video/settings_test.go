@@ -37,7 +37,7 @@ func TestNativeViewSettingsWiring(t *testing.T) {
 	n.onNativeToggle = m.onNativeToggle
 	n.onDanmakuStyle = m.onDanmakuStyle
 
-	tt := ui.NewTester(n.view, 700, 900)
+	tt := ui.NewTester(n.viewAll, 700, 900)
 	tt.Frame()
 	if n.chrome == nil {
 		t.Fatal("视图没有建出外壳")

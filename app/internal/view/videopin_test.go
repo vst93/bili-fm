@@ -34,7 +34,7 @@ func videoPinProbe(t *testing.T, pinned bool) (*VideoChrome, *videoStubPlayer, *
 		Win:    win,
 		Pinned: pinned,
 	}
-	tt := ui.NewTester(func() { ch.View() }, 640, 360)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 	tt.Frame()
 	return ch, pl, win, tt
 }

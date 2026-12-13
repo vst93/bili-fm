@@ -67,7 +67,7 @@ func videoOrderProbe(t *testing.T, th Theme, w, h int, dur, pos time.Duration, f
 		ch.fs.full = true
 		win.full = true
 	}
-	tt := ui.NewTester(func() { ch.View() }, float32(w), float32(h))
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, float32(w), float32(h))
 	tt.Frame()
 	return ch, tt
 }
@@ -447,7 +447,7 @@ func TestVideoDanmakuBandBetweenBars(t *testing.T) {
 			Theme: th, Title: "测试稿件", Pl: pl, Win: newVideoStubWindow(),
 			Danmaku: true, DanmakuOverlay: o, DanmakuSettings: s,
 		}
-		tt := ui.NewTester(func() { ch.View() }, 640, 360)
+		tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 		tt.Frame()
 		top, ok1 := tt.Find("顶部固定")
 		bottom, ok2 := tt.Find("底部固定")
@@ -485,7 +485,7 @@ func TestVideoSettingsRhythm(t *testing.T) {
 			Theme: th, Title: "测试稿件 · 第一部分", Pl: pl, Win: newVideoStubWindow(),
 			Set: set, Danmaku: true, DanmakuSettings: danmaku.DefaultSettings(), NativeVideo: true,
 		}
-		tt := ui.NewTester(func() { ch.View() }, 900, 1000)
+		tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 900, 1000)
 		tt.Frame()
 		openVideoSettings(t, tt)
 

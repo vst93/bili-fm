@@ -36,7 +36,7 @@ func TestFastPlaybackSources(t *testing.T) {
 				o := Options{Src: "http://local/master.m3u8", SrcFallback: "http://local/combined.mp4"}
 				n := stubNativeWindow(o, old)
 				m.wireNativeSource(n, o, platform)
-				tester := ui.NewTester(n.view, 320, 200)
+				tester := ui.NewTester(n.viewAll, 320, 200)
 				tester.Frame()
 				n.settings.SetVolume(0.4)
 				n.settings.SetSpeed(2)

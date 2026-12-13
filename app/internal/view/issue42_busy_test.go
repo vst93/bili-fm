@@ -353,7 +353,7 @@ func TestIssue42BusyShots(t *testing.T) {
 			pl.ready = busy != PlayerLoading
 			pl.playing = playing
 			pl.buffering = busy == PlayerBuffering
-			vt := ui.NewTester(func() { ch.View() }, 320, 200)
+			vt := ui.NewTester(func() { PerFrameBody(ch.View) }, 320, 200)
 			vt.Frame()
 			write(fmt.Sprintf("%s-video-%s", th.name, tag), vt.Image())
 		}

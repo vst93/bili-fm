@@ -42,7 +42,7 @@ func videoSettingsProbe(t *testing.T, w, h int) (*VideoChrome, *videoStubPlayer,
 		DanmakuSettings: danmaku.DefaultSettings(),
 		NativeVideo:     true,
 	}
-	tt := ui.NewTester(func() { ch.View() }, float32(w), float32(h))
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, float32(w), float32(h))
 	tt.Frame()
 	return ch, pl, tt
 }

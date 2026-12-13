@@ -552,7 +552,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	if editable {
 		row.Drag(item.ID)
 	}
-	rb := bridgeApp.rowDrag(item.ID)
+	rb := app10().rowDrag(item.ID)
 	row.OnDragOver(func(v string, over bool) { rb.over.Set(over) })
 	row.OnDragging(func(d bool) { rb.self.Set(d) })
 	row.OnDrop(func(v string, at ui.Point) {
@@ -575,8 +575,8 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// dragIndex !== index 时置位，所以被拖的那一行即使指针回到自己身上也
 	// 不会切成 bg-blue-50；它只带 `opacity-40`。mygo 的 DragOver 不排除
 	// 源行，这里显式压掉。
-	selfDragging := editable && rb.self.Get()
-	dragOver := rb.over.Get()
+	selfDragging := editable && rb.self.Peek()
+	dragOver := rb.over.Peek()
 	dragOver = playlistDragOver(selfDragging, dragOver)
 	// 原版 `${isDragging ? "opacity-40" : ""}`：被拖的整行瞬时变 40% 不透明。
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state

@@ -2091,7 +2091,7 @@ func (a *App) cardHovered(box ui.Element, key string) bool {
 		return false
 	}
 	pp := attachPointer(box, "card:"+key)
-	px, py := pp.x.Get(), pp.y.Get()
+	px, py := pp.x.Peek(), pp.y.Peek()
 	b := box.Bounds()
 	hovered, latch := cardHoverIntent(false, true, px, py, b.W, b.H)
 	if !latch {

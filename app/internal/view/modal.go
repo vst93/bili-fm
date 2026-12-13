@@ -70,7 +70,7 @@ func (a *App) modal() {
 		a.modalOpenedAt = time.Now()
 	}
 
-	ob := bridgeApp.boolBridge("modal", &open)
+	ob := app10().boolBridge("modal", &open)
 	openSig := ob.sync(&open)
 	openSig.Set(true)
 	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {

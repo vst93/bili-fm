@@ -95,7 +95,7 @@ func (a *App) settingsMenu(anchor ui.Element) {
 	t := a.Theme
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	winH := c.Size().Get().Height
-	sb := bridgeApp.boolBridge("settings-menu", &a.ShowSettings)
+	sb := app10().boolBridge("settings-menu", &a.ShowSettings)
 	ui.PopoverBase(anchor, sb.sync(&a.ShowSettings), func(panel ui.Element) {
 		// 原版 #settings-menu：min-w 120、圆角 8、py-1、玻璃底 + 白边 + 两层投影。
 		// 材质用框架玻璃（与原版同一种液态玻璃，自带边缘聚光），外投影按原版

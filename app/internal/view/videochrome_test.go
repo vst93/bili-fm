@@ -109,7 +109,7 @@ func videoChromeProbe(t *testing.T, w, h int) (*VideoChrome, *videoStubPlayer, *
 		Pl:    pl,
 		Win:   win,
 	}
-	tt := ui.NewTester(func() { ch.View() }, float32(w), float32(h))
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, float32(w), float32(h))
 	tt.Frame()
 	return ch, pl, win, tt
 }
@@ -527,7 +527,7 @@ func TestVideoFullScreenKeepsPlayback(t *testing.T) {
 func TestVideoChromeWithoutWindow(t *testing.T) {
 	ch := &VideoChrome{Theme: ThemeFor(PeriodAt(12)), Title: "x",
 		Pl: &videoStubPlayer{playing: true, ready: true, dur: 10 * time.Second}}
-	tt := ui.NewTester(func() { ch.View() }, 480, 270)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 480, 270)
 	tt.Frame()
 	tt.Key(0, ui.KeyF)
 	tt.Frame()
@@ -680,7 +680,7 @@ func TestVideoChromePaintsChrome(t *testing.T) {
 		}
 		ch := &VideoChrome{Theme: th, Title: "标题", Pl: &videoStubPlayer{playing: true, ready: true,
 			dur: 100 * time.Second, pos: 30 * time.Second}}
-		tt := ui.NewTester(func() { ch.View() }, 640, 360)
+		tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 		tt.Frame()
 		img := tt.Image()
 		nonBlack := func(x0, y0, x1, y1 int) int {

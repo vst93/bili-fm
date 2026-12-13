@@ -2925,8 +2925,8 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 
 			})
 
-			sb := bridgeApp.slider("volume-main")
-			if !sb.held.Get() {
+			sb := app10().slider("volume-main")
+			if !sb.held.Peek() {
 				sb.sig.Set(a.Volume)
 			}
 			// 音量条就是原版 input.player-volume-slider：轨道/滑块的 CSS 与
@@ -2937,10 +2937,10 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			sb.attach(sl)
 			// 原版 `#player input[type="range"]:focus-visible`，与进度条同一条规则。
 			focusOutline(sl, 0, focusStudio)
-			held := sb.held.Get()
+			held := sb.held.Peek()
 			sl.Draw(func(p *ui.Painter, r ui.Rect) {
 				paintRangeBar(p, r, rangePaint{
-					Frac:    float32(sb.sig.Get()),
+					Frac:    float32(sb.sig.Peek()),
 					Hovered: elHovered(sl, "playerbar.go:2966"),
 					Held:    held,
 					Dark:    a.Theme.Dark,
@@ -2948,9 +2948,9 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 					Geom:    volumeGeom,
 				})
 			})
-			if sb.changed.Get() {
+			if sb.changed.Peek() {
 				sb.changed.Set(false)
-				v := sb.sig.Get()
+				v := sb.sig.Peek()
 				// 先写共享设置（监听落到引擎），再走 Act 兜底。不要先写
 				// a.Volume 再调 SetVolume：那样会因「值没变」早退。
 				a.PlayerSettings.SetVolume(v)
@@ -3006,8 +3006,8 @@ func (a *App) miniProgress() {
 		hi = 1
 	}
 	// 与主窗同一套规则与外观（见 progress / paintTimeline）。
-	sb := bridgeApp.slider("seek-mini")
-	if !sb.held.Get() {
+	sb := app10().slider("seek-mini")
+	if !sb.held.Peek() {
 		sb.sig.Set(a.SeekValue)
 	}
 	s := ui.SliderBase(sb.sig, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
@@ -3025,13 +3025,13 @@ func (a *App) miniProgress() {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		s.DimDisabled(false).Style(ui.LiveOpacity(progressDisabledOpacity))
 	}
-	held := sb.held.Get()
-	canceled := sb.canceled.Get()
-	changed := sb.changed.Get()
+	held := sb.held.Peek()
+	canceled := sb.canceled.Peek()
+	changed := sb.changed.Peek()
 	sb.canceled.Set(false)
 	sb.changed.Set(false)
 	if held || changed {
-		a.SeekValue = sb.sig.Get()
+		a.SeekValue = sb.sig.Peek()
 	}
 	if held != a.wasHeld {
 		a.SeekStableAt = time.Now()
@@ -3061,7 +3061,7 @@ func (a *App) miniProgress() {
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbScale))
 	})
-	a.seekBubble(s, sb.px.Get(), a.Dur)
+	a.seekBubble(s, sb.px.Peek(), a.Dur)
 }
 
 // seekBubbleFadeAnim 是悬停时间气泡的淡入淡出过渡：原版 .player-seek-bubble 的

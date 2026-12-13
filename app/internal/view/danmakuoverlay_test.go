@@ -32,7 +32,7 @@ func danmakuChrome(t *testing.T, pos float64, playing bool, items []danmaku.Item
 		DanmakuOverlay:  o,
 		DanmakuSettings: s,
 	}
-	tt := ui.NewTester(func() { ch.View() }, 640, 360)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 	tt.Frame()
 	return ch, pl, o, tt
 }

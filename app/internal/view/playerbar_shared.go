@@ -69,10 +69,10 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		b.Value = new(float64)
 	}
 	hi := maxF64(b.Dur, 1)
-	sb := bridgeApp.slider(fmt.Sprintf("timeline:%p", b.Value))
+	sb := app10().slider(fmt.Sprintf("timeline:%p", b.Value))
 	// 不在拖动：把播放位置同步进滑块信号；拖动中框架已把用户位置写进信号，
 	// 不能再被旧的播放位置覆盖。
-	if !sb.held.Get() {
+	if !sb.held.Peek() {
 		sb.sig.Set(*b.Value)
 	}
 	s := ui.SliderBase(sb.sig, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Width(style.Fill), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
@@ -86,13 +86,13 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 	}
 	focusOutline(s, 0, focusStudio)
 
-	held := sb.held.Get()
-	canceled := sb.canceled.Get()
-	changed := sb.changed.Get()
+	held := sb.held.Peek()
+	canceled := sb.canceled.Peek()
+	changed := sb.changed.Peek()
 	sb.canceled.Set(false)
 	sb.changed.Set(false)
 	if held || changed {
-		*b.Value = sb.sig.Get()
+		*b.Value = sb.sig.Peek()
 	}
 
 	commit, next := false, *b.Value
@@ -139,7 +139,7 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		}
 	})
 	if b.Bubble != nil {
-		b.Bubble.draw(s, sb.px.Get(), b.Dur)
+		b.Bubble.draw(s, sb.px.Peek(), b.Dur)
 	}
 	return s
 }
@@ -879,18 +879,18 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 				set.ToggleMute()
 			})
 
-			sb := bridgeApp.slider("volume")
-			if !sb.held.Get() {
+			sb := app10().slider("volume")
+			if !sb.held.Peek() {
 				sb.sig.Set(set.Volume)
 			}
 			sl := ui.SliderBase(sb.sig, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量滑块")
 			sb.attach(sl)
 			focusOutline(sl, 0, focusStudio)
-			drag := sb.held.Get()
+			drag := sb.held.Peek()
 			sl.Draw(func(p *ui.Painter, r ui.Rect) {
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				paintRangeBar(p, r, rangePaint{
-					Frac:    float32(sb.sig.Get()),
+					Frac:    float32(sb.sig.Peek()),
 					Hovered: elHovered(sl, "playerbar_shared.go:868"),
 					Held:    drag,
 					Dark:    t.Dark,
@@ -898,8 +898,8 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 					Geom:    volumeGeom,
 				})
 			})
-			if sb.changed.Get() {
-				set.SetVolume(sb.sig.Get())
+			if sb.changed.Peek() {
+				set.SetVolume(sb.sig.Peek())
 				sb.changed.Set(false)
 			}
 			if held != nil {

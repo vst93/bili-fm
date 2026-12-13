@@ -360,7 +360,7 @@ func (a *App) persistAppearance() {
 func (a *App) appearancePopover(anchor ui.Element) {
 	t := a.Theme
 	wasOpen := a.ShowAppearance
-	ab := bridgeApp.boolBridge("appearance", &a.ShowAppearance)
+	ab := app10().boolBridge("appearance", &a.ShowAppearance)
 	ui.PopoverBase(anchor, ab.sync(&a.ShowAppearance), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -490,17 +490,17 @@ func (a *App) transparencySlider() {
 	//
 	// 调了之后**画面暂时不变**（主题里 backgroundOpacity 仍返回 1），所以滑块
 	// 旁边那句提示必须说清「系统已关闭透明效果」+「去哪儿开」。
-	asb := bridgeApp.slider("appearance-transparency")
-	if !asb.held.Get() {
+	asb := app10().slider("appearance-transparency")
+	if !asb.held.Peek() {
 		asb.sig.Set(value)
 	}
 	s := ui.SliderBase(asb.sig, 0, appearanceTransparencyMax).Key("appearance-transparency").
 		Style(style.Width(style.Fill), style.Height(24), style.Padding(0, 8, 0, 8)).Label("调整背景透明度")
 	asb.attach(s)
-	held := asb.held.Get()
-	if asb.changed.Get() {
+	held := asb.held.Peek()
+	if asb.changed.Peek() {
 		asb.changed.Set(false)
-		value = asb.sig.Get()
+		value = asb.sig.Peek()
 		if held || elPressed(s, "appearance.go:505") {
 			value = snapTransparency(value)
 		}

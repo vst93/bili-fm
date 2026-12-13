@@ -349,7 +349,7 @@ func TestNativeViewControls(t *testing.T) {
 	pl := &stubPlayer{playing: true, ready: true, dur: 100 * time.Second, pos: 30 * time.Second, rate: 1, vol: 1}
 	n := &nativeWindow{pl: pl, title: "测试稿件"}
 	// 900 宽是完整一档：两枚时间、均衡 / 跳过广告、内联音量滑块都在。
-	tt := ui.NewTester(n.view, 900, 400)
+	tt := ui.NewTester(n.viewAll, 900, 400)
 	tt.Frame()
 
 	for _, want := range []string{"暂停", "音量", "退出视频播放", "最小化", "1.0x", "弹幕", "全屏"} {
@@ -411,7 +411,7 @@ func TestNativeViewControls(t *testing.T) {
 func TestNativeViewSeek(t *testing.T) {
 	pl := &stubPlayer{playing: true, ready: true, dur: 200 * time.Second, pos: 10 * time.Second, rate: 1, vol: 1}
 	n := &nativeWindow{pl: pl, title: "x"}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	// 在进度条上按下（中点略偏右）再松手：SliderBase 的拖拽输入会改外壳的
 	// seek 值，Changed 时 seek 一次。
@@ -444,7 +444,7 @@ func TestNativeViewEndedReplaysFromZero(t *testing.T) {
 	n := &nativeWindow{pl: pl, title: "x"}
 	// 已经报过播完：重播必须把这个闩复位，否则重播到结尾不会再报一次。
 	n.endedFired = true
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if !tt.HasText("播放") {
 		t.Fatalf("结束时按钮文案应为「播放」，现有 %v", tt.Texts())
@@ -512,7 +512,7 @@ func TestNativeHeatFollowsMainWindow(t *testing.T) {
 		heat:     pts,
 		heatOn:   true,
 	}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	ch := n.chromeFor()
 	if ch == nil {

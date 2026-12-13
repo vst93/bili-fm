@@ -43,30 +43,35 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Sig
 func (a *App) hovered(el ui.Element, key string) bool {
 	s := a.interactionSig(&a.hovers, "h:"+key)
 	el.OnHover(func(in bool) { s.Set(in) })
-	return s.Get()
+	// Peek：每帧重建体不做订阅（订阅会让重建体随悬停信号自我唤醒）。
+	return s.Peek()
 }
 
 // pressed 读元素 el 的按下态（原 el.Pressed()）。
 func (a *App) pressed(el ui.Element, key string) bool {
 	s := a.interactionSig(&a.presses, "p:"+key)
 	el.OnPress(func(down bool) { s.Set(down) })
-	return s.Get()
+	return s.Peek()
 }
 
 // PerFrameView 把 0.11 的「每帧重建视图」语义套到 1.0 的保留式引擎上：
 // 用一个每帧递增的信号 + ui.Dynamic 驱动 body 每帧重建。主窗的 Shell 自带
 // 同样的桥（因为它还要传 App），视频窗 / 歌词窗用这个包装。
 func PerFrameView(body func()) *ui.Content {
-	return ui.View(func() {
-		tick := ui.NewSignal(uint64(0))
-		ui.OnFrame(func(ui.Frame) bool {
-			tick.Update(func(v uint64) uint64 { return v + 1 })
-			return true
-		})
-		ui.Dynamic(func() {
-			tick.Get()
-			body()
-		})
+	return ui.View(func() { PerFrameBody(body) })
+}
+
+// PerFrameBody 是 PerFrameView 的裸形态：给 ui.NewTester 直接驱动某个 0.11
+// 视图函数（n.view / ch.View 等）的测试用。
+func PerFrameBody(body func()) {
+	tick := ui.NewSignal(uint64(0))
+	ui.OnFrame(func(ui.Frame) bool {
+		tick.Update(func(v uint64) uint64 { return v + 1 })
+		return true
+	})
+	ui.Dynamic(func() {
+		tick.Get()
+		body()
 	})
 }
 
@@ -75,23 +80,32 @@ func PerFrameView(body func()) *ui.Content {
 // 不会跨窗口并发改写；这些辅助也只服务主窗。
 var bridgeApp *App
 
+// app10 返回当前视图的桥上下文；直接跑视图（无头测试 / 不经过 Shell 的
+// 窗口）时退回一个包级单例（只有桥状态，不碰窗口字段）。
+func app10() *App {
+	if bridgeApp == nil {
+		bridgeApp = &App{}
+	}
+	return bridgeApp
+}
+
 // 包级形态：视图代码统一走这些（bridgeApp 由 Shell 每帧设好）。
-func elHovered(el ui.Element, key string) bool { return bridgeApp.hovered(el, key) }
-func elPressed(el ui.Element, key string) bool { return bridgeApp.pressed(el, key) }
+func elHovered(el ui.Element, key string) bool { return app10().hovered(el, key) }
+func elPressed(el ui.Element, key string) bool { return app10().pressed(el, key) }
 
 func animValue(key string, target float32, anim ui.Animation) float32 {
-	return bridgeApp.animValue(key, target, anim)
+	return app10().animValue(key, target, anim)
 }
 
 func animColorValue(key string, target style.Color, anim ui.Animation) style.Color {
-	return bridgeApp.animColorValue(key, target, anim)
+	return app10().animColorValue(key, target, anim)
 }
 
 func animatePose(el ui.Element, key string, target style.Transform, anim ui.Animation) {
-	bridgeApp.animatePose(el, key, target, anim)
+	app10().animatePose(el, key, target, anim)
 }
 
-func jumpAnim(key string, v float32) { bridgeApp.jumpAnim(key, v) }
+func jumpAnim(key string, v float32) { app10().jumpAnim(key, v) }
 
 // listState 是 0.11 ui.ListState 的迁移桥：
 //
@@ -187,7 +201,9 @@ func (a *App) pointer(key string) *pointerPos {
 	}
 	p := a.pointers[key]
 	if p == nil {
-		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(false), down: ui.NewSignal(false)}
+		// over 初始为真：根元素铺满窗口，指针 0,0 就在窗内（原 PointerPosition
+		// 的首帧结论）；之后的 OnHover 事件会纠正它。
+		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(true), down: ui.NewSignal(false)}
 		a.pointers[key] = p
 	}
 	return p
@@ -195,17 +211,14 @@ func (a *App) pointer(key string) *pointerPos {
 
 // attachPointer 读元素 el 这一帧的指针位置（原 el.PointerPosition()）。
 func attachPointer(el ui.Element, key string) *pointerPos {
-	p := bridgeApp.pointer(key)
+	p := app10().pointer(key)
 	el.OnPointerMove(func(x, y float32) {
 		p.x.Set(x)
 		p.y.Set(y)
-	}).OnHover(func(in bool) { p.over.Set(in) }).OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			p.down.Set(true)
-		case ui.PointerRelease, ui.PointerCancel:
-			p.down.Set(false)
-		}
+	}).OnHover(func(in bool) { p.over.Set(in) }).OnPress(func(down bool) {
+		// OnPress 不捕获指针：OnPointer 会把按下捕获到根元素上，按钮收不到
+		// 释放，点击就永远不触发。
+		p.down.Set(down)
 	})
 	return p
 }
@@ -373,7 +386,7 @@ func (a *App) loop(key string, period time.Duration, ease ui.Easing) *ui.Animate
 }
 
 func loop(key string, period time.Duration, ease ui.Easing) *ui.Animated {
-	return bridgeApp.loop(key, period, ease)
+	return app10().loop(key, period, ease)
 }
 
 // jumpAnim 是原 el.Jump(key, v)：把 key 的动画值直接落到 v。
@@ -401,7 +414,7 @@ func (a *App) animColorValue(key string, target style.Color, anim ui.Animation) 
 	}
 	a.bridgeMu.Unlock()
 	v.Set(target)
-	return v.Get()
+	return v.Peek()
 }
 
 // animatePose 是原 el.AnimatePose(pose, anim)：逐字段跨帧动画后作为

@@ -248,8 +248,8 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 		return
 	}
 	cpp := attachPointer(box, "cardglow:"+key)
-	px, py := cpp.x.Get(), cpp.y.Get()
-	over := cpp.over.Get()
+	px, py := cpp.x.Peek(), cpp.y.Peek()
+	over := cpp.over.Peek()
 	entered := over && !locked && a.cardGlowKey != key
 	if over && !locked {
 		a.cardGlowKey, a.cardGlowX, a.cardGlowY = key, px, py

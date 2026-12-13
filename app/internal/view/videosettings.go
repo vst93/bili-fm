@@ -65,7 +65,7 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 	sz := c.Size().Get()
 	w, h := sz.Width, sz.Height
 	panelW := minF(videoPanelW, maxFloat32(w-2*videoPanelEdge, 200))
-	vsb := bridgeApp.boolBridge("video-settings", &v.showSettings)
+	vsb := app10().boolBridge("video-settings", &v.showSettings)
 	ui.PopoverBase(anchor, vsb.sync(&v.showSettings), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order

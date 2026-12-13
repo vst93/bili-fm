@@ -36,7 +36,7 @@ func TestThreeTimesAudioHandoff(t *testing.T) {
 	defer n.chromeDetach()
 	player.SetMuted(true).SetRate(settings.Speed)
 	player.Seek(time.Second)
-	tester := ui.NewTester(n.view, 320, 200)
+	tester := ui.NewTester(n.viewAll, 320, 200)
 	deadline := time.Now().Add(time.Minute)
 	for !player.Ready() || player.Position() < 1300*time.Millisecond {
 		tester.Frame()

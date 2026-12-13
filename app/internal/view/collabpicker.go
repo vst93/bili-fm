@@ -222,7 +222,7 @@ func (a *App) collabPicker() {
 // Esc 关与焦点归还，面板本身照原版 `.video-owner-picker-menu` 上材质。
 func (a *App) collabMenu(anchor ui.Element) {
 	t := a.Theme
-	cb := bridgeApp.boolBridge("collab-menu", &a.CollabOpen)
+	cb := app10().boolBridge("collab-menu", &a.CollabOpen)
 	ui.PopoverBase(anchor, cb.sync(&a.CollabOpen), func(panel ui.Element) {
 		// 原版面板：width min(240,100vw-24)、max-height 220 + 纵向滚动、
 		// padding 4、圆角 8、玻璃底 + 白边 + --liquid-shadow（两层）。
