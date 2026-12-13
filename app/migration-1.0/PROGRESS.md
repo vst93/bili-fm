@@ -155,6 +155,19 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   回调越界与 nil 列表兜底；CollectScroll 改为 *ui.ScrollState。
 - view 失败：18 → 7（全部集中在滚动锚点/程序化滚动一族）。
 
+## 2026-12-13 第十轮：滚动模型与源码扫描断言
+
+- fork：`ScrollState.ScrollToRow`（行级滚动跨帧存活）、ScrollTo 乐观写回 place、
+  hasWant 优先于状态里记住的行、零值 ScrollState 安全。
+- 应用：列表 ScrollTo 同时写 ScrollState 的行（每帧重建的列表也能定位）；
+  搜索框 Query 与输入信号双向同步（外部设置 a.Query 不再被每帧覆盖）；
+  弹幕分组「消息列」内滚动按分组 TrackScroll；prefetchWindowCovers 不再读
+  ui.Current（单测可直接调用）；CollectScroll 改指针；抽屉面板源码扫描
+  断言更新为 1.0 写法；行级动画键的测试按前缀匹配。
+- view 失败清单从 8 收敛到滚动/材质一族；期间发现并修复 list 定位、
+  抽屉会话、搜索抽屉、弹幕内滚动等；剩余集中在：评论/回复锚点跨数据替换、
+  弹幕跟随居中、表头材质悬停/按下、抽屉拖拽跨重建、若干 1.0 材质采样用例。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
