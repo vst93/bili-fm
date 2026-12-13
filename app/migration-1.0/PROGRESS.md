@@ -347,6 +347,19 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   分配；`PerFrameBody` 每帧先清空 `bridgeApp`（Shell 会重新设好）。
 - 单测级别的通道冻结问题消除；全量 82 → 75。
 
+## 2026-12-13 第二十六轮：滚动写回时机修正（75 → 72）
+
+- fork：`scrollTracks.sync(presented)` 的 presented 分支**总是**写回（原先
+  `rebound` 一置位就跳过；compat 视图每帧重建，元素 id 每帧都新，rebound
+  永远为真 → 滚动状态从不更新）。验证：ScrollView + TrackScroll 的 maxY
+  由 0 变 300，滚轮可滚。
+- 应用：设置菜单面板改用 `Placement{SideBottom, Start, Offset: 4}`（1.0 弹层
+  里 Margin 不参与定位），滚动区自己封顶并 TrackScroll。
+- 断言更新：设置菜单条目渲染点、静音键链、迷你标题栏托盘、标题栏齿轮。
+- 全量 75 → 72。剩余失败仍集中在：seek 气泡（5）、播放栏材质/图标（8）、
+  迷你窗（7）、toast（6）、视频 chrome（6）、滚动锁（3）、播放列表行（3）、
+  统计/顶栏（5）、设置菜单矮窗滚动（1）等。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
