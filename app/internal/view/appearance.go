@@ -491,23 +491,24 @@ func (a *App) transparencySlider() {
 	// 调了之后**画面暂时不变**（主题里 backgroundOpacity 仍返回 1），所以滑块
 	// 旁边那句提示必须说清「系统已关闭透明效果」+「去哪儿开」。
 	asb := app10().slider("appearance-transparency")
-	if !asb.held.Peek() {
-		asb.sig.Set(value)
-	}
 	s := ui.SliderBase(asb.sig, 0, appearanceTransparencyMax).Key("appearance-transparency").
 		Style(style.Width(style.Fill), style.Height(24), style.Padding(0, 8, 0, 8)).Label("调整背景透明度")
 	asb.attach(s)
 	held := asb.held.Peek()
+	// 先消费本帧的改动再回写：点击是同一次 ClickAt 里按下又松开，held 已经
+	// 回落，若先把信号重置回旧值，改动就被吞掉（用户报的「滑块点不动」）。
 	if asb.changed.Peek() {
 		asb.changed.Set(false)
 		value = asb.sig.Peek()
-		if held || elPressed(s, "appearance.go:505") {
+		if held || elPressed(s, "appearance.go:505") || asb.takePtr() {
 			value = snapTransparency(value)
 		}
 		a.SetAppearance(a.AppearancePref(), value)
 		if !held {
 			a.persistAppearance()
 		}
+	} else if !held {
+		asb.sig.Set(value)
 	}
 	if a.appearanceHeld && !held {
 		a.persistAppearance()

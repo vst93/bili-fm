@@ -405,6 +405,9 @@ type sliderBridge struct {
 	canceled *ui.Signal[bool]
 	changed  *ui.Signal[bool]
 	px       *ui.Signal[float32]
+	// ptr 记录「上次消费以来有指针按/拖」：点击在同一个事件批里按下又
+	// 松开，held 已回落，靠它区分指针改动（要吸附）与键盘改动（不吸附）。
+	ptr bool
 }
 
 // slider 按 key 返回跨帧存活的滑块桥。
@@ -429,11 +432,23 @@ func (a *App) slider(key string) *sliderBridge {
 }
 
 // attach 把指针与改动事件挂到滑块元素上（每帧重建的元素各挂一次）。
+// takePtr 取走「有指针改动」标记。
+func (b *sliderBridge) takePtr() bool {
+	p := b.ptr
+	b.ptr = false
+	return p
+}
+
 func (b *sliderBridge) attach(el ui.Element) {
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			b.held.Set(true)
+			b.ptr = true
+		case ui.PointerMove:
+			if ev.Button == 0 {
+				b.ptr = true
+			}
 		case ui.PointerRelease:
 			b.held.Set(false)
 		case ui.PointerCancel:
