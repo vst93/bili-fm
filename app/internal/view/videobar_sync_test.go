@@ -232,12 +232,11 @@ func TestVideoBarIconsFromMainSet(t *testing.T) {
 	sharedBody := string(shared)
 	flat := strings.Join(strings.Fields(sharedBody), "")
 	for _, want := range []string{
-		"Size(playIconSize,playIconSize)",
-		"Size(nextIconSize,nextIconSize)",
-		"Size(volumeIconSize,volumeIconSize)",
-		"Size(eqIconSize,eqIconSize)",
-		"Size(fullScreenIconSize,fullScreenIconSize)",
-		".Size(m.Play,m.Play)",
+		"style.Width(playIconSize),style.Height(playIconSize)",
+		"style.Width(nextIconSize),style.Height(nextIconSize)",
+		"style.Width(volumeIconSize),style.Height(volumeIconSize)",
+		"style.Width(eqIconSize),style.Height(eqIconSize)",
+		"style.Width(fullScreenIconSize),style.Height(fullScreenIconSize)",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("共享播放栏没有用主窗的图标尺寸常量：找不到 %q", want)

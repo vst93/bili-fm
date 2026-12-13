@@ -158,8 +158,8 @@ func TestSkeletonTriggerWiredInSource(t *testing.T) {
 	}
 	flat := bytes.Join(bytes.Fields(src), []byte(" "))
 	for _, want := range [][]byte{
-		[]byte("if skeletonFor(a.Drawer) { a.skeletonGrid(c) }"),
-		[]byte("ui.Column(c).Gap(8).Role(ui.RoleNone)"),
+		[]byte("if skeletonFor(a.Drawer) { a.skeletonGrid() }"),
+		[]byte("ui.Column().Style(style.Gap(8)).Role(ui.RoleNone)"),
 	} {
 		if !bytes.Contains(flat, want) {
 			t.Errorf("drawer.go 里找不到 %q", want)

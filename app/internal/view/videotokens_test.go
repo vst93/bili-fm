@@ -556,7 +556,7 @@ func TestVideoTitleIconsShareOneToken(t *testing.T) {
 		t.Fatalf("读 videotokens.go 失败：%v", err)
 	}
 	if !strings.Contains(strings.Join(strings.Fields(string(tokens)), ""),
-		`ui.Icon(c,ic).Size(videoIconSize,videoIconSize)`) {
+		`ui.Icon(ic).Style(s.Width(videoIconSize),s.Height(videoIconSize)`) {
 		t.Errorf("顶栏键的图标没有走 videoIconSize 这一个令牌")
 	}
 	state, err := os.ReadFile("state.go")

@@ -1700,7 +1700,12 @@ func (a *App) statButton(spec statSpec) {
 				valueInk = style.Hex("#475569")
 			}
 			valueInk = a.Theme.text(valueInk)
-			numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift), style.Top(1), style.SingleLine(true))
+			// 1.0 的子元素按流式布局堆，Top(1) 不会变成绝对定位的
+			// `top: calc(100% + 1px)` —— 需要显式 Absolute 容器：上缘挂在
+			// 按钮下缘 +1（按钮高 ContentIcon），水平居中，不占布局高。
+			ui.Box().Style(style.Position(style.Absolute), style.Top(ContentIcon+1), style.Left(0), style.Right(0), style.Align(style.Center)).Children(func() {
+				numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift), style.SingleLine(true))
+			})
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
