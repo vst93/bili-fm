@@ -74,6 +74,84 @@ func animatePose(el ui.Element, key string, target style.Transform, anim ui.Anim
 
 func jumpAnim(key string, v float32) { bridgeApp.jumpAnim(key, v) }
 
+// listState 是 0.11 ui.ListState 的迁移桥：
+//
+// 1.0 的 ui.List 收 items + key + 行函数，而本应用的列表代码都按「行号」
+// 组织（行 = 一排卡片 / 一条播放列表记录）。这里用 []rowIndex 作为 items，
+// key 由应用自己的 key 函数给出，行函数按 ListRow.Index() 回调，从而保留
+// 原来的行号模型。
+//
+// 滚动位置由 *ui.ScrollState 跨帧保存（TrackScroll），可见范围在每帧构建
+// 后从 ListElement.Visible() 记到 first/last，供下一帧的预取/锁上浮读取
+// （与 0.11 里 ListState 的时序一致）。
+type listState struct {
+	key     func(int) any
+	sc      *ui.ScrollState
+	first   int
+	last    int
+	pending []scrollReq
+}
+
+type scrollReq struct {
+	i     int
+	align style.Alignment
+}
+
+type rowIndex int
+
+// listRows 用 1.0 的 ui.List 构建「行号列表」。
+func listRows(st *listState, n int, row func(int)) *ui.ListElement[rowIndex, any] {
+	items := make([]rowIndex, n)
+	for i := range items {
+		items[i] = rowIndex(i)
+	}
+	key := func(r rowIndex) any {
+		if st != nil && st.key != nil {
+			return st.key(int(r))
+		}
+		return int(r)
+	}
+	return ui.List(items, key, func(_ rowIndex, lr ui.ListRow) { row(lr.Index()) })
+}
+
+// ScrollTo 记录一个滚动请求，等本帧的列表构建后应用（1.0 的元素每帧重建，
+// 不能对上一帧的元素调用）。
+func (st *listState) ScrollTo(i int, align style.Alignment) {
+	if st == nil {
+		return
+	}
+	st.pending = append(st.pending, scrollReq{i, align})
+}
+
+// apply 把挂起的滚动请求应用到本帧新建的列表元素上。
+func (st *listState) apply(list interface {
+	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
+}) {
+	if st == nil || list == nil {
+		return
+	}
+	for _, q := range st.pending {
+		list.ScrollTo(q.i, q.align)
+	}
+	st.pending = nil
+}
+
+// observe 记下本帧列表的可见范围，供下一帧读取。
+func (st *listState) observe(list interface{ Visible() (int, int) }) {
+	if st == nil || list == nil {
+		return
+	}
+	st.first, st.last = list.Visible()
+}
+
+// Visible 返回上一帧的可见行范围（含末行）。
+func (st *listState) Visible() (int, int) {
+	if st == nil {
+		return 0, 0
+	}
+	return st.first, st.last
+}
+
 // sliderBridge 管理一条滑块/进度条的 1.0 交互状态：
 // 值信号（替代 0.11 的 *float64 直写）、按住 / 取消 / 用户改动。
 type sliderBridge struct {

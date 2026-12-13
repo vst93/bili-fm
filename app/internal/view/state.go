@@ -214,23 +214,23 @@ type List struct {
 	// 「加载失败，点击重试」，对齐原版 historyList 的 loadMoreError。
 	LoadErr bool
 	// Scroll 记录这个抽屉滚动到哪（同时用来判断「到底了」自动翻页）。
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 	// Grid 是卡片网格（listBody）与选集网格（partsBody）的虚拟化列表状态：
 	// mygo 的 ui.List 只构建可见的行，取代了之前「每帧重建整张网格」的做法
 	// （见 cardGrid / partsGrid）。同一个 List 只服务一个抽屉 key，两者不会同时用。
-	Grid ui.ListState
+	Grid *listState
 	// GridScroll 给卡片/选集网格的 ui.List 挂上 ScrollState：滚动偏移以
 	// DIP 写在 GridScroll.Y，「滚动时锁住上浮」靠它感知滚动（TrackScroll
 	// 只额外暴露偏移，不改变列表行为）。
-	GridScroll ui.ScrollState
+	GridScroll *ui.ScrollState
 	// Rows 是播放列表记录行的虚拟化列表状态。播放列表可能很长（用户报
 	// 「历史添加的作品左侧图标不显示」），逐行全建会让上百张 192w 缩略图
 	// 每帧争抢缓存、互相把对方挤出 LRU（实测 100 行 352 次重复抓取、
 	// 可见缩略图只剩 1 张）；改用 ui.List 后只建可见行，缩略图也只预取
 	// 可见窗口（同 prefetchCardCovers 的思路）。
-	Rows ui.ListState
+	Rows *listState
 	// RowsScroll 同 GridScroll，给播放列表的 ui.List 用。
-	RowsScroll ui.ScrollState
+	RowsScroll *ui.ScrollState
 	// liftHold 是卡片网格（Grid）的「滚动时锁住上浮」状态机：滚动进行中
 	// renderCard 不重建 lift 动画 / 悬停光晕，停下后再恢复（见 drawer.go
 	// renderCard 与 scrollHold）。
@@ -352,7 +352,7 @@ func (l *List) FinishLoad(ctx string, gen int, firstPage, ok bool) bool {
 // 避免沿用上一批内容的行锚点。追加翻页不动它。
 func (l *List) ResetGrid() {
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	l.Grid = ui.ListState{}
+	l.Grid = &listState{}
 }
 
 // ResetScroll 把抽屉的所有滚动状态复位到顶部（手动刷新 / 换 tab / 换关键词）。
@@ -362,11 +362,11 @@ func (l *List) ResetGrid() {
 // 里，刷新时要单独清，否则新数据沿用旧行锚点，看起来还停在原位置）。
 func (a *App) ResetDanmakuScroll() {
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.danmakuList = ui.ListState{}
-	a.repliesList = ui.ListState{}
+	a.danmakuList = &listState{}
+	a.repliesList = &listState{}
 	a.repliesSrc = nil
 	a.repliesChangedAt = time.Time{}
-	a.subtitleList = ui.ListState{}
+	a.subtitleList = &listState{}
 	a.subtitleScrollIdx = -1
 	a.danmakuScrollIdx = -1
 	a.danmakuScrollPending = false
@@ -377,7 +377,7 @@ func (a *App) ResetDanmakuScroll() {
 // ResetSubtitleScroll 复位字幕列表的虚拟滚动与跟随下标（换视频/重新拉字幕）。
 func (a *App) ResetSubtitleScroll() {
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.subtitleList = ui.ListState{}
+	a.subtitleList = &listState{}
 	a.subtitleScrollIdx = -1
 	a.subtitleScrollPending = false
 	a.subtitleVisibleFirst, a.subtitleVisibleLast = -1, -1
@@ -386,12 +386,12 @@ func (a *App) ResetSubtitleScroll() {
 
 func (l *List) ResetScroll() {
 	// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-	l.Scroll = ui.ScrollState{}
+	l.Scroll = ui.NewScrollState()
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	l.Grid = ui.ListState{}
-	l.GridScroll = ui.ScrollState{}
-	l.Rows = ui.ListState{}
-	l.RowsScroll = ui.ScrollState{}
+	l.Grid = &listState{}
+	l.GridScroll = ui.NewScrollState()
+	l.Rows = &listState{}
+	l.RowsScroll = ui.NewScrollState()
 	l.liftHold = scrollHold{}
 	l.prefetch = prefetchGate{}
 	l.rowsPrefetch = prefetchGate{}
@@ -728,6 +728,7 @@ type App struct {
 	presses    map[string]*ui.Signal[bool]
 	anims      map[string]*ui.Animated
 	animsColor map[string]*ui.AnimatedColor
+	sliders    map[string]*sliderBridge
 
 	// Appearance is the user preference: "light", "dark", "auto" or "system".
 	// Theme.Mode is always the resolved light/dark that is painted; with
@@ -917,7 +918,7 @@ type App struct {
 	// SubtitleFollow / DanmakuAutoScroll 是用户跟随偏好：默认开，手动关掉
 	// 后跨抽屉/视频/重启保留（见 prefs 的 subtitleFollow / danmakuFollow）。
 	SubtitleFollow bool
-	subtitleList   ui.ListState
+	subtitleList   *listState
 	// progressHandle 绑在主窗播放栏的进度条上（playerTimeline 的 Handle）。
 	// 弹幕热力靠它量出轨道真正布局出来的矩形 —— 宽度必须与进度条一致；
 	// 458c170 把进度条搬进 playerbar_shared.go 时漏了这行绑定，热力就退回
@@ -1267,14 +1268,14 @@ type App struct {
 
 	// danmakuList 是弹幕列表的虚拟化状态（mygo 的 ui.List 只构建可见行）；
 	// danmakuCid 记录上次构建用的是哪条弹幕数据（DanmakuCid），换了就重置它。
-	danmakuList ui.ListState
+	danmakuList *listState
 	danmakuCid  int64
 
 	// repliesList 是评论列表的虚拟化状态（同 danmakuList）；repliesCid 记录上次
 	// 构建用的是哪条评论数据（ReplyOid），换了就重置。评论列表也带 ui.List 的行键，
 	// 滑动窗口从头部释放已读那批时
 	// （见 main.go 的 retainComments）锚点行跟着挪下标，视口停在原评论上不跳。
-	repliesList ui.ListState
+	repliesList *listState
 	repliesCid  int64
 	// 新页先完成锚点布局，下一帧才允许再次判断是否到底。
 	repliesSrc       []Comment

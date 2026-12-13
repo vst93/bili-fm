@@ -163,21 +163,22 @@ func (a *App) playlistBody() {
 		return
 	}
 	l := a.list()
-	st := &l.Rows
+	st := l.Rows
 	// 行键取记录 ID：拖拽排序 / 删除后，行状态跟着记录走。
-	st.Key = func(i int) any { return items[i].ID }
+	st.key = func(i int) any { return items[i].ID }
 	// 删除一条、或拖着一条换位置之后，其余行滑到新位置而不是一帧跳过去
-	// （mygo 0.9.2 的 ListState.MoveAnimation，要求行键稳定 —— 上面那行就是）。
+	// （要求行键稳定 —— 上面那行就是）。
 	// 滚动与系统「减少动态效果」由框架处理成瞬移，这里不做判断。
-	st.MoveAnimation = &playlistRowMoveAnim
-	// 定位当前：屏外的行不构建，把目标行交给 ListState 让它布局时滚过去。
+	list := listRows(st, len(items), func(i int) { a.playlistRow(i, items[i]) })
+	list.MoveAnimation(playlistRowMoveAnim)
+	// 定位当前：屏外的行不构建，把目标行交给列表让它布局时滚过去。
 	if a.locateNow && a.Index >= 0 && a.Index < len(items) {
-		st.ScrollTo(a.Index, style.Start)
+		list.ScrollTo(a.Index, style.Start)
 	}
 	a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items)
-	a.holdListScroll(&a.playlistHold, st, &l.RowsScroll, true)
-	ui.List(st, len(items), func(i int) { a.playlistRow(i, items[i]) }).
-		Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).TrackScroll(&l.RowsScroll).
+	a.holdListScroll(&a.playlistHold, st, l.RowsScroll, true)
+	st.observe(list)
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).TrackScroll(l.RowsScroll).
 		// 播放列表常常上百条（用户报过「历史添加的作品左侧图标不显示」的那个
 		// 长列表场景），而框架的滚动条默认只在悬停时出现 —— 一眼看不出自己在
 		// 这一百多条里的哪个位置，也就没法判断「滚到底了没有」。
@@ -211,7 +212,7 @@ const playlistInitialRows = 8
 // `<img loading="lazy">` 对滚出视口的图会取消加载；main 轮 31 也给播放列表
 // 行补了位图卸载）。Cancel 只退还在排队的请求，在途的照常入库，滚回来
 // 仍能直接命中。
-func (a *App) prefetchPlaylistCovers(st *ui.ListState, gate *prefetchGate, items []PlayItem) {
+func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []PlayItem) {
 	c := ui.Current()
 	n := len(items)
 	first, last := st.Visible()

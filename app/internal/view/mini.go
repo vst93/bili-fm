@@ -68,7 +68,7 @@ func (a *App) MiniShell() {
 	// 同 Shell：先记下框架报的隐藏状态（后台轮询据此暂停，见 state.go）。
 	c := ui.Current()
 	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	a.noteHidden(c.WindowHidden())
+	a.noteHidden(c.WindowHidden().Get())
 	t := a.Theme
 	c.SetTheme(t.uiTheme())
 	a.drainToasts()

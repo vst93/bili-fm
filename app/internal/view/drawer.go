@@ -1397,15 +1397,15 @@ func (a *App) holdScrollBody(l *List) {
 // （行高变化改锚点）引起的偏移变化也一并算进去。首行号左移 20 位与偏移
 // 拼成一个 float64：偏移精度不受首行大小影响（float32 会在长列表里丢掉
 // 个位数的慢速滚动）。
-func (a *App) holdListScroll(hold *scrollHold, st *ui.ListState, sc *ui.ScrollState, shown bool) {
+func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState, shown bool) {
 	c := ui.Current()
 	if !scrollHoldEnabled {
 		return
 	}
 	offset := float64(0)
-	if shown {
+	if shown && st != nil {
 		first, _ := st.Visible()
-		offset = float64(first)*1048576 + float64(sc.Y)
+		offset = float64(first)*1048576 + float64(sc.Y())
 	}
 	locked, needFrame := hold.observe(offset, shown)
 	if sc.Scrolling() {
@@ -1427,7 +1427,10 @@ func (a *App) holdListScroll(hold *scrollHold, st *ui.ListState, sc *ui.ScrollSt
 // Trimmed 已由 main.setCards 对齐到 cardRetentionAlign（2/3 列的公倍数），
 // 所以 drop/cols 一定是整行。调用发生在 ui.List 之前，属于本帧的布局请求，
 // 不会被「滚到底」的 end 请求覆盖。
-func (a *App) anchorAfterHeadTrim(st *ui.ListState, l *List, cols int) {
+func (a *App) anchorAfterHeadTrim(list interface {
+	Visible() (int, int)
+	ScrollTo(i int, align style.Alignment, a ...ui.Animation)
+}, l *List, cols int) {
 	dropped := l.Trimmed
 	if dropped <= 0 || cols <= 0 {
 		return
@@ -1437,12 +1440,12 @@ func (a *App) anchorAfterHeadTrim(st *ui.ListState, l *List, cols int) {
 	if rows <= 0 {
 		return
 	}
-	first, _ := st.Visible()
+	first, _ := list.Visible()
 	target := first - rows
 	if target < 0 {
 		target = 0
 	}
-	st.ScrollTo(target, style.Start)
+	list.ScrollTo(target, style.Start)
 	// 本帧 drawerBody 在 listBody 之后还会读一次 Visible（拿到的是上一帧
 	// 的底部位置）；先按住闩锁，避免在 ScrollTo 生效前又发一页。下一帧
 	// 视口已经上移，last < rows-1 会自动松开。
@@ -1458,7 +1461,7 @@ func (a *App) anchorAfterHeadTrim(st *ui.ListState, l *List, cols int) {
 // （与上一轮弹幕列表恢复 ui.List 同一机制，见 danmakuBody）。ui.List 只建
 // 可见的几排。
 func (a *App) cardGrid(l *List) {
-	st, cards := &l.Grid, l.Cards
+	st, cards := l.Grid, l.Cards
 	// 列数按窗口宽度的 sm 断点（原版 grid-cols-2 sm:grid-cols-3）。
 	cols := gridColsFor(windowWidth())
 	rows := (len(cards) + cols - 1) / cols
@@ -1476,7 +1479,7 @@ func (a *App) cardGrid(l *List) {
 	// 表现为「滚到底只加载一页，之后必须上滚再下滚才有反应」。现读后 sync
 	// 能按新内容把锚点从被裁掉的头部平移，视口留在原内容上，用户继续下滑
 	// 才会触发下一页。
-	st.Key = func(r int) any {
+	st.key = func(r int) any {
 		cur := l.Cards
 		if i := r * cols; i < len(cur) && cur[i].Bvid != "" {
 			return cur[i].Bvid
@@ -1486,10 +1489,7 @@ func (a *App) cardGrid(l *List) {
 		}
 		return r
 	}
-	a.anchorAfterHeadTrim(st, l, cols)
-	a.prefetchCardCovers(st, &l.prefetch, cards, cols)
-	a.holdListScroll(&l.liftHold, st, &l.GridScroll, true)
-	ui.List(st, rows+extra, func(r int) {
+	list := listRows(st, rows+extra, func(r int) {
 		if r == rows {
 			a.loadMoreRetry(l)
 			return
@@ -1505,10 +1505,15 @@ func (a *App) cardGrid(l *List) {
 				ui.Box().Style(style.Grow(1), style.Basis(0))
 			}
 		})
-	}).Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(&l.GridScroll).
-		// 卡片网格靠「滚到底自动翻页」，用户得能看出还剩多少 —— 框架的滚动条
-		// 默认只在悬停时出现，翻页时拇指一闪一闪看不出位置。
-		KeepScrollbars(true)
+	})
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(l.GridScroll)
+	a.anchorAfterHeadTrim(list, l, cols)
+	a.prefetchCardCovers(st, &l.prefetch, cards, cols)
+	a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
+	st.observe(list)
+	// 卡片网格靠「滚到底自动翻页」，用户得能看出还剩多少 —— 框架的滚动条
+	// 默认只在悬停时出现，翻页时拇指一闪一闪看不出位置。
+	KeepScrollbars(true)
 }
 
 // canAutoLoadMore 报告卡片网格这一帧该不该自动翻页：有更多、不在加载中、
@@ -1582,14 +1587,14 @@ const initialCardRows = 6
 //
 // 可见行先 Touch 再 Bitmap：抓取队列优先服务当前可见的图，滚动时新可见的
 // 卡片不会被先到的屏外预取插队（原版浏览器 loading=lazy 的可见优先语义）。
-func (a *App) prefetchCardCovers(st *ui.ListState, gate *prefetchGate, cards []Card, cols int) {
+func (a *App) prefetchCardCovers(st *listState, gate *prefetchGate, cards []Card, cols int) {
 	a.prefetchWindowCovers(st, gate, len(cards), cols,
 		func(i int) string { return cards[i].Cover })
 }
 
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // prefetchPartCovers 是选集网格版的封面预取（同一套窗口，封面地址走 partCover）。
-func (a *App) prefetchPartCovers(st *ui.ListState, gate *prefetchGate, parts []Part, cols int) {
+func (a *App) prefetchPartCovers(st *listState, gate *prefetchGate, parts []Part, cols int) {
 	a.prefetchWindowCovers(st, gate, len(parts), cols,
 		func(i int) string { return a.partCover(parts[i]) })
 }
@@ -1604,7 +1609,7 @@ func (a *App) prefetchPartCovers(st *ui.ListState, gate *prefetchGate, parts []P
 // 不把途经的每一屏都排进抓取队列（慢网下这些请求会把可见图堵在 16 个并发
 // 名额后面，滚停后才一张张回来，表现为「图片疯狂闪动加载」）。gate 为 nil
 // 是给单测直接调用预取算法的路径（不做节流）。
-func (a *App) prefetchWindowCovers(st *ui.ListState, gate *prefetchGate, n, cols int, cover func(int) string) {
+func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols int, cover func(int) string) {
 	c := ui.Current()
 	first, last := prefetchWindow(st, n, cols)
 	prevFirst, prevLast := 0, 0
@@ -1662,7 +1667,7 @@ func (a *App) cancelRange(n, prevFirst, prevLast, first, last int, cover func(in
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // visibleCards 把上一帧的可见**行**换算成卡片下标区间 [first, last)。
 // 未布局过（Visible 返回 0,-1）时按初始几行算。
-func visibleCards(st *ui.ListState, n, cols int) (first, last int) {
+func visibleCards(st *listState, n, cols int) (first, last int) {
 	firstRow, lastRow := st.Visible()
 	if lastRow < firstRow {
 		firstRow, lastRow = 0, initialCardRows-2
@@ -1673,7 +1678,7 @@ func visibleCards(st *ui.ListState, n, cols int) (first, last int) {
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // prefetchWindow 返回网格列表应当预取的卡片下标区间 [first, last)。
 // 未布局（Visible 返回 0,-1）时只覆盖初始几行；布局后覆盖可见行上下各一行。
-func prefetchWindow(st *ui.ListState, n, cols int) (first, last int) {
+func prefetchWindow(st *listState, n, cols int) (first, last int) {
 	firstRow, lastRow := st.Visible()
 	if lastRow < firstRow {
 		// 还没布局过：只预取预估的首屏。lastRow 是闭区间上界。
@@ -2885,7 +2890,7 @@ func (a *App) partsGrid() {
 	st := &l.Grid
 	cols := gridColsFor(windowWidth())
 	// 行键取首张分集的 cid：换视频 / 刷新分集时不沿用旧锚点。
-	st.Key = func(r int) any {
+	st.key = func(r int) any {
 		if i := r * cols; i < len(parts) {
 			return parts[i].Cid
 		}
@@ -2901,7 +2906,7 @@ func (a *App) partsGrid() {
 	rows := (len(parts) + cols - 1) / cols
 	a.prefetchPartCovers(st, &l.prefetch, parts, cols)
 	a.holdListScroll(&a.partsHold, st, &l.GridScroll, true)
-	ui.List(st, rows, func(r int) {
+	list := listRows(st, rows, func(r int) {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Start)).Children(func() {
 			start := r * cols
 			end := min(start+cols, len(parts))
@@ -2913,7 +2918,10 @@ func (a *App) partsGrid() {
 				ui.Box().Style(style.Grow(1), style.Basis(0))
 			}
 		})
-	}).Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(&l.GridScroll)
+	})
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(l.GridScroll)
+	st.apply(list)
+	st.observe(list)
 
 	// 定位标志只在这一次构建里生效。
 	a.locateNow = false
@@ -3341,7 +3349,7 @@ func (a *App) subtitlesBody() {
 		return
 	}
 	l := a.ListFor(a.Drawer)
-	st := &a.subtitleList
+	st := a.subtitleList
 	st.Key = func(i int) any {
 		// 下标保证唯一：同一时间点 / 同一句文本可能在 BCC 里重复出现。
 		return fmt.Sprintf("sub-%d-%d", i, int(a.Subtitles[i].From*1000))
@@ -3374,8 +3382,8 @@ func (a *App) subtitlesBody() {
 			a.subtitleVisibleFirst, a.subtitleVisibleLast = first, last
 		}
 	}
-	a.holdListScroll(&l.liftHold, st, &l.GridScroll, true)
-	ui.List(st, len(a.Subtitles), func(i int) {
+	a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
+	list := listRows(st, len(a.Subtitles), func(i int) {
 		cue := a.Subtitles[i]
 		active := i == cur
 		b := ui.ButtonBase().Key(fmt.Sprintf("subtitle-%d", i)).Style(style.Width(style.Fill), style.Padding(8, 10), style.Radius(8), style.Align(style.Start))
@@ -3404,7 +3412,10 @@ func (a *App) subtitlesBody() {
 			}
 
 		})
-	}).Style(style.Width(style.Fill), style.Grow(1), style.Gap(2), style.Padding(8, 24)).TrackScroll(&l.GridScroll)
+	})
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(2), style.Padding(8, 24)).TrackScroll(l.GridScroll)
+	st.apply(list)
+	st.observe(list)
 	// 第一帧 List 还没布局，Visible() 不代表用户滚动；下一帧起才启用
 	// 「视口变化 = 主动滚动」的判定。
 	a.subtitleListReady = true
@@ -3612,7 +3623,7 @@ func (a *App) danmakuBody() {
 	// videoInfo），两者可能不是同一条。
 	if a.DanmakuCid != 0 && a.DanmakuCid != a.danmakuCid {
 		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-		a.danmakuList = ui.ListState{}
+		a.danmakuList = &listState{}
 		a.danmakuCid = a.DanmakuCid
 		a.danmakuScrollIdx = -1
 		a.danmakuScrollPending = false
@@ -3660,9 +3671,12 @@ func (a *App) danmakuBody() {
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, viewportH := c.Size()
 	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-	ui.List(&a.danmakuList, len(groups), func(i int) {
+	list := listRows(a.danmakuList, len(groups), func(i int) {
 		a.danmakuGroupRow(groups[i], i == cur, theme, row, linux, viewportH)
-	}).Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10))
+	})
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10))
+	a.danmakuList.apply(list)
+	a.danmakuList.observe(list)
 
 	// 第一帧 List 还没有可用的 Visible()；下一帧起才启用「视口变化 =
 	// 用户滚动」的判定。
@@ -4007,8 +4021,8 @@ func (a *App) repliesBody() {
 	if layoutPending {
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	}
-	st := &a.repliesList
-	st.Key = func(r int) any {
+	st := a.repliesList
+	st.key = func(r int) any {
 		if r < len(a.Comments) {
 			cm := a.Comments[r]
 			return commentKey{user: cm.User, sendTime: cm.SendTime, content: cm.Content}
@@ -4018,7 +4032,7 @@ func (a *App) repliesBody() {
 	// 底部始终保留同一高度，加载/失败/空闲只切内容。否则用户在请求期间
 	// 滚到底，提示行一消失就会缩短滚动范围，视口被向上夹回约 32px。
 	n := len(comments)
-	ui.List(st, n+1, func(r int) {
+	list := listRows(st, n+1, func(r int) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if r == n {
 			ui.Row().Style(style.Width(style.Fill), style.Height(38), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -4035,7 +4049,10 @@ func (a *App) repliesBody() {
 			return
 		}
 		a.commentRow(comments[r])
-	}).Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10))
+	})
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10))
+	st.apply(list)
+	st.observe(list)
 
 	// 滚到底自动翻页（原版 handleScroll：距底 100px 内）。
 	if first, last := st.Visible(); canLoadMoreComments(a.RepliesHasMore, a.RepliesLoading, first, last, n) &&

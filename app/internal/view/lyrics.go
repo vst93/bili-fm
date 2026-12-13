@@ -292,7 +292,7 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 	}
 	if height > 0 {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		winW, _ := c.Size()
+		winW := c.Size().Get().Width
 		actual := float32(a.LyricsPixelWidth)
 		if actual <= 0 {
 			actual = 560

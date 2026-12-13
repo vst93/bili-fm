@@ -49,7 +49,7 @@ func (a *App) shellBody() {
 	// 各有一帧构建，后台轮询就能准确地停下来/恢复；放在返回之后就永远不会被问。
 	c := ui.Current()
 	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	a.noteHidden(c.WindowHidden())
+	a.noteHidden(c.WindowHidden().Get())
 	// 窗口什么都没显示（最小化 / 隐藏到托盘 / 在别的 Space / 被别的窗口盖住）：
 	// **整棵树都不建**。框架本来就会把不可见窗口的绘制 hold 住（ui/runtime.go 的
 	// next/holdFrame），所以省下的是「建树」这一笔 —— 实测不可见时一帧 1.02ms
@@ -175,7 +175,7 @@ func (a *App) titleBar() {
 	// 元素本身仍建出来（只不填子节点）——mygo 的元素 id 由「父 id + 已建子元素
 	// 个数」决定，少建一个兄弟会让后面的迷你入口换 id、丢掉悬停/焦点状态。
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	w := c.Size().Get().Width
 	showBrand := titleBarShowsBrand(w)
 	bar.Children(func() {
 		// ::before / ::after 是绝对定位的两层贴边渐变，画在子元素之下
@@ -816,7 +816,8 @@ func paintAmbientVignette(p *ui.Painter, box ui.Rect, bmp *ui.Bitmap, rxPct, ryP
 func (a *App) homeStage() {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	l := homeLayoutFor(w)
 	// TODO(mygo 1.0): .Height(h - PlayerBarHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Padding(l.StagePadY) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
