@@ -13,6 +13,8 @@ package view
 import (
 	"sync"
 
+	"time"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -169,6 +171,37 @@ func (st *listState) Visible() (int, int) {
 	return st.first, st.last
 }
 
+// pointerPos 是原 el.PointerPosition() 的迁移桥：按 key 跨帧记录指针在元素
+// 内的位置。
+type pointerPos struct {
+	x, y *ui.Signal[float32]
+	over *ui.Signal[bool]
+}
+
+func (a *App) pointer(key string) *pointerPos {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if a.pointers == nil {
+		a.pointers = map[string]*pointerPos{}
+	}
+	p := a.pointers[key]
+	if p == nil {
+		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(false)}
+		a.pointers[key] = p
+	}
+	return p
+}
+
+// attachPointer 读元素 el 这一帧的指针位置（原 el.PointerPosition()）。
+func attachPointer(el ui.Element, key string) *pointerPos {
+	p := bridgeApp.pointer(key)
+	el.OnPointerMove(func(x, y float32) {
+		p.x.Set(x)
+		p.y.Set(y)
+	}).OnHover(func(in bool) { p.over.Set(in) })
+	return p
+}
+
 // sliderBridge 管理一条滑块/进度条的 1.0 交互状态：
 // 值信号（替代 0.11 的 *float64 直写）、按住 / 取消 / 用户改动。
 type sliderBridge struct {
@@ -233,6 +266,25 @@ func (a *App) animValue(key string, target float32, anim ui.Animation) float32 {
 	a.bridgeMu.Unlock()
 	v.Set(target)
 	return v.Get()
+}
+
+// loop 按 key 返回跨帧存活的循环动画（原 el.Loop(key, period, ease)）。
+func (a *App) loop(key string, period time.Duration, ease ui.Easing) *ui.Animated {
+	a.bridgeMu.Lock()
+	if a.loops == nil {
+		a.loops = map[string]*ui.Animated{}
+	}
+	v := a.loops[key]
+	if v == nil {
+		v = ui.Loop(period, ease)
+		a.loops[key] = v
+	}
+	a.bridgeMu.Unlock()
+	return v
+}
+
+func loop(key string, period time.Duration, ease ui.Easing) *ui.Animated {
+	return bridgeApp.loop(key, period, ease)
 }
 
 // jumpAnim 是原 el.Jump(key, v)：把 key 的动画值直接落到 v。

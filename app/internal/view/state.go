@@ -729,6 +729,8 @@ type App struct {
 	anims      map[string]*ui.Animated
 	animsColor map[string]*ui.AnimatedColor
 	sliders    map[string]*sliderBridge
+	loops      map[string]*ui.Animated
+	pointers   map[string]*pointerPos
 
 	// Appearance is the user preference: "light", "dark", "auto" or "system".
 	// Theme.Mode is always the resolved light/dark that is painted; with
@@ -1061,7 +1063,8 @@ type App struct {
 	// locateNow 在点了「定位到当前」后置位，下一帧把当前行滚进视野。
 	locateNow bool
 	// PartSearch 是选集搜索框的输入（原版 .part-search-input）。
-	PartSearch string
+	PartSearch    string
+	partSearchSig *ui.Signal[string]
 	// PartSearchCursor 是选集搜索的游标（连续回车跳下一个）。
 	PartSearchCursor int
 	// locatePartIndex 是选集搜索要跳到的分集下标（-1 表示无）。
@@ -1230,7 +1233,7 @@ type App struct {
 	drawerExitAt  time.Time
 	// drawerOffset 是抽屉被拖拽的下滑偏移（v0.4.5 的 ui.Draggable）：
 	// 0 = 贴底完全展开，抽屉高度 = 甩到底、关闭。
-	drawerOffset ui.Point
+	drawerOffset *ui.Signal[ui.Point]
 	// modalOpenedAt 同理，给模态框的缩放入场用。
 	modalOpenedAt time.Time
 

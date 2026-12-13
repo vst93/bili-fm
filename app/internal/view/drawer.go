@@ -199,7 +199,11 @@ func (a *App) drawer() {
 			// 退场动画走完：面板已经滑到窗口外，这一帧起真正移出视图。放在构建
 			// 之前，省掉最后一帧的整窗重绘。
 			a.drawerShown, a.drawerClosing = "", false
-			a.drawerOpenKey, a.drawerOffset = "", ui.Point{}
+			a.drawerOpenKey = ""
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{})
+			}
+			a.drawerOffset.Set(ui.Point{})
 			return
 		}
 	} else {
@@ -209,7 +213,7 @@ func (a *App) drawer() {
 	key := pick(a.Drawer == "", a.drawerShown, a.Drawer)
 
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	_, winH := c.Size()
+	winH := c.Size().Get().Height
 	// min(92vh, 100vh - 54px)：54 是播放栏高度，抽屉不盖住它。
 	h := min(winH*0.92, winH-54)
 
@@ -217,7 +221,10 @@ func (a *App) drawer() {
 	// 退场时不参与（key 用 drawerShown）。
 	if !a.drawerClosing {
 		if a.Drawer != a.drawerOpenKey {
-			a.drawerOffset = ui.Point{}
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{})
+			}
+			a.drawerOffset.Set(ui.Point{})
 		}
 		_, a.drawerOpenKey, a.drawerEnterAt =
 			drawerEnterStep(a.Drawer, a.drawerOpenKey, a.drawerEnterAt, c.Now())
@@ -276,8 +283,8 @@ func (a *App) drawer() {
 		// Rigid：向上拖到 0 就停住，不能再被橡胶带拉出负偏移（用户报
 		// 「表头可以按住往上拖」）。向下仍然可拖到 h 关闭；Bounds 的
 		// 0..h 与原版「只往下滑」一致。
-		panel.Draggable(&a.drawerOffset, ui.DraggableOptions{
-			Axis:   ui.Vertical,
+		panel.Draggable(a.drawerOffset, ui.DraggableOptions{
+			Axis:   style.Vertical,
 			Rigid:  true,
 			Bounds: &ui.Rect{Y: 0, H: h},
 			Snap:   drawerSnap(h),
@@ -299,9 +306,9 @@ func (a *App) drawer() {
 		// DragOffset 是本帧面板实际显示的偏移（跟手 / 回弹途中都算），
 		// 叠在布局位移之上，用它让遮罩跟着下滑变淡。
 		// TODO(mygo 1.0): DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]
-		dragY = offset + panel.DragOffset().Y
+		dragY = offset + a.drawerOffset.Peek().Y
 		// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
-		if !a.drawerClosing && drawerDismissed(a.drawerOffset.Y, h, panel.Transitioning()) {
+		if !a.drawerClosing && drawerDismissed(a.drawerOffset.Peek().Y, h, panel.Transitioning().Get()) {
 			// 拖拽已经把它滑出去了，下一帧走退场收尾（offset 保持，别弹回）。
 			a.closeDrawer()
 		}
@@ -636,7 +643,7 @@ const (
 func windowWidth() float32 {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	w := c.Size().Get().Width
 	return w
 }
 
@@ -1054,8 +1061,7 @@ func (a *App) headerButtonOff(key, label string, ic *ui.SVG, size float32, ink s
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		icon := ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(a.Theme.text(ink)))
 		if refreshKeySpin(spin, reduceMotion()) {
-			// TODO(mygo 1.0): animations keyed on an element are gone: ui.Loop(period, ease), made once (see docs/ui/migration.md#animation)
-			spinRefreshIcon(icon, b.Loop("spin", refreshSpinPeriod, ui.Linear))
+			spinRefreshIcon(icon, loop("drawer-spin", refreshSpinPeriod, ui.Linear).Get())
 		}
 	})
 	b.OnClick(func() {
@@ -1217,7 +1223,7 @@ func (a *App) drawerBody() {
 	// 所以必须传**稳定地址**（List 常驻在 map 里），不能按值拷进出 ——
 	// 拷贝会让容器每帧被旧位置拽回去，表现为触摸板/滚轮滚不动。
 	a.holdScrollBody(l)
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(&l.Scroll).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(l.Scroll).Children(func() {
 		switch a.Drawer {
 		case DrawerUp:
 			// UP 空间有两个 tab：视频是卡片列表（上面已处理），合集是一排胶囊。
@@ -1367,18 +1373,17 @@ func (a *App) listBody() bool {
 // scrollBody 把短小的内容（骨架屏 / 空态）套一层 ui.Scroll。
 func (a *App) scrollBody(l *List, body func()) {
 	a.holdScrollBody(l)
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(&l.Scroll).
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(l.Scroll).
 		Children(body)
 }
 
 // holdScrollBody 观测普通 ui.Scroll 容器的滚动（评论 / 骨架屏等），滚动
 // 中按住上浮锁。ScrollTo 动画或偏移变化都算「在滚」。
 func (a *App) holdScrollBody(l *List) {
-	c := ui.Current()
 	if !scrollHoldEnabled {
 		return
 	}
-	locked, needFrame := l.liftHold.observe(float64(l.Scroll.Y), true)
+	locked, needFrame := l.liftHold.observe(float64(l.Scroll.Y()), true)
 	if l.Scroll.Scrolling() {
 		locked, needFrame = true, true
 	}
@@ -1397,7 +1402,6 @@ func (a *App) holdScrollBody(l *List) {
 // 拼成一个 float64：偏移精度不受首行大小影响（float32 会在长列表里丢掉
 // 个位数的慢速滚动）。
 func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState, shown bool) {
-	c := ui.Current()
 	if !scrollHoldEnabled {
 		return
 	}
@@ -1512,7 +1516,7 @@ func (a *App) cardGrid(l *List) {
 	st.observe(list)
 	// 卡片网格靠「滚到底自动翻页」，用户得能看出还剩多少 —— 框架的滚动条
 	// 默认只在悬停时出现，翻页时拇指一闪一闪看不出位置。
-	KeepScrollbars(true)
+	list.KeepScrollbars(true)
 }
 
 // canAutoLoadMore 报告卡片网格这一帧该不该自动翻页：有更多、不在加载中、
@@ -1756,8 +1760,7 @@ func (a *App) skeletonGrid() {
 					// TODO(mygo 1.0): .Background(card) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					item := ui.Column().Key(fmt.Sprintf("skel-%d-%d", row, j)).
 						Style(style.Grow(1), style.Basis(0), style.Padding(8), style.Radius(12), style.Background(card), style.Gap(0))
-					// TODO(mygo 1.0): animations keyed on an element are gone: ui.Loop(period, ease), made once (see docs/ui/migration.md#animation)
-					ph := float64(item.Loop("skel", 1400*time.Millisecond, ui.Linear))
+					ph := float64(loop("skeleton", 1400*time.Millisecond, ui.Linear).Get())
 					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 					item.Style(ui.LiveOpacity(float32(skeletonPulse(ph))))
 					item.Children(func() {
@@ -2087,8 +2090,8 @@ func (a *App) cardHovered(box ui.Element, key string) bool {
 	if a.cardHoverKey != key {
 		return false
 	}
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	px, py, _ := box.PointerPosition()
+	pp := attachPointer(box, "card:"+key)
+	px, py := pp.x.Get(), pp.y.Get()
 	b := box.Bounds()
 	hovered, latch := cardHoverIntent(false, true, px, py, b.W, b.H)
 	if !latch {
@@ -2253,7 +2256,7 @@ func (a *App) renderCard(spec cardSpec) {
 		// 远低于一个像素，肉眼无差。
 		if math.Abs(float64(liftV)) > 0.01 || math.Abs(float64(sc)-1) > 0.002 {
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			box.Style(style.Translate(0, liftV), style.Scale(sc, sc))
+			box.Style(style.Translate(0, liftV), style.Scale(sc))
 		}
 	}
 
@@ -2408,7 +2411,7 @@ func (a *App) cardMeta(key string, fields []cardField) {
 			if f.Kind == fieldAuthor {
 				// 原版 .is-author 的 max-width: 40%：两列行里作者列不得超四成。
 				// TODO(mygo 1.0): .MaxWidthPercent is an attribute now: put s.MaxWidth(…) in the element's Style, given a signal or a function of the state
-				col.MaxWidthPercent(40)
+				col.Style(style.MaxWidth(style.Percent(40)))
 			}
 			if !first {
 				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
@@ -2466,15 +2469,12 @@ func (a *App) cardMeta(key string, fields []cardField) {
 // pubdateFit 在发布时间形态阶梯里挑第一个**实测宽度**放得下的形态
 // （原版 PubDateField 的降级）。avail 是该列的可用文本宽。
 func pubdateFit(value string, avail float32, now time.Time) string {
-	c := ui.Current()
 	cands := pubdateCandidates(value, now)
 	if len(cands) <= 1 {
 		return value
 	}
 	return pickDateForm(cands, func(s string) bool {
-		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
-		w, _ := c.MeasureText(0, ui.Span{Text: s, Style: style.FontSize(12)})
-		return w <= avail
+		return ui.ShapeText(s, style.FontSize(12), 0).Width <= avail
 	})
 }
 
@@ -2498,8 +2498,7 @@ func (a *App) playingBadge() {
 // 窄窗两列时每张卡宽得多（meta 行的容器查询就靠这个宽度）。
 func estimateCardWidth() float32 {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	winW, _ := c.Size()
+	winW := c.Size().Get().Width
 	if winW <= 0 {
 		winW = 800
 	}
@@ -2672,14 +2671,15 @@ func (a *App) partsHeader() {
 			// 不再画框架的聚焦环（否则会多出一圈内环）。占位文本见
 			// partSearchPlaceholder：框架占位色固定走主题 TextMuted（#94a3b8），
 			// 与原版 #475569 / 400 不符，故自己叠一层。
-			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.PartSearch in a *ui.Signal and pass it
-			// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#0f172a"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			in := ui.TextInputBase(&a.PartSearch).Style(style.Grow(1), style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(style.Hex("#0f172a")))).FocusRing(false).
+			if a.partSearchSig == nil {
+				a.partSearchSig = ui.NewSignal("")
+			}
+			ui.TextInputBase(a.partSearchSig).OnSubmit(func() {
+				a.locatePart(a.partSearchSig.Get())
+			}).Style(style.Grow(1), style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(style.Hex("#0f172a")))).FocusRing(false).
 				Label("搜索选集").
 				Description("搜索选集，回车跳转")
-			in.OnSubmit(func() {
-				a.locatePart(a.PartSearch)
-			})
+			a.PartSearch = a.partSearchSig.Get()
 			if a.PartSearch == "" {
 				a.partSearchPlaceholder()
 			}
@@ -2886,7 +2886,7 @@ func (a *App) partsBody() {
 func (a *App) partsGrid() {
 	parts := a.Browse().Parts
 	l := a.list()
-	st := &l.Grid
+	st := l.Grid
 	cols := gridColsFor(windowWidth())
 	// 行键取首张分集的 cid：换视频 / 刷新分集时不沿用旧锚点。
 	st.key = func(r int) any {
@@ -2904,7 +2904,7 @@ func (a *App) partsGrid() {
 	}
 	rows := (len(parts) + cols - 1) / cols
 	a.prefetchPartCovers(st, &l.prefetch, parts, cols)
-	a.holdListScroll(&a.partsHold, st, &l.GridScroll, true)
+	a.holdListScroll(&a.partsHold, st, l.GridScroll, true)
 	list := listRows(st, rows, func(r int) {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Start)).Children(func() {
 			start := r * cols
@@ -3238,7 +3238,7 @@ func (a *App) chaptersBody() {
 	l := a.ListFor(a.Drawer)
 	a.holdScrollBody(l)
 	cur := chapterAt(a.Chapters, a.Pos)
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(&l.Scroll).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(l.Scroll).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, ch := range a.Chapters {
@@ -3349,7 +3349,7 @@ func (a *App) subtitlesBody() {
 	}
 	l := a.ListFor(a.Drawer)
 	st := a.subtitleList
-	st.Key = func(i int) any {
+	st.key = func(i int) any {
 		// 下标保证唯一：同一时间点 / 同一句文本可能在 BCC 里重复出现。
 		return fmt.Sprintf("sub-%d-%d", i, int(a.Subtitles[i].From*1000))
 	}
@@ -3668,7 +3668,7 @@ func (a *App) danmakuBody() {
 	row := danmakuRowLayoutFor(windowWidth())
 	// 分组与消息列的 max-height 用 dvh（视口高度）：这一帧取一次。
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	_, viewportH := c.Size()
+	viewportH := c.Size().Get().Height
 	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 	list := listRows(a.danmakuList, len(groups), func(i int) {
 		a.danmakuGroupRow(groups[i], i == cur, theme, row, linux, viewportH)
@@ -3982,7 +3982,7 @@ func (a *App) repliesBody() {
 		a.holdScrollBody(l)
 		// 原版 .danmaku-scroll-area 的 padding 是 8px 10px 16px 10px
 		// （上下不对称，底部多留 16 给最后一行）。
-		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(&l.Scroll).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(l.Scroll).Children(func() {
 			switch {
 			case a.RepliesLoading:
 				a.emptyNote("评论加载中…")
@@ -4371,6 +4371,6 @@ func (a *App) collectScrollBtn(key, label string, delta float32) {
 	})
 	// TODO(mygo 1.0): this handler changes a.CollectScroll.X, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
-		a.CollectScroll.X = max(0, a.CollectScroll.X+delta)
+		a.CollectScroll.ScrollTo(0, max(0, a.CollectScroll.X()+delta))
 	})
 }
