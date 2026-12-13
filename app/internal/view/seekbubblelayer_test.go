@@ -80,11 +80,13 @@ func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
 // Hovered() 走。这里是源码链断言（命中链是框架内部状态，无头测试里靠行为
 // 断言已由 TestSeekBubbleIgnoresPopoverHover 覆盖）。
 func TestSeekBubbleHoverUsesHitChain(t *testing.T) {
-	flat := flatten(t, "playerbar.go")
-	if !strings.Contains(flat, "over:=s.Hovered()") {
-		t.Error("seekBubble 的 over 没有改读命中链（s.Hovered()）")
+	// 1.0 写法：悬停判定走桥的 elHovered（它读的就是本帧命中链）；气泡的绘制
+	// 在 playerbar_shared.go 的 seekBubbleState.draw 里（主窗与视频窗共用）。
+	flat := flatten(t, "playerbar_shared.go")
+	if !strings.Contains(flat, `over:=elHovered(s,"playerbar_shared.go:153")`) {
+		t.Error("seekBubble 的 over 没有改读命中链（elHovered）")
 	}
-	if strings.Contains(flat, "px,_,over:=s.PointerPosition()") {
+	if strings.Contains(flat, "s.PointerPosition()") {
 		t.Error("seekBubble 仍在用 PointerPosition 的矩形包含判定悬停")
 	}
 }

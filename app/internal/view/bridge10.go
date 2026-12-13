@@ -11,7 +11,6 @@ package view
 // 这些状态与 App 同寿命（窗口级），不进 Dynamic 的所有权。
 
 import (
-	"strings"
 	"sync"
 
 	"time"
@@ -566,25 +565,11 @@ func (a *App) animValue(key string, target float32, anim ui.Animation) float32 {
 		a.animTargets = map[string]float32{}
 	}
 	v := a.anims[key]
-	if strings.Contains(key, "theme.go:1072|y") {
-		println("TEMP animval enter", key, "target", int(target*100), "cur", func() int {
-			if v == nil {
-				return -999
-			}
-			return int(v.Peek() * 100)
-		}())
-	}
 	if v == nil {
 		v = ui.NewAnimatedDetached(target, anim)
 		a.anims[key] = v
 		a.animTargets[key] = target
-		if strings.Contains(key, "theme.go:1072") {
-			println("TEMP anim create", key, int(target*100))
-		}
 	} else if a.animTargets[key] != target {
-		if strings.Contains(key, "theme.go:1072") {
-			println("TEMP anim set", key, int(target*100), "cur", int(v.Peek()*100), "at", int(v.Target()*100), "settled", v.Settled())
-		}
 		// 每帧重建都调 Set 会把动画每帧重头播一遍（渐隐永远走不完）：只在
 		// 目标真的变了才重新瞄准。
 		a.animTargets[key] = target
@@ -676,9 +661,6 @@ func (a *App) animatePose(el ui.Element, key string, target style.Transform, ani
 		OriginX:     target.OriginX,
 		OriginY:     target.OriginY,
 		Perspective: target.Perspective,
-	}
-	if strings.Contains(key, "theme.go:1072") {
-		println("TEMP pose2 y", int(t.Y*100), "x", int(t.X*100))
 	}
 	// 纯平移时用 s.Translate：Pose 的其他零值字段在 1.0 里不是「未设置」，
 	// 全量 Pose 会把纯位移吃掉（导航键悬停上浮实测不动）。

@@ -133,6 +133,11 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		Skin:         skin,
 	}
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
+		if b.Bubble != nil {
+			// 视图每帧重建：构建时元素的 Bounds 还是 0（本帧尚未布局），
+			// 气泡要用「上一帧画出来的宽度」算比例。
+			b.Bubble.seekBubbleTrackW = r.W
+		}
 		paintTimeline(p, r, rp)
 		if b.Overlay != nil {
 			b.Overlay(p, r, rp)
@@ -147,9 +152,10 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 // seekBubbleState 是悬停时间气泡的文案与位置。主窗与视频窗各持一份，
 // 绘制代码只有一份（drawSeekBubble）。
 type seekBubbleState struct {
-	seekBubbleLabel string
-	seekBubbleWidth float32
-	seekBubbleLeft  float32
+	seekBubbleTrackW float32
+	seekBubbleLabel  string
+	seekBubbleWidth  float32
+	seekBubbleLeft   float32
 }
 
 // draw 在进度条上方画 / 淡出时间气泡。语义见原 seekBubble：
@@ -157,8 +163,12 @@ type seekBubbleState struct {
 func (st *seekBubbleState) draw(s ui.Element, px float32, dur float64) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	over := elHovered(s, "playerbar_shared.go:153")
+
 	show := over && dur > 0
-	w := s.Bounds().W
+	w := st.seekBubbleTrackW
+	if w <= 0 {
+		w = s.Bounds().W
+	}
 	span := w - 2*timelineInset
 	measure := seekBubbleMeasure()
 	if show && span > 0 {
@@ -194,6 +204,8 @@ func (st *seekBubbleState) draw(s ui.Element, px float32, dur float64) {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 		box.Style(ui.LiveOpacity(animValue("seek-bubble-fade", target, seekBubbleFadeAnim)))
+		if label != "" {
+		}
 		if label != "" {
 			box.Children(func() {
 				numericText(label).Style(style.FontSize(seekBubbleFont), style.FontWeight(650), style.Height(th), style.Translate(0, tsh), style.TextColor(style.Hex("#0f172a")))
