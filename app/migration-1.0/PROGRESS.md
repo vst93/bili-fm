@@ -72,6 +72,22 @@ Point、`KeyDown/Up→KeyPress/Release`、`NewTester` 收 float32、`Access→Ac
 3. 事件处理器改状态后，仅结构性变化（换抽屉/开关面板）bump rev 触发取；
 4. 动画值在函数属性里读取（每帧重算），无需重挂载。
 
+## 2026-12-13 第四轮：fork 兼容补丁（每帧重建的输入收养）
+
+在 `vst93/mygo:bili-fm-patches-1.0` 加入「immediate-mode 视图兼容」补丁：
+1. 按下元素在释放/移动前被重建时，按指针位置收养新元素（跨帧拖拽/点击）；
+2. 滚轮 glide 的容器失效时按指针位置收养；滚动偏移立即写回绑定的
+   `ScrollState`（`scrollTracks.wrote`）；刚绑定的容器不被写回（防止清零）；
+3. `ListElement.Visible()` 未布局时按锚点估算；`ScrollState` 记录可见行与
+   锚点行 key，重建后按 key 恢复（`setAnchorKeyRows`）；
+4. 远距滚轮（≥4 屏）也立即把锚点估到目标，跨重建保留。
+
+配套应用侧：`ui.Untrack` 包裹每帧 body（防止焦点/尺寸读取在输入派发中途
+触发重挂载）、按住滑块时暂停重挂载、listState 可见范围读上一帧元素、
+给弹幕/评论列表补 ScrollState。
+
+测试：view 包失败 46 → 34（通过 ~94%），video 1 个（seek 提交链）。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
