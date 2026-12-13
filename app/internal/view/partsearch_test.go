@@ -3,6 +3,7 @@ package view
 import (
 	"image"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -161,6 +162,10 @@ func TestPartSearchFocusRing(t *testing.T) {
 		if err := focused.Click("搜索选集"); err != nil {
 			t.Fatalf("点选集搜索框失败：%v", err)
 		}
+		// 焦点靠稳定 Key 在下一帧的构建里接回输入框（本帧的构建在点击之前），
+		// 光环又是 0.2s 的几何过渡（spread 0→2）：多走一帧并推进时间再采样。
+		focused.Frame()
+		focused.Advance(300 * time.Millisecond)
 		focused.Frame()
 		if !focused.Focused("搜索选集") {
 			t.Fatal("点击后选集搜索框没拿到键盘焦点")

@@ -384,6 +384,9 @@ func TestPartSearchHoverFillWired(t *testing.T) {
 		tt, r := partSearchBoxFrame(t)
 		if hover {
 			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			// 保留式引擎的悬停要在下一帧的构建里读到（本帧的构建发生在
+			// 指针移动之前）：多走一帧让悬停态落到视图上。
+			tt.Frame()
 			tt.Frame()
 		}
 		img := tt.Image()

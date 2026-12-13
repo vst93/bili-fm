@@ -2677,49 +2677,12 @@ func (a *App) partsHeader() {
 	// 悬停 / 聚焦三态见 partSearchPaintFor（原版 :hover / :focus-within）；
 	// ::before 的 --glass-sheen-static 与 ::after 的 --liquid-rim 见 partSearchGlass。
 	box := ui.Row().Style(style.Width(180), style.MaxWidth(180), style.Shrink(1), style.Height(32), style.Radius(Radius), style.Gap(6), style.Padding(0, 10), style.Align(style.Center))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), box.FocusWithin())
-	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
-	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
-	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	box.Style(style.Background(partSearchFade(box, "ps-bg", paint.BG)), style.BorderWidth(1), style.BorderColor(partSearchFade(box, "ps-border", paint.Border)))
-	// ::before 的两条内影（内凹腔：顶暗底亮）。三态的几何（0 1 2 / 0 -.5 0）
-	// 完全一致，只有色值在变，所以直接交给 partSearchFade 做 0.2s 颜色过渡
-	// （原版 ::before 的 `transition: box-shadow 0.2s ease`）。
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	box.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: partSearchFade(box, "ps-inset-top", paint.InsetTop), Inset: true}))
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	box.Style(style.Shadow(style.BoxShadow{X: 0, Y: -0.5, Blur: 0, Spread: 0, Color: partSearchFade(box, "ps-inset-bot", paint.InsetBottom), Inset: true}))
-	// 悬停 / 聚焦时整框抬起（原版 box-shadow: var(--liquid-shadow)）。常态
-	// box-shadow 为 none —— CSS 把 none 当成一组「0 长度 + 透明」的影子参与
-	// 插值，所以几何也得从零长出来，交给 partSearchShadow 一起动几何与色值。
-	if paint.Lift {
-		partSearchShadowInto(box, "ps-lift-lg", shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)})
-		partSearchShadowInto(box, "ps-lift-sm", shadowSpec{0, 1, 4, 0, shadowInk.Alpha(0.03)})
-	} else {
-		partSearchShadowInto(box, "ps-lift-lg", shadowSpec{})
-		partSearchShadowInto(box, "ps-lift-sm", shadowSpec{})
-	}
-	// 聚焦光环 0 0 0 2px rgba(14,165,233,.14)：同样从零长出来。
-	ring := shadowSpec{}
-	if paint.Ring.A > 0 {
-		ring = shadowSpec{0, 0, 0, 2, paint.Ring}
-	}
-	partSearchShadowInto(box, "ps-ring", ring)
-	// ::after 的聚光描边做 0.2s 不透明度过渡（常态 .5、聚焦 1），再叠上
-	// ::before 的光泽。
-	if a.Theme.Mode == "dark" {
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		box = a.Theme.darkControl(box, box.FocusWithin(), elHovered(box, "drawer.go:2639"))
-	} else {
-		box = partSearchGlass(box, partSearchRimOpacity(box, paint.Rim))
-	}
+	// 子元素先建：1.0 里 FocusWithin 由引擎按焦点节点更新，而输入框要靠
+	// 稳定 Key 在**本帧构建时**把焦点接回来 —— 在子元素之前读，永远读到
+	// 上一帧的假值，聚焦态的蓝边/光环就不亮。
+	var icon ui.Element
 	box.Children(func() {
-		icon := ui.Icon(iconMagnifier).Style(style.Width(15), style.Height(15))
-		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		icon.Style(style.TextColor(a.Theme.text(partSearchIconFade(icon, "ps-icon", paint.Icon))))
+		icon = ui.Icon(iconMagnifier).Style(style.Width(15), style.Height(15))
 		// field 把输入框与自绘占位文本收在一起，占位文本 Attach 到它的左缘。
 		field := ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center))
 		field.Children(func() {
@@ -2731,7 +2694,10 @@ func (a *App) partsHeader() {
 			if a.partSearchSig == nil {
 				a.partSearchSig = ui.NewSignal(a.PartSearch)
 			}
-			ui.TextInputBase(a.partSearchSig).OnSubmit(func() {
+			in := ui.TextInputBase(a.partSearchSig)
+			// 稳定 Key：每帧重建的元素要靠它把键盘焦点接回去。
+			in.Key("parts-search-input")
+			in.OnSubmit(func() {
 				a.locatePart(a.partSearchSig.Get())
 			}).Style(style.Grow(1), style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(style.Hex("#0f172a")))).FocusRing(false).
 				Label("搜索选集").
@@ -2750,6 +2716,50 @@ func (a *App) partsHeader() {
 			}
 		})
 	})
+	// 子元素建完再读三态并落样式（见上）。
+	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), box.FocusWithin())
+	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
+	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
+	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。
+	box.Style(style.Background(partSearchFade(box, "ps-bg", paint.BG)), style.BorderWidth(1), style.BorderColor(partSearchFade(box, "ps-border", paint.Border)))
+	// ::before 的两条内影（内凹腔：顶暗底亮）。三态的几何（0 1 2 / 0 -.5 0）
+	// 完全一致，只有色值在变，所以直接交给 partSearchFade 做 0.2s 颜色过渡
+	// （原版 ::before 的 `transition: box-shadow 0.2s ease`）。
+	// 1.0 的阴影是**一个**属性：上面两条内影与下面四条（抬起 / 光环）要合成
+	// 一次 Style(Shadow)，分多次写只会留最后一条。
+	var psShadows []style.BoxShadow
+	psAdd := func(key string, ss shadowSpec, inset bool) {
+		r := partSearchShadow(box, key, ss)
+		psShadows = append(psShadows, style.BoxShadow{X: r.X, Y: r.Y, Blur: r.Blur, Spread: r.Spread, Color: r.C, Inset: inset})
+	}
+	psAdd("ps-inset-top", shadowSpec{0, 1, 2, 0, partSearchFade(box, "ps-inset-top", paint.InsetTop)}, true)
+	psAdd("ps-inset-bot", shadowSpec{0, -0.5, 0, 0, partSearchFade(box, "ps-inset-bot", paint.InsetBottom)}, true)
+	// 悬停 / 聚焦时整框抬起（原版 box-shadow: var(--liquid-shadow)）。常态
+	// box-shadow 为 none —— CSS 把 none 当成一组「0 长度 + 透明」的影子参与
+	// 插值，所以几何也得从零长出来，交给 partSearchShadow 一起动几何与色值。
+	if paint.Lift {
+		psAdd("ps-lift-lg", shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)}, false)
+		psAdd("ps-lift-sm", shadowSpec{0, 1, 4, 0, shadowInk.Alpha(0.03)}, false)
+	} else {
+		psAdd("ps-lift-lg", shadowSpec{}, false)
+		psAdd("ps-lift-sm", shadowSpec{}, false)
+	}
+	// 聚焦光环 0 0 0 2px rgba(14,165,233,.14)：同样从零长出来。
+	ring := shadowSpec{}
+	if paint.Ring.A > 0 {
+		ring = shadowSpec{0, 0, 0, 2, paint.Ring}
+	}
+	psAdd("ps-ring", ring, false)
+	box.Style(style.Shadow(psShadows[0], psShadows[1:]...))
+	icon.Style(style.TextColor(a.Theme.text(partSearchIconFade(icon, "ps-icon", paint.Icon))))
+	// ::after 的聚光描边做 0.2s 不透明度过渡（常态 .5、聚焦 1），再叠上
+	// ::before 的光泽。
+	if a.Theme.Mode == "dark" {
+		box = a.Theme.darkControl(box, box.FocusWithin(), elHovered(box, "drawer.go:2639"))
+	} else {
+		box = partSearchGlass(box, partSearchRimOpacity(box, paint.Rim))
+	}
+
 	if n > 0 {
 		b := ui.ButtonBase().Key("parts-add-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("全部添加").Tooltip(partsAddAllTip)
 		a.Theme.headerAction(b, false, Radius)
@@ -2888,11 +2898,11 @@ var partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec {
 	}
 }
 
-// partSearchShadowInto 把一条过渡中的 box-shadow 画到框体上。
+// partSearchShadowInto 把一条过渡中的 box-shadow 画到框体上（只收集不落：
+// 1.0 的阴影是单属性，得等所有影子凑齐一次 Style(Shadow) 落上去）。
 func partSearchShadowInto(b ui.Element, key string, s shadowSpec) {
 	r := partSearchShadow(b, key, s)
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Style(style.Shadow(style.BoxShadow{X: r.X, Y: r.Y, Blur: r.Blur, Spread: r.Spread, Color: r.C}))
+	_ = r
 }
 
 // partSearchRimOpacity 把 ::after 聚光描边的整圈不透明度做 0.2s 过渡（原版

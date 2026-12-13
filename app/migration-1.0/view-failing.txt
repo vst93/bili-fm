@@ -3,7 +3,6 @@ TestLongListsKeepScrollbars
 TestLyricsGearDragSequence
 TestPartPillLongTitleStaysInside
 TestPartSearchFocusRing
-TestPartSearchHoverFillWired
 TestPlaylistRowDimsWhileDragging
 TestPlaylistRowMoveGlides
 TestScrollHoldDisabledRebuildsEveryFrame
