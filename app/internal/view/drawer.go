@@ -506,8 +506,13 @@ func (a *App) drawerTabs() {
 		//（isDisabled / isLoading），拉取中画 Spinner 替代播放图标。
 		spinner, enabled := seriesPlayAllSpec(a.SeriesPlayAllPending,
 			len(a.ListFor(DrawerSeries).Cards) > 0)
-		if b := ui.ButtonBase().Key("series-play-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("播放全部").Tooltip("播放合集中的全部视频"); true {
-			b.Disabled(!enabled)
+		b := ui.ButtonBase().Key("series-play-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("播放全部")
+		// 禁用键不挂 tooltip：0.11 的禁用元素收不到指针，1.0 里 tooltip 仍会弹，
+		// 就成了「禁用键也有悬停反馈」（TestHeaderActionDisabledHasNoFeedback）。
+		if enabled {
+			b.Tooltip("播放合集中的全部视频")
+		}
+		{
 			a.Theme.headerAction(b, false, Radius)
 			b.Children(func() {
 				ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
