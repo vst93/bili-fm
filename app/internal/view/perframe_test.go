@@ -9,5 +9,5 @@ func perFrameTester(fn func(), w, h float32) *ui.Tester {
 }
 
 func perFrameTesterWith(fn func(), w, h float32, o ui.TesterOptions) *ui.Tester {
-	return perFrameTesterWith(func() { PerFrameBody(fn) }, w, h, o)
+	return ui.NewTesterWith(func() { PerFrameBody(fn) }, w, h, o)
 }

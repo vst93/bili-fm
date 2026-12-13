@@ -617,6 +617,9 @@ func (a *App) animColorValue(key string, target style.Color, anim ui.Animation) 
 // animatePose 是原 el.AnimatePose(pose, anim)：逐字段跨帧动画后作为
 // s.Pose 应用到元素上。
 func (a *App) animatePose(el ui.Element, key string, target style.Transform, anim ui.Animation) {
+	// 动画通道按元素分开：0.11 的元素动画本来就是按元素记的，共用一个键会
+	// 让「按下一个键」把同族所有键一起缩放/上浮（大量像素用例因此变红）。
+	key = animKeyFor(el, key)
 	t := style.Transform{
 		X:           animValue(key+"|x", target.X, anim),
 		Y:           animValue(key+"|y", target.Y, anim),

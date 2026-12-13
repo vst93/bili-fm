@@ -1241,12 +1241,16 @@ func (a *App) drawerBody() {
 			// 用户向上滚（偏移变小）也要重新武装：封顶滑窗下总行数不变，
 			// 「末行是否还可见」在只滚一行时仍为真，光看行号会卡住闩锁。
 			y := l.GridScroll.Y()
-			if last < rows-1 || (first == 0 && last >= rows-1) || y < l.lastGridY-0.5 {
+			// 到底时的钳位（估算最大 → 实测最大）也会让偏移变小，那不是
+			// 用户上滚：只有在最大偏移之内变小才算。
+			userUp := y < l.lastGridY-0.5 && y < l.GridScroll.MaxY()-1
+			if last < rows-1 || (first == 0 && last >= rows-1) || userUp {
 				l.autoLoadLatched = false
 			}
 			l.lastGridY = y
 			// canAutoLoadMore 还会拦住「上一次翻页失败 / 在加载中」的情况。
-			if canAutoLoadMore(l, first, last, rows) && !l.autoLoadLatched {
+			// 刚上滚的那一帧不翻页：行号仍算「在底部」，但用户已经在离开。
+			if !userUp && canAutoLoadMore(l, first, last, rows) && !l.autoLoadLatched {
 				l.autoLoadLatched = true
 				a.Act.LoadMore()
 			}
