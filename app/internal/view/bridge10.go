@@ -134,6 +134,10 @@ func untrack(fn func()) {
 	ui.Untrack(func() struct{} { fn(); return struct{}{} })
 }
 
+// init 打开 1.0 的立即模式兼容：视图每帧重建是桥的语义，纯单元测试里
+// 也可能先于第一次构建读写滚动状态。
+func init() { ui.EnableRebuildCompat() }
+
 func PerFrameBody(body func()) {
 	// 开启 1.0 的 immediate-mode 兼容（按压/悬停/滚轮跨重建收养、滚动状态
 	// 跨重建保留）。fork 补丁默认关闭，普通保留式应用行为不变。
@@ -258,6 +262,12 @@ func (st *listState) ScrollTo(i int, align style.Alignment) {
 		return
 	}
 	st.pending = append(st.pending, scrollReq{i, align})
+	// 列表每帧重建：只在当帧元素上 ScrollTo 会随它一起消失。把行位置写进
+	// 跨帧的 ScrollState（1.0 的下一次布局按它摆行），下一帧重建后的列表
+	// 仍然停在那儿。
+	if st.sc != nil && align == style.Start {
+		st.sc.ScrollToRow(i)
+	}
 }
 
 // apply 把挂起的滚动请求应用到本帧新建的列表元素上。元素此刻可能还没挂载
@@ -270,8 +280,7 @@ func (st *listState) apply(list interface {
 	if st == nil || list == nil {
 		return
 	}
-	// 刚构建的元素此刻还没挂载，ScrollTo 对它是空操作：留到 observe 时交给
-	// 上一帧那个已经挂载、刚布局完的元素。
+	st.flush(list)
 }
 
 // flush 把挂起的请求交给 list。

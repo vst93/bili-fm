@@ -3621,6 +3621,19 @@ func fmtClock(sec float64) string {
 // danmakuBody 画弹幕列表（评论列表见 repliesBody，由 drawerBody 按 tab 分派）。
 // 弹幕按秒分组：组头「时间 + N 条」，组内去重、按次数排序、重复显示 ×N，
 // 文字用弹幕自身颜色（太亮/太暗换对比色）——对齐原版 danmakuList。
+// dmChipScroll 返回某个弹幕分组「消息列」的内滚动状态（跨帧存活）。
+func (a *App) dmChipScroll(second int) *ui.ScrollState {
+	if a.dmChipScrolls == nil {
+		a.dmChipScrolls = map[int]*ui.ScrollState{}
+	}
+	sc := a.dmChipScrolls[second]
+	if sc == nil {
+		sc = ui.NewScrollState()
+		a.dmChipScrolls[second] = sc
+	}
+	return sc
+}
+
 func (a *App) danmakuBody() {
 	c := ui.Current()
 	if len(a.Danmaku) == 0 {
@@ -3772,7 +3785,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 		// `max-height: calc(80dvh - 20px); overflow-y: auto`：同一秒弹幕很多时
 		// 在分组内滚动，而不是把整行无限拉长（此前原生版就是后者）。
 		// TODO(mygo 1.0): .MaxHeight(danmakuMessageListMaxHeight(viewportH)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.ScrollView().Style(style.Grow(1), style.MinWidth(0), style.MaxHeight(danmakuMessageListMaxHeight(viewportH))).Children(func() {
+		ui.ScrollView().TrackScroll(a.dmChipScroll(g.Second)).Style(style.Grow(1), style.MinWidth(0), style.MaxHeight(danmakuMessageListMaxHeight(viewportH))).Children(func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.AlignContent(style.Center)).Children(func() {
 				for _, e := range g.Entries {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })

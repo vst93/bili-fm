@@ -139,7 +139,16 @@ func (a *App) searchField() {
 				}
 			}).Style(style.Grow(1), style.FontSize(14), style.TextColor(a.Theme.text(style.Hex("#334155")))).
 			Label("搜索")
-		a.Query = a.querySig.Get()
+		// 双向同步：应用侧改 a.Query（runSearch / 外部设置）要写进输入框；
+		// 用户输入改的是信号，a.Query 跟随。用 queryBound 记住上一次由信号
+		// 定下的值来区分两者。
+		if v := a.querySig.Get(); a.Query != v && a.Query != a.queryBound {
+			a.querySig.Set(a.Query)
+			a.queryBound = a.Query
+		} else {
+			a.queryBound = v
+			a.Query = v
+		}
 		// 原版 .search-submit-btn：32×32、圆角 6、默认透明 + opacity .82、
 		// 图标 #64748b；悬停 opacity 1、图标转 #0284c7、底白 50%、上浮 1px；
 		// 按下缩到 .92。底色/图标色 0.18s、不透明度 0.16s 淡入
@@ -1769,7 +1778,7 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
-
+		println("TEMP icon click", key)
 		if fn != nil {
 			fn()
 
@@ -1859,7 +1868,7 @@ func (a *App) inkButton(key, label string, ic *ui.SVG, size float32, ink style.C
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
-
+		println("TEMP icon click", key)
 		if fn != nil {
 			fn()
 

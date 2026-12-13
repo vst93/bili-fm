@@ -1075,6 +1075,11 @@ type App struct {
 	PartSearch    string
 	partSearchSig *ui.Signal[string]
 	querySig      *ui.Signal[string]
+	// dmChipScrolls 是各弹幕分组「消息列」的内滚动状态（每帧重建的
+	// ScrollView 靠它跨帧记住位置）。
+	dmChipScrolls map[int]*ui.ScrollState
+	// queryBound 是输入框信号上一次定下的 a.Query（双向同步用）。
+	queryBound string
 	// PartSearchCursor 是选集搜索的游标（连续回车跳下一个）。
 	PartSearchCursor int
 	// locatePartIndex 是选集搜索要跳到的分集下标（-1 表示无）。
