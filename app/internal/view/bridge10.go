@@ -111,6 +111,9 @@ func untrack(fn func()) {
 }
 
 func PerFrameBody(body func()) {
+	// 开启 1.0 的 immediate-mode 兼容（按压/悬停/滚轮跨重建收养、滚动状态
+	// 跨重建保留）。fork 补丁默认关闭，普通保留式应用行为不变。
+	ui.EnableRebuildCompat()
 	tick := ui.NewSignal(uint64(0))
 	ui.OnFrame(func(ui.Frame) bool {
 		// 每帧重建的元素会丢掉上一帧的悬停链：帧前按指针位置重算一次，

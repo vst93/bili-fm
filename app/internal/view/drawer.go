@@ -2244,8 +2244,8 @@ func (a *App) renderCard(spec cardSpec) {
 		if settling {
 			anim = cardSettleAnim
 		}
-		sc := animValue("card-press", pick(pressed, cardPressScale, float32(1)), anim)
-		liftV := animValue("lift", lift, anim)
+		sc := animValue("card-press:"+spec.Key, pick(pressed, cardPressScale, float32(1)), anim)
+		liftV := animValue("lift:"+spec.Key, lift, anim)
 		// 稳态不挂 transform：**单位变换（含恒等矩阵）同样会让 mygo 把这张卡的
 		// 圆角 clip 改走「预烘焙遮罩」路径**（internal/gpu 的 moved 只看
 		// Transform.Set，不看矩阵是不是恒等），一屏十几张卡就是几十 MB 遮罩。
@@ -3621,8 +3621,8 @@ func (a *App) danmakuBody() {
 	// 谁）为准，不再看正在播放的 Track —— 抽屉跟的是浏览中那条（原版
 	// videoInfo），两者可能不是同一条。
 	if a.DanmakuCid != 0 && a.DanmakuCid != a.danmakuCid {
-		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 		a.danmakuList = &listState{}
+		a.danmakuScroll = ui.NewScrollState()
 		a.danmakuCid = a.DanmakuCid
 		a.danmakuScrollIdx = -1
 		a.danmakuScrollPending = false
@@ -3734,7 +3734,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 				labelBG = style.Hex("#0284c7")
 				labelInk = style.Hex("#ffffff")
 			}
-			lbl.Style(style.Background(drawerFadeColor(lbl, "dmg-label-bg", labelBG, drawerFadeAnim)), style.TextColor(a.Theme.text(drawerFadeColor(lbl, "dmg-label-ink", labelInk, drawerFadeAnim))))
+			lbl.Style(style.Background(drawerFadeColor(lbl, fmt.Sprintf("dmg-label-bg:%d", g.Second), labelBG, drawerFadeAnim)), style.TextColor(a.Theme.text(drawerFadeColor(lbl, "dmg-label-ink", labelInk, drawerFadeAnim))))
 			if isCur {
 				lbl.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.28), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.22)}))
 			}
@@ -4139,7 +4139,7 @@ func (a *App) commentCard(cm Comment) {
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	row.Style(style.Background(drawerFadeColor(row, "cm-row-bg", targetBG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColor(row, "cm-row-border", targetBorder, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: inset, Inset: true}))
+	row.Style(style.Background(drawerFadeColor(row, "cm-row-bg:"+cm.User+cm.Content, targetBG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColor(row, "cm-row-border:"+cm.User+cm.Content, targetBorder, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: inset, Inset: true}))
 	if hovered {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: 5, Blur: 14, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))

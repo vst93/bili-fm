@@ -363,7 +363,9 @@ func (l *List) ResetGrid() {
 func (a *App) ResetDanmakuScroll() {
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	a.danmakuList = &listState{}
+	a.danmakuScroll = ui.NewScrollState()
 	a.repliesList = &listState{}
+	a.repliesScroll = ui.NewScrollState()
 	a.repliesSrc = nil
 	a.repliesChangedAt = time.Time{}
 	a.subtitleList = &listState{}

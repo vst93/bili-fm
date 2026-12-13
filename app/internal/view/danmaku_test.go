@@ -722,7 +722,7 @@ func TestDanmakuTextHasNoBackground(t *testing.T) {
 	if !strings.Contains(flat, `danmakuTextFont`) {
 		t.Error("弹幕文字没有用 danmakuTextFont（13px/650）")
 	}
-	if !strings.Contains(flat, `danmakuText(c,e.Text,danmakuListInk(e.Color,a.Theme.Mode=="dark"))`) {
+	if !strings.Contains(flat, `danmakuText(e.Text,danmakuListInk(e.Color,a.Theme.Mode=="dark"))`) {
 		t.Error("danmakuGroupRow 没有按应用外观选弹幕墨色")
 	}
 	// 用户 2026-10-18 晚间 ⑤ 的教训仍在：不能拿只描述播放栏的 Theme.Dark

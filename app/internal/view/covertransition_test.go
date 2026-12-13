@@ -30,7 +30,7 @@ func TestCoverToggleBackgroundTransition(t *testing.T) {
 	}
 	// coverToggle 函数中 Background 的参数是 b.AnimateColor("bg", ...)。
 	chain := strings.Join(strings.Fields(
-		`b.Background(b.AnimateColor("bg",bg,coverToggleAnim))`), "")
+		`b.Style(style.Background(animColorValue("bg",bg,coverToggleAnim))`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("coverToggle 背景色没有用 AnimateColor 加 0.2s 过渡：找不到 %q", chain)
 	}
@@ -52,29 +52,29 @@ func TestCoverDiscShadowTransition(t *testing.T) {
 	}
 	// coverShadowAnim 辅助函数本身必须存在，且用 AnimateTo + AnimateColor。
 	animChain := strings.Join(strings.Fields(
-		`func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, inset ui.Color)`), "")
+		`func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, inset style.Color)`), "")
 	if !strings.Contains(flat, animChain) {
 		t.Errorf("coverShadowAnim 辅助函数不存在或签名不对：找不到 %q", animChain)
 	}
 	// AnimateTo 用于 y/blur。
 	yChain := strings.Join(strings.Fields(
-		`el.AnimateTo("shadow-y",cs.Dy,anim)`), "")
+		`dy=animValue("shadow-y",cs.Dy,anim)`), "")
 	if !strings.Contains(flat, yChain) {
 		t.Errorf("coverShadowAnim 没有用 AnimateTo 过渡 shadow-y：找不到 %q", yChain)
 	}
 	blurChain := strings.Join(strings.Fields(
-		`el.AnimateTo("shadow-blur",cs.Blur,anim)`), "")
+		`blur=animValue("shadow-blur",cs.Blur,anim)`), "")
 	if !strings.Contains(flat, blurChain) {
 		t.Errorf("coverShadowAnim 没有用 AnimateTo 过渡 shadow-blur：找不到 %q", blurChain)
 	}
 	// AnimateColor 用于颜色。
 	outerChain := strings.Join(strings.Fields(
-		`el.AnimateColor("shadow-color",cs.Outer,anim)`), "")
+		`outer=animColorValue("shadow-color",cs.Outer,anim)`), "")
 	if !strings.Contains(flat, outerChain) {
 		t.Errorf("coverShadowAnim 没有用 AnimateColor 过渡 shadow-color：找不到 %q", outerChain)
 	}
 	insetChain := strings.Join(strings.Fields(
-		`el.AnimateColor("inset-shadow",cs.Inset,anim)`), "")
+		`inset=animColorValue("inset-shadow",cs.Inset,anim)`), "")
 	if !strings.Contains(flat, insetChain) {
 		t.Errorf("coverShadowAnim 没有用 AnimateColor 过渡 inset-shadow：找不到 %q", insetChain)
 	}

@@ -174,17 +174,17 @@ func TestCoverRingStyle(t *testing.T) {
 	flat := flattenCover(t)
 	// ring 的创建链：Size(side*0.94) + Radius(RadiusPill) + Border + Shadow + Center。
 	chain := strings.Join(strings.Fields(
-		`ring:=ui.Box(c).Size(side*0.94,side*0.94).Radius(RadiusPill).`), "")
+		`ring:=ui.Box().Style(style.Width(side*0.94),style.Height(side*0.94),style.Radius(RadiusPill),style.BorderWidth(1),style.BorderColor(style.Hex("#ffffff").Alpha(0.20)),style.Shadow(style.BoxShadow{X:0,Y:8,Blur:24,Spread:0,Color:style.Hex("#0f172a").Alpha(0.12)}),style.Align(style.Center),style.Justify(style.Center))`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("ring 尺寸/圆角不对：找不到 %q", chain)
 	}
 	borderChain := strings.Join(strings.Fields(
-		`Border(1,ui.Hex("#ffffff").Alpha(0.20)).`), "")
+		`style.BorderWidth(1),style.BorderColor(style.Hex("#ffffff").Alpha(0.20))`), "")
 	if !strings.Contains(flat, borderChain) {
 		t.Errorf("ring 边框不对：找不到 %q", borderChain)
 	}
 	shadowChain := strings.Join(strings.Fields(
-		`Shadow(0,8,24,0,ui.Hex("#0f172a").Alpha(0.12)).`), "")
+		`style.Shadow(style.BoxShadow{X:0,Y:8,Blur:24,Spread:0,Color:style.Hex("#0f172a").Alpha(0.12)})`), "")
 	if !strings.Contains(flat, shadowChain) {
 		t.Errorf("ring 投影不对：找不到 %q", shadowChain)
 	}
@@ -198,7 +198,7 @@ func TestCoverGroupOpacityTransition(t *testing.T) {
 	flat := flattenCover(t)
 	// group 的 opacity 由 AnimateTo 控制，target 在 shellHovered 时 0.85。
 	chain := strings.Join(strings.Fields(
-		`group.Opacity(group.AnimateTo("cover-toggles",target,`), "")
+		`group.Style(ui.LiveOpacity(animValue("cover-toggles",target,`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("group opacity 没有用 AnimateTo 加过渡：找不到 %q", chain)
 	}
