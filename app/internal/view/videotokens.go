@@ -274,8 +274,7 @@ func videoKeyShape(t Theme, b ui.Element, st headerState) ui.Element {
 	fill, border := videoKeySurfaceColors(t, st.Selected, st.Hovered, st.Pressed)
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Style(s.Background(headerFade(b, "video-key-fill", fill, headerAnim))).
-		Border(1, headerFade(b, "video-key-border", border, headerAnim))
+	return b.Style(s.Background(headerFade(b, "video-key-fill", fill, headerAnim)), s.BorderWidth(1), s.BorderColor(headerFade(b, "video-key-border", border, headerAnim)))
 }
 
 // videoKeyTitle 是视频窗顶栏 / 控件条里**全部图标键**的唯一画法：30×30、圆角

@@ -910,7 +910,6 @@ func (v *VideoChrome) View() {
 
 	if frame.Animating || v.fs.fading(now) {
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
 	}
 	// After 取最早期限。缓冲开始 / 结束时画面可能不动，仍要按迟滞期限更新忙态。
 	wake := frame.Wake
@@ -930,7 +929,6 @@ func (v *VideoChrome) View() {
 	// 弹幕在播放时是连续运动：不请求逐帧重绘的话，只有别的动画（控件条
 	// 过渡）带着画面刷新时弹幕才动一下。
 	if v.Danmaku && v.DanmakuOverlay != nil && v.DanmakuOverlay.HasItems() && v.Pl.Playing() {
-		c.AnimationFrame()
 	}
 }
 

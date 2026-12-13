@@ -721,6 +721,14 @@ type ImageStore interface {
 type App struct {
 	Win   *mygo.Window
 	Theme Theme
+
+	// 1.0 迁移桥（见 bridge10.go）：交互信号与跨帧动画值，随 App 存活。
+	bridgeMu   sync.Mutex
+	hovers     map[string]*ui.Signal[bool]
+	presses    map[string]*ui.Signal[bool]
+	anims      map[string]*ui.Animated
+	animsColor map[string]*ui.AnimatedColor
+
 	// Appearance is the user preference: "light", "dark", "auto" or "system".
 	// Theme.Mode is always the resolved light/dark that is painted; with
 	// "auto" RefreshTheme re-resolves it from the time-of-day every minute,
@@ -2078,7 +2086,7 @@ func (a *App) Seeking() bool { return a.wasHeld || a.SeekBusy }
 // 退而求其次：按住时底色加深一档，给出「按下了」的反馈。
 func pressable(e ui.Element, rest, pressed style.Color) ui.Element {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if e.Pressed() {
+	if pressed(e, "state.go:2089") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		return e.Style(style.Background(pressed))
 	}
@@ -2092,9 +2100,9 @@ func pressFeedback(e ui.Element, rest, hover, pressed style.Color) style.Color {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case e.Pressed():
+	case pressed(e, "state.go:2103"):
 		return pressed
-	case e.Hovered():
+	case hovered(e, "state.go:2105"):
 		return hover
 	}
 	return rest

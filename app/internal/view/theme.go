@@ -448,11 +448,7 @@ func (t Theme) liquidGlass(e ui.Element) ui.Element {
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return e.
-		Background(t.LiquidBg).
-		Border(1, t.GlassBorder).
-		Shadow(0, 8, 24, 0, shadowInk.Alpha(0.07)).
-		Shadow(0, 1, 4, 0, shadowInk.Alpha(0.03))
+	return e.Style(style.Background(t.LiquidBg), style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: shadowInk.Alpha(0.07)}), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: shadowInk.Alpha(0.03)}))
 }
 
 // liquidGlassHover 是 hover 态的液态玻璃（背景变亮、描边变亮、投影抬高）。
@@ -460,11 +456,7 @@ func (t Theme) liquidGlassHover(e ui.Element) ui.Element {
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return e.
-		Background(t.LiquidBgHover).
-		Border(1, t.GlassBorderBright).
-		Shadow(0, 16, 38, 0, shadowInk.Alpha(0.11)).
-		Shadow(0, 2, 8, 0, shadowInk.Alpha(0.04))
+	return e.Style(style.Background(t.LiquidBgHover), style.BorderWidth(1), style.BorderColor(t.GlassBorderBright), style.Shadow(style.BoxShadow{X: 0, Y: 16, Blur: 38, Spread: 0, Color: shadowInk.Alpha(0.11)}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: shadowInk.Alpha(0.04)}))
 }
 
 // uiTheme 让输入框、滚动条和 tooltip 跟随当前深浅色主题。
@@ -754,7 +746,7 @@ func titleBarBtnHighlightTarget(pressed, hovered bool) float32 {
 // 声明成 var 便于测试换桩（同 titleBarFade / titleBarBtnFade）。
 var titleBarBtnHighlightFade = func(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return b.AnimateTo("tb-btn-hi", target, titleBarBtnHighlightAnim)
+	return animValue("tb-btn-hi", target, titleBarBtnHighlightAnim)
 }
 
 // scaleHighlight 把一组阴影的 alpha 统一乘以 op，用来模拟 ::after 整层的
@@ -786,7 +778,7 @@ func scaleHighlight(h hoverHighlight, op float32) hoverHighlight {
 // var 便于无头测试换成 no-op 做反证（同 navPressShadow）。
 var titleBarBtnHighlight = func(b ui.Element, active, hovered bool) ui.Element {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	pressed, focus := b.Pressed(), b.FocusVisible()
+	pressed, focus := pressed(b, "theme.go:789"), b.FocusVisible()
 	// 置顶那条 `:not(:hover):not(:active):not(:focus-visible)` 例外：直接阴影。
 	if active && !hovered && !pressed && !focus {
 		b = applyHighlight(b, titleBarBtnPinSpecs())
@@ -862,7 +854,7 @@ var titleBarRevealAnim = ui.Animation{
 // 声明成 var 便于测试换桩，统计四层是否都真的走了过渡。
 var titleBarFade = func(el ui.Element, key string, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return el.AnimateTo(key, target, titleBarRevealAnim)
+	return animValue(key, target, titleBarRevealAnim)
 }
 
 // titleBarBtnFade 把标题栏 / 迷你窗小键的底色、图标色与不透明度交给框架过渡：
@@ -882,9 +874,9 @@ var titleBarBtnFade = func(b ui.Element, bg, ink style.Color, opacity float32, r
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return b.AnimateColor("tb-btn-bg", bg, navIconBgAnim),
-		b.AnimateColor("tb-btn-ink", ink, navIconBgAnim),
-		b.AnimateTo("tb-btn-fade", opacity, navIconFadeAnim)
+	return animColorValue("tb-btn-bg", bg, navIconBgAnim),
+		animColorValue("tb-btn-ink", ink, navIconBgAnim),
+		animValue("tb-btn-fade", opacity, navIconFadeAnim)
 }
 
 // gradStop 是一条多停靠点线性渐变的停靠点（位置 0..1 + 颜色）。原版 CSS 里这类
@@ -957,9 +949,9 @@ var (
 // 缩到 0.94，悬停不上浮（与 .nav-icon-btn 的 pressPose 不同，后者悬停会上浮 1px）。
 func pressScale(b ui.Element) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if b.Pressed() {
+	if pressed(b, "theme.go:960") {
 		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-		b.AnimatePose(style.Transform{Scale: 0.94}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
+		animatePose(b, "theme.go:962", style.Transform{Scale: 0.94}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 	}
 }
 
@@ -978,13 +970,13 @@ func pressPoseScale(b ui.Element, scale float32) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case b.Pressed():
+	case pressed(b, "theme.go:981"):
 		pose = style.Transform{Scale: scale}
-	case b.Hovered():
+	case hovered(b, "theme.go:983"):
 		pose = style.Transform{Y: -1}
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	b.AnimatePose(pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
+	animatePose(b, "theme.go:987", pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
 }
 
 // navIconAnim 是 `.nav-icon-btn` 的**自身过渡参数**：
@@ -1017,7 +1009,7 @@ var (
 // 颜色**（曲线 t=0），而直接铺目标色会瞬时跳变。
 func navIconBgColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor("nav-icon-bg", target, navIconBgAnim)
+	return animColorValue("nav-icon-bg", target, navIconBgAnim)
 }
 
 // navIconBgTo 把 `.nav-icon-btn` 的底色过渡落到按钮上。target 是本帧该走的
@@ -1032,7 +1024,7 @@ var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
 // 过渡），与底色同理拆出纯函数便于测试。
 func navIconFadeValue(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return b.AnimateTo("nav-icon-opacity", target, navIconFadeAnim)
+	return animValue("nav-icon-opacity", target, navIconFadeAnim)
 }
 
 // navIconFade 是 `.nav-icon-btn` 的不透明度过渡：目标由常态度与是否禁用决定
@@ -1069,5 +1061,5 @@ var navIconPose = func(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	b.AnimatePose(navIconPoseFor(b.Pressed(), b.Hovered()), navIconAnim)
+	animatePose(b, "theme.go:1072", navIconPoseFor(pressed(b, "theme.go:1072"), hovered(b, "theme.go:1072")), navIconAnim)
 }

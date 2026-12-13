@@ -81,7 +81,7 @@ func topToolPose(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	b.AnimatePose(topToolPoseFor(b.Pressed(), b.Hovered()), navIconAnim)
+	animatePose(b, "toptool.go:84", topToolPoseFor(pressed(b, "toptool.go:84"), hovered(b, "toptool.go:84")), navIconAnim)
 }
 
 // topToolBgColor / topToolFadeValue / topToolBgTo / topToolFade 是
@@ -97,12 +97,12 @@ func topToolPose(b ui.Element) {
 // navIconFade）。
 func topToolBgColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor("top-tool-bg", target, navIconBgAnim)
+	return animColorValue("top-tool-bg", target, navIconBgAnim)
 }
 
 func topToolFadeValue(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return b.AnimateTo("top-tool-fade", target, navIconFadeAnim)
+	return animValue("top-tool-fade", target, navIconFadeAnim)
 }
 
 // topToolInkColor / topToolInk 是第三条非位移动画：`color 0.18s ease`
@@ -112,7 +112,7 @@ func topToolFadeValue(b ui.Element, target float32) float32 {
 // 而非瞬时」，var 便于无头测试冻结 / 反证。
 func topToolInkColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor("top-tool-ink", target, navIconBgAnim)
+	return animColorValue("top-tool-ink", target, navIconBgAnim)
 }
 
 var (
@@ -256,7 +256,7 @@ var navPressShadow = func(b ui.Element) ui.Element {
 // mygo 的投影是累加的，所以两态必须二选一（不能用「先铺常态再叠悬停」）。
 func avatarShadow(b ui.Element) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Hovered() {
+	if hovered(b, "toptool.go:259") {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.20)}))
 		return
@@ -270,9 +270,9 @@ func avatarShadow(b ui.Element) {
 // 头像键没有 :active 缩放，所以只上浮。
 func avatarLift(b ui.Element) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if !b.Hovered() {
+	if !hovered(b, "toptool.go:273") {
 		return
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	b.AnimatePose(style.Transform{Y: -1}, faceHoverAnim)
+	animatePose(b, "toptool.go:277", style.Transform{Y: -1}, faceHoverAnim)
 }

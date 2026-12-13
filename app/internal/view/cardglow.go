@@ -260,7 +260,7 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 		// 指针刚进入这张卡：把通道种到 0，整层从 0 渐显（AnimateTo 第一次
 		// 调用会直接返回目标值，不种就会「第一次悬停瞬亮、之后才渐显」）。
 		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-		box.Jump("card-glow", 0)
+		jumpAnim("card-glow", 0)
 	}
 	want := float32(0)
 	if hovered && !locked {
@@ -272,7 +272,7 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 		anim = ui.Animation{}
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	glow := box.AnimateTo("card-glow", want, anim)
+	glow := animValue("card-glow", want, anim)
 	if want == 0 && glow < 0.01 {
 		// 淡出结束：放掉这条记录，这张卡不再挂 Draw，也不再请帧。
 		a.cardGlowKey = ""

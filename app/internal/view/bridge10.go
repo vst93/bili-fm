@@ -1,0 +1,143 @@
+package view
+
+// 1.0 迁移桥：把 0.11 即时模式的「每帧读取交互状态 / 元素键动画」语义
+// 架在 1.0 的保留式引擎上。
+//
+// - Shell 每帧用 ui.Dynamic 重建（见 shell.go），所以视图体仍按帧运行；
+// - 交互状态（悬停 / 按下）由元素事件写入 App 级信号，视图体每帧读；
+// - 动画（原 el.AnimateTo / AnimateColor / AnimatePose / Jump）改为
+//   App 级 *ui.Animated / *ui.AnimatedColor 值，按 key 跨帧存活。
+//
+// 这些状态与 App 同寿命（窗口级），不进 Dynamic 的所有权。
+
+import (
+	"sync"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// interactionMu 保护 hovers / presses：事件回调与视图体都在主线程，
+// 但测试偶有跨 goroutine 读，锁一下更稳妥。
+var _ = sync.Mutex{}
+
+// interactionSig 返回按 key 跨帧存活的 bool 信号。
+func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Signal[bool] {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if *m == nil {
+		*m = map[string]*ui.Signal[bool]{}
+	}
+	s := (*m)[key]
+	if s == nil {
+		s = ui.NewSignal(false)
+		(*m)[key] = s
+	}
+	return s
+}
+
+// hovered 读元素 el 的悬停态（原 el.Hovered()）。首次调用时把 OnHover
+// 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
+func (a *App) hovered(el ui.Element, key string) bool {
+	s := a.interactionSig(&a.hovers, "h:"+key)
+	el.OnHover(func(in bool) { s.Set(in) })
+	return s.Get()
+}
+
+// pressed 读元素 el 的按下态（原 el.Pressed()）。
+func (a *App) pressed(el ui.Element, key string) bool {
+	s := a.interactionSig(&a.presses, "p:"+key)
+	el.OnPress(func(down bool) { s.Set(down) })
+	return s.Get()
+}
+
+// bridgeApp 是正在构建主窗视图的 App：给没有 App 接收者的 Theme 辅助
+// （headeraction.go 的 var 函数）取动画通道用。视图都在主线程构建，
+// 不会跨窗口并发改写；这些辅助也只服务主窗。
+var bridgeApp *App
+
+// 包级形态：视图代码统一走这些（bridgeApp 由 Shell 每帧设好）。
+func hovered(el ui.Element, key string) bool { return bridgeApp.hovered(el, key) }
+func pressed(el ui.Element, key string) bool { return bridgeApp.pressed(el, key) }
+
+func animValue(key string, target float32, anim ui.Animation) float32 {
+	return bridgeApp.animValue(key, target, anim)
+}
+
+func animColorValue(key string, target style.Color, anim ui.Animation) style.Color {
+	return bridgeApp.animColorValue(key, target, anim)
+}
+
+func animatePose(el ui.Element, key string, target style.Transform, anim ui.Animation) {
+	bridgeApp.animatePose(el, key, target, anim)
+}
+
+func jumpAnim(key string, v float32) { bridgeApp.jumpAnim(key, v) }
+
+// animValue 是原 el.AnimateTo(key, target, anim) 的跨帧等价：
+// 同一 key 的 *ui.Animated 只建一次，每帧 Set(target)（相等值时不动），
+// 返回本帧值。
+func (a *App) animValue(key string, target float32, anim ui.Animation) float32 {
+	a.bridgeMu.Lock()
+	if a.anims == nil {
+		a.anims = map[string]*ui.Animated{}
+	}
+	v := a.anims[key]
+	if v == nil {
+		v = ui.NewAnimated(target, anim)
+		a.anims[key] = v
+	}
+	a.bridgeMu.Unlock()
+	v.Set(target)
+	return v.Get()
+}
+
+// jumpAnim 是原 el.Jump(key, v)：把 key 的动画值直接落到 v。
+func (a *App) jumpAnim(key string, v float32) {
+	a.bridgeMu.Lock()
+	x := a.anims[key]
+	if x == nil {
+		x = ui.NewAnimated(v, ui.Animation{})
+		a.anims[key] = x
+	}
+	a.bridgeMu.Unlock()
+	x.Jump(v)
+}
+
+// animColorValue 是原 el.AnimateColor(key, target, anim) 的跨帧等价。
+func (a *App) animColorValue(key string, target style.Color, anim ui.Animation) style.Color {
+	a.bridgeMu.Lock()
+	if a.animsColor == nil {
+		a.animsColor = map[string]*ui.AnimatedColor{}
+	}
+	v := a.animsColor[key]
+	if v == nil {
+		v = ui.NewAnimatedColor(target, anim)
+		a.animsColor[key] = v
+	}
+	a.bridgeMu.Unlock()
+	v.Set(target)
+	return v.Get()
+}
+
+// animatePose 是原 el.AnimatePose(pose, anim)：逐字段跨帧动画后作为
+// s.Pose 应用到元素上。
+func (a *App) animatePose(el ui.Element, key string, target style.Transform, anim ui.Animation) {
+	t := style.Transform{
+		X:           animValue(key+"|x", target.X, anim),
+		Y:           animValue(key+"|y", target.Y, anim),
+		Scale:       animValue(key+"|scale", target.Scale, anim),
+		Rotate:      animValue(key+"|rotate", target.Rotate, anim),
+		ScaleX:      animValue(key+"|sx", target.ScaleX, anim),
+		ScaleY:      animValue(key+"|sy", target.ScaleY, anim),
+		RotateX:     animValue(key+"|rx", target.RotateX, anim),
+		RotateY:     animValue(key+"|ry", target.RotateY, anim),
+		SkewX:       animValue(key+"|kx", target.SkewX, anim),
+		SkewY:       animValue(key+"|ky", target.SkewY, anim),
+		Z:           animValue(key+"|z", target.Z, anim),
+		OriginX:     target.OriginX,
+		OriginY:     target.OriginY,
+		Perspective: target.Perspective,
+	}
+	el.Style(style.Pose(t))
+}

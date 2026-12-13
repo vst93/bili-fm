@@ -108,16 +108,13 @@ func (a *App) settingsMenu(anchor ui.Element) {
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-		panel.MinWidth(settingsMenuMinW).MaxHeight(settingsMenuMaxH(winH)).
-			Padding(settingsMenuPadY, 0).
-			Radius(settingsMenuRadius).Margin(settingsMenuGap, 0, 0, 0).
+		panel.Style(s.MinWidth(settingsMenuMinW), s.MaxHeight(settingsMenuMaxH(winH)), s.Padding(settingsMenuPadY, 0), s.Radius(settingsMenuRadius), s.Margin(settingsMenuGap, 0, 0, 0)).
 			// 材质：原版 #settings-menu 是 `background-color: var(--glass-bg)`
 			// （白 .24）+ `backdrop-filter: var(--liquid-blur)`（blur 20px）。
 			// 用 glass.Blur（只模糊）+ 自铺白 .24 才对得上；此前用 Regular
 			// 玻璃（glass.Glass{}）会把面板提亮 —— 实测面板右中比背景亮 +20.9
 			// 灰阶，原版白 .24 只值 +6，整块比原版白一档。
-			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).
-			Border(1, t.GlassBorder).
+			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).Style(s.BorderWidth(1), s.BorderColor(t.GlassBorder)).
 			// 原版 `#settings-menu { background-image: var(--glass-sheen-static)
 			// !important }`（globals.css:1928）：在玻璃底之上、条目之下再铺一层
 			// 「左上径向热点 + 170° 斜向洗光」。此前只画了玻璃材质，面板顶左比
@@ -126,10 +123,7 @@ func (a *App) settingsMenu(anchor ui.Element) {
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				paintGlassPanelFill(p, r, settingsMenuRadius, t.surface(t.Glass, "#18263a", 0.94))
 				paintBakedSheen(p, r, settingsMenuRadius, t.glassSheen())
-			}).
-			InsetShadow(0, 1, 1, 0, a.Theme.Highlight).
-			InsetShadow(0, -1, 1, 0, s.Hex("#0f172a").Alpha(0.06)).
-			Shadow(0, 18, 44, 0, s.Hex("#0f172a").Alpha(0.10))
+			}).Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: a.Theme.Highlight, Inset: true}), s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: s.Hex("#0f172a").Alpha(0.06), Inset: true}), s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 44, Spread: 0, Color: s.Hex("#0f172a").Alpha(0.10)}))
 		panel.Children(func() {
 			// 内容包进 ui.Scroll().Shrink(1)：面板被窗口高夹住时（矮窗），
 			// 剩下的部分在内部滚动，而不是被裁掉（v0.10.0 #1958 只夹外框，
@@ -154,7 +148,7 @@ func settingsMenuBody(a *App) {
 				Style(s.Width(s.Fill), s.Height(settingsItemH), s.Padding(0, settingsItemPadX), s.Justify(s.Start), s.Radius(0)).Label(label)
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-			bg, inset, scale := settingsItemPaint(a.Theme, item.Hovered(), item.Pressed())
+			bg, inset, scale := settingsItemPaint(a.Theme, hovered(item, "settingsmenu.go:157"), pressed(item, "settingsmenu.go:157"))
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			item.Style(s.Background(bg))
 			if inset {
@@ -167,7 +161,7 @@ func settingsMenuBody(a *App) {
 				p.Scale = scale
 			}
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			item.AnimatePose(p, ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut})
+			animatePose(item, "settingsmenu.go:170", p, ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut})
 			item.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(settingsItemInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(label).Style(s.FontSize(14), s.TextColor(a.Theme.text(settingsItemInk)))
@@ -246,7 +240,7 @@ func (a *App) incognitoToggle() {
 	// 完全一致），开启状态只改图标墨色（incognitoInk(true)）与图标 filled。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, b.Hovered(), b.Pressed(), false)
+	bg, ink, opacity, _ := titleBarButtonStyle(t, false, hovered(b, "settingsmenu.go:249"), pressed(b, "settingsmenu.go:249"), false)
 	// 隐身开启时用主题青（incognitoInk）取代标题栏通用的 --studio-blue，
 	// 与历史抽屉/设置菜单两颗开关的墨色一致（同一事实源）。
 	if a.Incognito {
@@ -259,10 +253,10 @@ func (a *App) incognitoToggle() {
 	// 三条土阴影（::after）与悬停聚光（::before）同标题栏小键；active 同样传
 	// false，避免开启态常驻一层高光（只保留悬停时的聚光）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, b.Hovered())
+	titleBarBtnHighlight(b, false, hovered(b, "settingsmenu.go:262"))
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(b.Pressed(), b.Hovered()); ok {
+	if l, ok := titleBarBtnLight(pressed(b, "settingsmenu.go:265"), hovered(b, "settingsmenu.go:265")); ok {
 		l.draw(b, RadiusSmall)
 	}
 	pressScale(b)
@@ -272,9 +266,14 @@ func (a *App) incognitoToggle() {
 		ui.Icon(pick(a.Incognito, iconMaskFilled, iconMask)).Style(s.Width(16), s.Height(16), s.TextColor(a.Theme.text(ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.ToggleIncognito != nil {
-		a.Act.ToggleIncognito()
-	}
+	b.OnClick(func() {
+
+		if a.Act.ToggleIncognito != nil {
+			a.Act.ToggleIncognito()
+
+		}
+
+	})
 }
 
 // settingsToggle 是设置菜单里的开关行：左侧标签，右侧和隐身开关同款的小轨道。
@@ -286,7 +285,7 @@ func (a *App) settingsToggle(label string, on bool, toggle func()) {
 		Role(ui.RoleSwitch).Checked(on)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, inset, scale := settingsItemPaint(a.Theme, item.Hovered(), item.Pressed())
+	bg, inset, scale := settingsItemPaint(a.Theme, hovered(item, "settingsmenu.go:289"), pressed(item, "settingsmenu.go:289"))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	item.Style(s.Background(bg))
 	if inset {
@@ -298,7 +297,7 @@ func (a *App) settingsToggle(label string, on bool, toggle func()) {
 		p.Scale = scale
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	item.AnimatePose(p, ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut})
+	animatePose(item, "settingsmenu.go:301", p, ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut})
 	item.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(a.Theme.text(settingsItemInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

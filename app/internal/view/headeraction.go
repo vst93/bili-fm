@@ -67,7 +67,7 @@ func headerStateOf(b ui.Element, selected bool) headerState {
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	st.Hovered, st.Pressed = b.Hovered(), b.Pressed()
+	st.Hovered, st.Pressed = hovered(b, "headeraction.go:70"), pressed(b, "headeraction.go:70")
 	return st
 }
 
@@ -223,7 +223,7 @@ var (
 			return target
 		}
 		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-		return b.AnimateColor(key, target, a)
+		return animColorValue(key, target, a)
 	}
 	headerLift = func(b ui.Element, key string, s shadowSpec, a ui.Animation) shadowSpec {
 		if reduceMotion() {
@@ -231,18 +231,18 @@ var (
 		}
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 		return shadowSpec{
-			X:      b.AnimateTo(key+"-x", s.X, a),
-			Y:      b.AnimateTo(key+"-y", s.Y, a),
-			Blur:   b.AnimateTo(key+"-blur", s.Blur, a),
-			Spread: b.AnimateTo(key+"-spread", s.Spread, a),
-			C:      b.AnimateColor(key+"-ink", s.C, a),
+			X:      animValue(key+"-x", s.X, a),
+			Y:      animValue(key+"-y", s.Y, a),
+			Blur:   animValue(key+"-blur", s.Blur, a),
+			Spread: animValue(key+"-spread", s.Spread, a),
+			C:      animColorValue(key+"-ink", s.C, a),
 		}
 	}
 	headerRimFade = func(b ui.Element, target float32, a ui.Animation) float32 {
 		if reduceMotion() {
 			return target
 		}
-		return b.AnimateTo("header-rim", target, a)
+		return animValue("header-rim", target, a)
 	}
 )
 
@@ -323,7 +323,7 @@ func (t Theme) headerPaintInto(b ui.Element, st headerState, p headerPaint, a ui
 			pose = style.Transform{Scale: headerPressScale}
 		}
 		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-		b.AnimatePose(pose, headerPressAnim)
+		animatePose(b, "headeraction.go:326", pose, headerPressAnim)
 	}
 	return focusOutline(b, radius, t.headerFocusRing())
 }

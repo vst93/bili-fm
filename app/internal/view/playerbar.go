@@ -374,10 +374,7 @@ func buttonSurface(b ui.Element, active, hovered bool, activeTint, hoverTint sty
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Style(style.Background(fill)).
-		Border(1, style.Hex("#ffffff").Alpha(0.55)).
-		InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.55)).
-		Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(0.045))
+	return b.Style(style.Background(fill), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.55)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.55), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.045)}))
 }
 
 // playerFadeAnim 是原版 `#player .player-button` 的
@@ -405,7 +402,7 @@ var playerFadeColor = func(b ui.Element, key string, target style.Color) style.C
 		return target
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor(key, target, playerFadeAnim)
+	return animColorValue(key, target, playerFadeAnim)
 }
 
 // 烟熏玻璃（深色）时段对播放栏按钮的调参，逐值取自原版 globals.css 的
@@ -498,9 +495,7 @@ func playerToolSurface(t Theme, key playerToolKey, b ui.Element, active, hovered
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b = b.Style(style.Background(playerFadeColor(b, "player-tool-bg", playerToolFill(t, active, hovered)))).
-		Border(1, playerFadeColor(b, "player-tool-border", playerToolBorder(t, key, active, hovered))).
-		InsetShadow(0, 1, 1, 0, playerToolInset(t, active, hovered))
+	b = b.Style(style.Background(playerFadeColor(b, "player-tool-bg", playerToolFill(t, active, hovered))), style.BorderWidth(1), style.BorderColor(playerFadeColor(b, "player-tool-border", playerToolBorder(t, key, active, hovered))), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: playerToolInset(t, active, hovered), Inset: true}))
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 3, Blur: 10, Spread: 0, Color: shadowInk.Alpha(.12)}))
@@ -514,8 +509,7 @@ func playerToolSurface(t Theme, key playerToolKey, b ui.Element, active, hovered
 		}
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: style.Hex("#bae6fd").Alpha(0.70), Inset: true})).
-			Shadow(0, 2, 8, 0, style.Hex("#0284c7").Alpha(0.14))
+		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: style.Hex("#bae6fd").Alpha(0.70), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.14)}))
 	}
 	if hovered {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -682,7 +676,7 @@ func volumeIconFor(muted bool) *ui.SVG {
 var playerMuteSurface = func(t Theme, b ui.Element, muted bool) ui.Element {
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		return t.darkControl(b, muted, b.Hovered())
+		return t.darkControl(b, muted, hovered(b, "playerbar.go:685"))
 	}
 	// 描边走 playerMuteBorder（它自己处理高对比 / 烟熏玻璃的覆写）。
 	border := playerMuteBorder(t, muted)
@@ -693,29 +687,20 @@ var playerMuteSurface = func(t Theme, b ui.Element, muted bool) ui.Element {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		return b.Style(style.Background(rtButtonFill(false))).
-			Border(1, border).
-			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.44)).
-			Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(0.045))
+		return b.Style(style.Background(rtButtonFill(false)), style.BorderWidth(1), style.BorderColor(border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.44), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.045)}))
 	}
 	if t.Dark {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		return b.Style(style.Background(style.Hex("#ffffff").Alpha(playerDarkFillA))).
-			Border(1, border).
-			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(playerDarkInsetA)).
-			Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(playerDarkShadowA))
+		return b.Style(style.Background(style.Hex("#ffffff").Alpha(playerDarkFillA)), style.BorderWidth(1), style.BorderColor(border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(playerDarkInsetA), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0f172a").Alpha(playerDarkShadowA)}))
 	}
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Style(style.Background(style.Hex("#ffffff").Alpha(0.22))).
-		Border(1, border).
-		InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.44)).
-		Shadow(0, 2, 7, 0, style.Hex("#0f172a").Alpha(0.045))
+	return b.Style(style.Background(style.Hex("#ffffff").Alpha(0.22)), style.BorderWidth(1), style.BorderColor(border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.44), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.045)}))
 }
 
 // playerMuteBorder 是静音键的描边：常态 slate .2、已静音 studio-blue .28；
@@ -783,7 +768,7 @@ func playerButtonPressPose(pressed bool) style.Transform {
 func playerPressPose(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	b.AnimatePose(playerButtonPressPose(b.Pressed()), playerButtonPressAnim)
+	animatePose(b, "playerbar.go:786", playerButtonPressPose(pressed(b, "playerbar.go:786")), playerButtonPressAnim)
 }
 
 // playerPressFill 是 `#player .player-button:active::before` 的底色
@@ -835,8 +820,7 @@ func playerPlaySurface(t Theme, b ui.Element, playing, hovered, pressed bool) ui
 	}
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b = b.Style(style.Background(playerPlayFill(t, playing, hovered))).
-		Border(1, playerPlayBorder(t, playing, hovered))
+	b = b.Style(style.Background(playerPlayFill(t, playing, hovered)), style.BorderWidth(1), style.BorderColor(playerPlayBorder(t, playing, hovered)))
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -846,32 +830,23 @@ func playerPlaySurface(t Theme, b ui.Element, playing, hovered, pressed bool) ui
 	case playing && hovered:
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.88), Inset: true})).
-			InsetShadow(0, -2, 5, 0, style.Hex("#0284c7").Alpha(0.12)).
-			Shadow(0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.06)).
-			Shadow(0, 5, 14, 0, style.Hex("#0284c7").Alpha(0.14))
+		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.88), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -2, Blur: 5, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.12), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: style.Hex("#0ea5e9").Alpha(0.06)}), style.Shadow(style.BoxShadow{X: 0, Y: 5, Blur: 14, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.14)}))
 	case hovered:
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.90), Inset: true})).
-			Shadow(0, 6, 16, 0, style.Hex("#0284c7").Alpha(0.18))
+		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.90), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.18)}))
 	case t.Dark:
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(playerPlayDarkInsetA), Inset: true})).
-			InsetShadow(0, -1, 1, 0, style.Hex("#0284c7").Alpha(0.08)).
-			Shadow(0, 4, 12, 0, style.Hex("#0f172a").Alpha(0.10))
+		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(playerPlayDarkInsetA), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.08), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.10)}))
 	case playing:
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.82), Inset: true})).
-			InsetShadow(0, -2, 4, 0, style.Hex("#0284c7").Alpha(0.10)).
-			Shadow(0, 4, 12, 0, style.Hex("#0284c7").Alpha(0.10))
+		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.82), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -2, Blur: 4, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.10), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.10)}))
 	default:
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.76), Inset: true})).
-			Shadow(0, 3, 10, 0, style.Hex("#0f172a").Alpha(0.06))
+		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.76), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 3, Blur: 10, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))
 	}
 }
 
@@ -2514,7 +2489,7 @@ func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale fl
 		Segs:         a.SponsorSegments,
 		Dur:          a.Dur,
 		ChapterMarks: marks,
-		Hovered:      s.Hovered(),
+		Hovered:      hovered(s, "playerbar.go:2517"),
 		Held:         held,
 		Dark:         a.Theme.Dark,
 		Colors:       rangeColorsFor(a.Theme),
@@ -2752,8 +2727,7 @@ var playerPopoverMaterial = func(t Theme, b ui.Element, border style.Color, veil
 	// 1px 描边两时段都画（浅色各用各的玻璃边、深色白 .2）；用不占布局的
 	// 内描环，倍速弹层高度由内容决定（加 .Border 会从 32 撑到 34）。
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	return b.Material(cssGlassLayer(blur, veil, nil, 1)).
-		InsetShadow(0, 0, 0, 1, border)
+	return b.Material(cssGlassLayer(blur, veil, nil, 1)).Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: border, Inset: true}))
 }
 
 // 音量 / 倍速弹层的**整面洗光**（原版弹层自己的 `background-image`）。两层弹层
@@ -2944,9 +2918,14 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if mute.Clicked() && a.Act.ToggleMute != nil {
-			a.Act.ToggleMute()
-		}
+		mute.OnClick(func() {
+
+			if a.Act.ToggleMute != nil {
+				a.Act.ToggleMute()
+
+			}
+
+		})
 
 		v := a.Volume
 		// 音量条就是原版 input.player-volume-slider：轨道/滑块的 CSS 与
@@ -2963,7 +2942,7 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			paintRangeBar(p, r, rangePaint{
 				Frac:    float32(v),
-				Hovered: sl.Hovered(),
+				Hovered: hovered(sl, "playerbar.go:2966"),
 				Held:    held,
 				Dark:    a.Theme.Dark,
 				Colors:  rangeColorsFor(a.Theme),
@@ -3066,9 +3045,9 @@ func (a *App) miniProgress() {
 
 	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	targetScale := rangeThumbScale(s.Hovered(), held)
+	targetScale := rangeThumbScale(hovered(s, "playerbar.go:3069"), held)
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	thumbScale := s.AnimateTo("mini-progress-thumb-scale", targetScale, thumbScaleAnim)
+	thumbScale := animValue("mini-progress-thumb-scale", targetScale, thumbScaleAnim)
 
 	frac := float32(a.SeekValue / hi)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -3149,7 +3128,7 @@ func (a *App) seekBubble(s ui.Element, dur float64) {
 	// PointerPosition 仍要调：它置 flagTrackPointer，框架才会在指针移动时
 	// 重画（胶囊要跟着指针走）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	over := s.Hovered()
+	over := hovered(s, "playerbar.go:3152")
 	show := over && dur > 0
 	w := s.Bounds().W
 	span := w - 2*timelineInset
@@ -3194,12 +3173,10 @@ func (a *App) seekBubble(s ui.Element, dur float64) {
 		}
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		box.Style(ui.LiveOpacity(box.AnimateTo("seek-bubble-fade", target, seekBubbleFadeAnim)))
+		box.Style(ui.LiveOpacity(animValue("seek-bubble-fade", target, seekBubbleFadeAnim)))
 		if label != "" {
 			box.Children(func() {
-				numericText(label).FontSize(seekBubbleFont).FontWeight(650).
-					Height(th).Translate(0, tsh).
-					TextColor(style.Hex("#0f172a"))
+				numericText(label).Style(style.FontSize(seekBubbleFont), style.FontWeight(650), style.Height(th), style.Translate(0, tsh), style.TextColor(style.Hex("#0f172a")))
 			})
 		}
 	})

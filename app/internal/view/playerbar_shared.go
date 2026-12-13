@@ -105,7 +105,7 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 	var skin *rangeSkin
 	if b.SkinFor != nil {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		sk := b.SkinFor(s.Hovered())
+		sk := b.SkinFor(hovered(s, "playerbar_shared.go:108"))
 		skin = &sk
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
@@ -117,11 +117,11 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		Segs:         b.Segments,
 		Dur:          b.Dur,
 		ChapterMarks: b.Chapters,
-		Hovered:      s.Hovered(),
+		Hovered:      hovered(s, "playerbar_shared.go:120"),
 		Held:         held,
 		Colors:       b.Colors,
 		Geom:         timelineGeom,
-		ThumbScale:   s.AnimateTo("player-thumb-scale", rangeThumbScale(s.Hovered(), held), thumbScaleAnim),
+		ThumbScale:   animValue("player-thumb-scale", rangeThumbScale(hovered(s, "playerbar_shared.go:124"), held), thumbScaleAnim),
 		Skin:         skin,
 	}
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -150,7 +150,7 @@ func (st *seekBubbleState) draw(s ui.Element, dur float64) {
 	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	px, _, _ := s.PointerPosition()
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	over := s.Hovered()
+	over := hovered(s, "playerbar_shared.go:153")
 	show := over && dur > 0
 	w := s.Bounds().W
 	span := w - 2*timelineInset
@@ -187,12 +187,10 @@ func (st *seekBubbleState) draw(s ui.Element, dur float64) {
 		}
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		box.Style(ui.LiveOpacity(box.AnimateTo("seek-bubble-fade", target, seekBubbleFadeAnim)))
+		box.Style(ui.LiveOpacity(animValue("seek-bubble-fade", target, seekBubbleFadeAnim)))
 		if label != "" {
 			box.Children(func() {
-				numericText(label).FontSize(seekBubbleFont).FontWeight(650).
-					Height(th).Translate(0, tsh).
-					TextColor(style.Hex("#0f172a"))
+				numericText(label).Style(style.FontSize(seekBubbleFont), style.FontWeight(650), style.Height(th), style.Translate(0, tsh), style.TextColor(style.Hex("#0f172a")))
 			})
 		}
 	})
@@ -396,10 +394,7 @@ type PlayerHeatBind struct {
 
 // playerTimeText 画一枚播放栏时间标签（主窗与视频窗同一份字号/字重/颜色）。
 func playerTimeText(t Theme, sec float64, size, width float32) {
-	numericText(fmtTime(sec)).FontSize(size).FontWeight(playerTimeWeight).
-		TextColor(playerTimeInk(t)).Width(width).Shrink(0).
-		LineHeight(18 / size).
-		TextAlign(style.Center).Center()
+	numericText(fmtTime(sec)).Style(style.FontSize(size), style.FontWeight(playerTimeWeight), style.TextColor(playerTimeInk(t)), style.Width(width)).Shrink(0).LineHeight(18 / size).TextAlign(style.Center).Center()
 }
 
 // playerTransportItems 画传输键：播放 + 下一集。视频窗的下一集没有目标
@@ -424,10 +419,10 @@ func playerTransportItems(b PlayerBarBind) {
 		disablePlayerButton(play, !b.HasSrc)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		playerPlaySurface(t, play, b.Playing, play.Hovered(), play.Pressed())
+		playerPlaySurface(t, play, b.Playing, hovered(play, "playerbar_shared.go:427"), pressed(play, "playerbar_shared.go:427"))
 		playerPressPose(play)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		playerRim(t, play, m.PlayR, false, sheenKindPlay, b.Playing, play.Hovered())
+		playerRim(t, play, m.PlayR, false, sheenKindPlay, b.Playing, hovered(play, "playerbar_shared.go:430"))
 		play.Children(func() {
 			if b.Busy != PlayerIdle {
 				// 一颗键里只放一个指示器：忙时是细圆环，闲时才是播放/暂停图标。
@@ -439,21 +434,25 @@ func playerTransportItems(b PlayerBarBind) {
 			}
 			ic := pick(b.Playing, iconPause, iconPlayOne)
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			ink := playerPlayInk(t, b.Playing, play.Hovered())
+			ink := playerPlayInk(t, b.Playing, hovered(play, "playerbar_shared.go:442"))
 			// TODO(mygo 1.0): .TextColor(playerFadeColor(play, "player-play-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			icon := ui.Icon(ic).Style(style.Width(playIconSize), style.Height(playIconSize), style.TextColor(playerFadeColor(play, "player-play-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc))).
-				Translate(0.5, 0)
+			icon := ui.Icon(ic).Style(style.Width(playIconSize), style.Height(playIconSize), style.TextColor(playerFadeColor(play, "player-play-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)), style.Translate(0.5, 0))
 			if !b.OnPanel {
 				// 玻璃播放栏才有这层白色压印；面板上它会让一颗键出现两层图标。
 				playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk)
 			}
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if play.Clicked() && b.OnPlay != nil {
-			b.OnPlay()
-		}
+		play.OnClick(func() {
+
+			if b.OnPlay != nil {
+				b.OnPlay()
+
+			}
+
+		})
 
 		if !b.ShowNext {
 			return
@@ -472,12 +471,12 @@ func playerTransportItems(b PlayerBarBind) {
 		disablePlayerButton(next, !b.CanNext)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		playerToolSurface(t, toolNext, next, false, next.Hovered(), next.Pressed())
+		playerToolSurface(t, toolNext, next, false, hovered(next, "playerbar_shared.go:475"), pressed(next, "playerbar_shared.go:475"))
 		playerPressPose(next)
 		playerRim(t, next, r, true, sheenKindStatic, false, false)
 		next.Children(func() {
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			ink := playerButtonInk(t, next.Hovered())
+			ink := playerButtonInk(t, hovered(next, "playerbar_shared.go:480"))
 			// TODO(mygo 1.0): .TextColor(playerFadeColor(next, "player-next-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.CanNext)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			icon := ui.Icon(iconNext).Style(style.Width(nextIconSize), style.Height(nextIconSize), style.TextColor(playerFadeColor(next, "player-next-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.CanNext)))
@@ -486,9 +485,14 @@ func playerTransportItems(b PlayerBarBind) {
 			}
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if next.Clicked() && b.CanNext && b.OnNext != nil {
-			b.OnNext()
-		}
+		next.OnClick(func() {
+
+			if b.CanNext && b.OnNext != nil {
+				b.OnNext()
+
+			}
+
+		})
 	})
 }
 
@@ -577,13 +581,13 @@ func playerFullScreenKey(b PlayerBarBind) {
 		Role(ui.RoleToggleButton).Label(tip).Tooltip(tip).Checked(fs.Full)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	playerToolSurface(t, toolFullScreen, btn, fs.Full, btn.Hovered(), btn.Pressed())
+	playerToolSurface(t, toolFullScreen, btn, fs.Full, hovered(btn, "playerbar_shared.go:580"), pressed(btn, "playerbar_shared.go:580"))
 	playerPressPose(btn)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	playerRim(t, btn, m.KeyR, true, sheenKindStatic, fs.Full, btn.Hovered())
+	playerRim(t, btn, m.KeyR, true, sheenKindStatic, fs.Full, hovered(btn, "playerbar_shared.go:583"))
 	btn.Children(func() {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ink := playerToolInk(t, toolFullScreen, fs.Full, btn.Hovered())
+		ink := playerToolInk(t, toolFullScreen, fs.Full, hovered(btn, "playerbar_shared.go:586"))
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-fullscreen-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		icon := ui.Icon(ic).Style(style.Width(fullScreenIconSize), style.Height(fullScreenIconSize), style.TextColor(playerFadeColor(btn, "player-fullscreen-ink", ink)))
 		if !b.OnPanel {
@@ -591,9 +595,14 @@ func playerFullScreenKey(b PlayerBarBind) {
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && fs.OnToggle != nil {
-		fs.OnToggle()
-	}
+	btn.OnClick(func() {
+
+		if fs.OnToggle != nil {
+			fs.OnToggle()
+
+		}
+
+	})
 }
 
 // playerVolumeKey 是音量列：点开音量弹层。与主窗播放栏同一颗键（尺寸 32、
@@ -609,14 +618,14 @@ func playerVolumeKey(b PlayerBarBind) {
 	disablePlayerButton(btn, !b.HasSrc)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	playerToolSurface(t, toolVolume, btn, b.ShowVolume, btn.Hovered(), btn.Pressed())
+	playerToolSurface(t, toolVolume, btn, b.ShowVolume, hovered(btn, "playerbar_shared.go:612"), pressed(btn, "playerbar_shared.go:612"))
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	muted := set.Muted || set.Volume <= 0
 	btn.Children(func() {
 		ic := volumeIconFor(muted)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ink := playerToolInk(t, toolVolume, b.ShowVolume, btn.Hovered())
+		ink := playerToolInk(t, toolVolume, b.ShowVolume, hovered(btn, "playerbar_shared.go:619"))
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-volume-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		icon := ui.Icon(ic).Style(style.Width(volumeIconSize), style.Height(volumeIconSize), style.TextColor(playerFadeColor(btn, "player-volume-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)))
@@ -625,9 +634,14 @@ func playerVolumeKey(b PlayerBarBind) {
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && b.OnVolumeKey != nil {
-		b.OnVolumeKey()
-	}
+	btn.OnClick(func() {
+
+		if b.OnVolumeKey != nil {
+			b.OnVolumeKey()
+
+		}
+
+	})
 }
 
 // playerSpeedKey 是倍速列：显示当前倍速，点开档位菜单。宽度取令牌的
@@ -644,19 +658,23 @@ func playerSpeedKey(b PlayerBarBind) {
 	disablePlayerButton(btn, !b.HasSrc)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	playerToolSurface(t, toolSpeed, btn, b.ShowSpeed, btn.Hovered(), btn.Pressed())
+	playerToolSurface(t, toolSpeed, btn, b.ShowSpeed, hovered(btn, "playerbar_shared.go:647"), pressed(btn, "playerbar_shared.go:647"))
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	btn.Children(func() {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ink := playerToolInk(t, toolSpeed, b.ShowSpeed, btn.Hovered())
-		numericText(speedLabel(set.Speed)).FontSize(11).FontWeight(700).
-			TextColor(playerFadeColor(btn, "player-speed-ink", ink))
+		ink := playerToolInk(t, toolSpeed, b.ShowSpeed, hovered(btn, "playerbar_shared.go:652"))
+		numericText(speedLabel(set.Speed)).Style(style.FontSize(11), style.FontWeight(700), style.TextColor(playerFadeColor(btn, "player-speed-ink", ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if btn.Clicked() && b.OnSpeedKey != nil {
-		b.OnSpeedKey()
-	}
+	btn.OnClick(func() {
+
+		if b.OnSpeedKey != nil {
+			b.OnSpeedKey()
+
+		}
+
+	})
 }
 
 // playerEQKey 是第 7 列（34px）：音量均衡开关。只在主窗出现（视频窗的
@@ -675,12 +693,12 @@ func playerEQKey(b PlayerBarBind) {
 	disablePlayerButton(btn, !b.HasSrc)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	playerToolSurface(t, toolEq, btn, on, btn.Hovered(), btn.Pressed())
+	playerToolSurface(t, toolEq, btn, on, hovered(btn, "playerbar_shared.go:678"), pressed(btn, "playerbar_shared.go:678"))
 	playerPressPose(btn)
 	playerRim(t, btn, m.KeyR, true, sheenKindStatic, false, false)
 	btn.Children(func() {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ink := playerToolInk(t, toolEq, on, btn.Hovered())
+		ink := playerToolInk(t, toolEq, on, hovered(btn, "playerbar_shared.go:683"))
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-eq-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		icon := ui.Icon(iconEQ).Style(style.Width(eqIconSize), style.Height(eqIconSize), style.TextColor(playerFadeColor(btn, "player-eq-ink", ink)), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)))
@@ -743,11 +761,7 @@ func playerSpeedPopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Elem
 	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
-	panel = panel.AttachTo(anchor, style.AnchorLeft, style.AnchorRight).
-		Margin(0, speedPopoverEdgeGap, 0, 0).
-		Padding(4).Gap(2).Radius(speedPopoverRadius).
-		Shadow(0, pick[float32](t.Dark, 10, 8), 24, 0, style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))).
-		AlignItems(style.Center)
+	panel = panel.AttachTo(anchor, style.AnchorLeft, style.AnchorRight).Style(style.Margin(0, speedPopoverEdgeGap, 0, 0), style.Padding(4), style.Gap(2), style.Radius(speedPopoverRadius), style.Shadow(style.BoxShadow{X: 0, Y: pick[float32](t.Dark, 10, 8), Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))})).AlignItems(style.Center)
 	panel = playerPopoverMaterial(t, panel,
 		playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72)),
 		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.82)), speedPopoverBlur)
@@ -802,13 +816,12 @@ func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func())
 	case active:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(t.Blue.Alpha(0.16)))
-	case b.Hovered():
+	case hovered(b, "playerbar_shared.go:805"):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(t.Blue.Alpha(0.10)))
 	}
 	b.Children(func() {
-		numericText(speedLabel(opt)).FontSize(11).FontWeight(650).
-			TextColor(pick(active, t.Blue, playerSpeedOptionInk(t)))
+		numericText(speedLabel(opt)).Style(style.FontSize(11), style.FontWeight(650), style.TextColor(pick(active, t.Blue, playerSpeedOptionInk(t))))
 	})
 	b.OnClick(func() {
 		onPick()
@@ -865,7 +878,7 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			paintRangeBar(p, r, rangePaint{
 				Frac:    float32(v),
-				Hovered: sl.Hovered(),
+				Hovered: hovered(sl, "playerbar_shared.go:868"),
 				Held:    drag,
 				Dark:    t.Dark,
 				Colors:  rangeColorsFor(t),

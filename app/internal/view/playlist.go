@@ -102,9 +102,14 @@ func (a *App) playModeButton() {
 		ui.Icon(ic).Style(style.Width(18), style.Height(18), style.TextColor(a.Theme.text(playModeIconInk(a.PlayMode))))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.CyclePlayMode != nil {
-		a.Act.CyclePlayMode()
-	}
+	b.OnClick(func() {
+
+		if a.Act.CyclePlayMode != nil {
+			a.Act.CyclePlayMode()
+
+		}
+
+	})
 }
 
 // playlistBody 画记录列表。
@@ -565,7 +570,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	row.Style(ui.LiveOpacity(playlistRowOpacity(selfDragging)))
 
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	rowHovered := !locked && row.Hovered()
+	rowHovered := !locked && hovered(row, "playlist.go:568")
 	if rowHovered {
 		a.hoverChannels.Add(1)
 	}
@@ -575,18 +580,18 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 第一次悬停会瞬亮（见 cardglow.go 里同一处坑）。渐隐结束后把通道钉回 0，
 	// 下一次悬停才是从 0 起跳。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	rest := playlistRowPaint(current, false, dragOver, row.Pressed())
+	rest := playlistRowPaint(current, false, dragOver, pressed(row, "playlist.go:578"))
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	hover := playlistRowPaint(current, true, dragOver, row.Pressed())
+	hover := playlistRowPaint(current, true, dragOver, pressed(row, "playlist.go:580"))
 	target := float32(0)
 	if rowHovered {
 		target = 1
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	k := row.AnimateTo("pl-row-hover", target, playlistRowHoverAnim)
+	k := animValue("pl-row-hover", target, playlistRowHoverAnim)
 	if target == 0 && k < 0.01 {
 		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-		k = row.Jump("pl-row-hover", 0)
+		k = jumpAnim("pl-row-hover", 0)
 	}
 	p := playlistRowPaintAt(rest, hover, k)
 	if a.Theme.Mode == "dark" {
@@ -598,7 +603,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 			p.From, p.Border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
 		}
 		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		if row.Pressed() {
+		if pressed(row, "playlist.go:601") {
 			p.From = t.GlassActive
 		}
 	}
@@ -634,11 +639,11 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 原版 .group:active / .playlist-current:active 的按压缩放（松开回位）。
 	pose := style.Transform{}
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if row.Pressed() {
+	if pressed(row, "playlist.go:637") {
 		pose = style.Transform{Scale: 0.985}
 	}
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	row.AnimatePose(pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
+	animatePose(row, "playlist.go:641", pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
 	// 定位已交给 playlistBody 的 ListState.ScrollTo（屏外的行不构建，
 	// 行自己的 ScrollIntoView 对虚拟列表无效）。
 
@@ -727,9 +732,14 @@ func (a *App) playlistRow(index int, item PlayItem) {
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if row.Clicked() && a.Act.PlayPlaylist != nil {
-		a.Act.PlayPlaylist(a.PlaylistTab, index)
-	}
+	row.OnClick(func() {
+
+		if a.Act.PlayPlaylist != nil {
+			a.Act.PlayPlaylist(a.PlaylistTab, index)
+
+		}
+
+	})
 	// 放下：把被拖的记录插到这一行的位置。
 	if dropped && editable && a.Act.ReorderPlaylist != nil {
 		from := -1
@@ -753,7 +763,7 @@ func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opac
 	b := ui.ButtonBase().Key(key).Style(style.Width(26), style.Height(26), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Hovered() {
+	if hovered(b, "playlist.go:756") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(t.GlassActive))
 	} else {
@@ -762,7 +772,7 @@ func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opac
 	}
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	b.Style(ui.LiveOpacity(b.AnimateTo("pl-del-fade", opacity, playlistDeleteFadeAnim)))
+	b.Style(ui.LiveOpacity(animValue("pl-del-fade", opacity, playlistDeleteFadeAnim)))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(ink)))

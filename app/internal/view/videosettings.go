@@ -76,22 +76,14 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-		panel.Style(style.Width(panelW), style.MaxHeight(videoSettingsMaxH(h))).
-			Margin(videoPanelGap, 0, 0, 0).
-			Padding(videoPanelPadY, videoPanelPadX).
-			Radius(videoPanelRadius).Gap(videoPanelGap).
+		panel.Style(style.Width(panelW), style.MaxHeight(videoSettingsMaxH(h)), style.Margin(videoPanelGap, 0, 0, 0), style.Padding(videoPanelPadY, videoPanelPadX), style.Radius(videoPanelRadius), style.Gap(videoPanelGap)).
 			// 材质与主窗设置下拉 / 合作 UP 主面板同一块玻璃：只模糊，再自铺
 			// 一层面板底（深色外观是 #18263a .94，浅色是 Theme.Glass），最后
 			// 铺静态洗光。视频画面明暗不可控，所以底比普通弹层更实一档。
-			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).
-			Border(1, t.GlassBorder).
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				paintGlassPanelFill(p, r, videoPanelRadius, t.surface(t.Glass, "#18263a", 0.94))
-				paintBakedSheen(p, r, videoPanelRadius, t.glassSheen())
-			}).
-			InsetShadow(0, 1, 1, 0, t.Highlight).
-			InsetShadow(0, -1, 1, 0, style.Hex("#0f172a").Alpha(0.06)).
-			Shadow(0, 18, 44, 0, style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.42, 0.10)))
+			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).Style(style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 44, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.42, 0.10))})).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintGlassPanelFill(p, r, videoPanelRadius, t.surface(t.Glass, "#18263a", 0.94))
+			paintBakedSheen(p, r, videoPanelRadius, t.glassSheen())
+		})
 		panel.Children(func() {
 			// 固定头部：标题 + 关闭键。滚动区在它下面，滚不到它。
 			ui.Row().Style(style.Width(style.Fill), style.Height(videoSettingsHeadH), style.Align(style.Center), style.Gap(videoGap)).
@@ -208,10 +200,10 @@ func videoSettingsToggle(t Theme, key, label, tip string, on bool, toggle func()
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case row.Pressed():
+	case pressed(row, "videosettings.go:211"):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(t.Ink.Alpha(0.08)))
-	case row.Hovered():
+	case hovered(row, "videosettings.go:214"):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(t.Ink.Alpha(0.04)))
 	}
@@ -257,18 +249,18 @@ func settingsChoices(t Theme, key, title string, choices []settingsChoice) {
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 				switch {
-				case ch.On && b.Hovered():
+				case ch.On && hovered(b, "videosettings.go:260"):
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(t.Blue.Alpha(0.22))
+					b.Style(style.Background(t.Blue.Alpha(0.22)))
 				case ch.On:
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(t.Blue.Alpha(0.14))
-				case b.Pressed():
+					b.Style(style.Background(t.Blue.Alpha(0.14)))
+				case pressed(b, "videosettings.go:266"):
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(t.Ink.Alpha(0.10))
-				case b.Hovered():
+					b.Style(style.Background(t.Ink.Alpha(0.10)))
+				case hovered(b, "videosettings.go:269"):
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(t.Ink.Alpha(0.06))
+					b.Style(style.Background(t.Ink.Alpha(0.06)))
 				}
 				b.Children(func() {
 					// TODO(mygo 1.0): .TextColor(pick(ch.On, t.Blue, ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

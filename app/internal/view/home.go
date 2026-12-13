@@ -93,7 +93,7 @@ func (a *App) searchBar(l homeLayout) {
 		// 原版 box-shadow 走 --liquid-shadow / --liquid-shadow-lifted 二选一（
 		// mygo 的 Shadow 累加，见 searchPillShadows）。
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		applyShadows(pill, searchPillShadows(pill.Hovered()))
+		applyShadows(pill, searchPillShadows(hovered(pill, "home.go:96")))
 		pill.Children(func() {
 			a.searchField()
 			a.sectionButtons()
@@ -124,9 +124,7 @@ func (a *App) searchField() {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		slot.Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40))).
-			Background(style.Hex("#ffffff").Alpha(0.05)).
-			Shadow(0, 0, 0, 2, style.Hex("#0ea5e9").Alpha(0.14))
+		slot.Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)), style.Background(style.Hex("#ffffff").Alpha(0.05)), style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2, Color: style.Hex("#0ea5e9").Alpha(0.14)}))
 	}
 	var in ui.Element
 	slot.Children(func() {
@@ -148,11 +146,11 @@ func (a *App) searchField() {
 		// `:hover`）。原生版不再借框架的 Disabled（见下面的说明），所以显式把「按下」
 		// 这一路在搜索中掐掉。
 		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		pressed := submit.Pressed() && !searching
+		pressed := pressed(submit, "home.go:151") && !searching
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		sub := topToolStyleFor(topToolSubmit, submit.Hovered(), pressed)
+		sub := topToolStyleFor(topToolSubmit, hovered(submit, "home.go:153"), pressed)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		sub = a.Theme.topTool(sub, false, submit.Hovered(), pressed)
+		sub = a.Theme.topTool(sub, false, hovered(submit, "home.go:155"), pressed)
 		topToolBgTo(submit, sub.Bg)
 		topToolFade(submit, sub.Opacity)
 		a.Theme.topToolLighting(submit, topToolSubmit, false, pressed, !searching)
@@ -176,16 +174,26 @@ func (a *App) searchField() {
 			}
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if submit.Clicked() && !searching {
-			a.runSearch()
-		}
+		submit.OnClick(func() {
+
+			if !searching {
+				a.runSearch()
+
+			}
+
+		})
 	})
 	// 点内腔任意处都聚焦到输入框（原版是 HeroUI Input 自己的行为）。
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if slot.Clicked() && in.Valid() {
-		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-		in.Focus()
-	}
+	slot.OnClick(func() {
+
+		if in.Valid() {
+			// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
+			in.Focus()
+
+		}
+
+	})
 }
 
 // openSearchDock 重新打开上一次搜索结果。已初始化（含空结果）与在途请求
@@ -234,16 +242,16 @@ func (a *App) sectionButton(key, label string, ic *ui.SVG) {
 	// 0.16s 淡入（topToolBgTo / topToolInk / topToolFade），不是瞬时切换。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	s := topToolStyleFor(topToolEntry, b.Hovered(), b.Pressed())
+	s := topToolStyleFor(topToolEntry, hovered(b, "home.go:237"), pressed(b, "home.go:237"))
 	selected := a.Drawer == key
 	b.Expanded(selected)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	s = a.Theme.topTool(s, selected, b.Hovered(), b.Pressed())
+	s = a.Theme.topTool(s, selected, hovered(b, "home.go:242"), pressed(b, "home.go:242"))
 	topToolBgTo(b, s.Bg)
 	topToolFade(b, s.Opacity)
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	a.Theme.topToolLighting(b, topToolEntry, selected, b.Pressed(), true)
+	a.Theme.topToolLighting(b, topToolEntry, selected, pressed(b, "home.go:246"), true)
 	topToolPose(b)
 	b.Children(func() { topToolInk(ui.Icon(ic).Style(style.Width(18), style.Height(18)), s.Ink) })
 	// 原版 `.top-tool-btn:focus-visible`：`outline: 2px solid rgba(14,165,233,.45);
@@ -329,9 +337,14 @@ func (a *App) userButton() {
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.Login != nil {
-		a.Act.Login()
-	}
+	b.OnClick(func() {
+
+		if a.Act.Login != nil {
+			a.Act.Login()
+
+		}
+
+	})
 	// 原版 `.home-user-button:focus-visible`：`outline: 2px solid
 	// var(--studio-blue); outline-offset: 3px`。
 	focusOutline(b, RadiusPill, focusStudioWide)
@@ -390,7 +403,7 @@ func (a *App) coverDisc(side float32) {
 		// 唱片整体比方形封面高 9px。
 		// 原版 .cover-mode-toggle 默认 opacity:0，.cover-shell:hover 才显形。
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		shellHovered := shell.Hovered()
+		shellHovered := hovered(shell, "home.go:393")
 		shell.Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.CoverMode == "square" {
@@ -403,17 +416,21 @@ func (a *App) coverDisc(side float32) {
 					Label(pick(a.Playing, "暂停", "播放"))
 				// 方形封面只有常态 / 悬停两态（原版没有 .cover-square.is-playing）。
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				cs := coverSurfaceFor(false, sq.Hovered())
+				cs := coverSurfaceFor(false, hovered(sq, "home.go:406"))
 				dy, blur, outer, inset := coverShadowAnim(sq, cs)
 				// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 				// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-				sq.InsetShadow(0, 0, 0, 1, inset).
-					Shadow(0, dy, blur, 0, outer)
+				sq.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: dy, Blur: blur, Spread: 0, Color: outer}))
 				sq.Children(func() { a.coverOrLogo() })
 				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if sq.Clicked() && a.Act.TogglePlay != nil {
-					a.Act.TogglePlay()
-				}
+				sq.OnClick(func() {
+
+					if a.Act.TogglePlay != nil {
+						a.Act.TogglePlay()
+
+					}
+
+				})
 			} else {
 				// 外圈玻璃环（原版 .cover-shell::before）：inset 3% →
 				// 292 × 0.94 ≈ 274，1px 白边 + 柔和投影；唱片 263 居中其内。
@@ -435,12 +452,11 @@ func (a *App) coverDisc(side float32) {
 					// 蓝色光晕。之前只画了内侧 1px 白线，唱片像平贴在玻璃环里，
 					// 播放时也没有那圈蓝光。
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					cs := coverSurfaceFor(a.Playing, disc.Hovered())
+					cs := coverSurfaceFor(a.Playing, hovered(disc, "home.go:438"))
 					dy, blur, outer, inset := coverShadowAnim(disc, cs)
 					// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 					// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-					disc.InsetShadow(0, 0, 0, 1, inset).
-						Shadow(0, dy, blur, 0, outer)
+					disc.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: dy, Blur: blur, Spread: 0, Color: outer}))
 					disc.Children(func() {
 						// 唱片：播放时 22s 一圈（原版 #video-cover.record-disc）。
 						//
@@ -468,14 +484,19 @@ func (a *App) coverDisc(side float32) {
 							}
 							img := a.coverImage()
 							// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-							img.AnimatePose(style.Transform{Rotate: discTargetAngle(reduce, a.Playing, a.discAngle)},
+							animatePose(img, "home.go:471", style.Transform{Rotate: discTargetAngle(reduce, a.Playing, a.discAngle)},
 								ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
 						}
 					})
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if disc.Clicked() && a.Act.TogglePlay != nil {
-						a.Act.TogglePlay()
-					}
+					disc.OnClick(func() {
+
+						if a.Act.TogglePlay != nil {
+							a.Act.TogglePlay()
+
+						}
+
+					})
 				})
 			}
 
@@ -496,7 +517,7 @@ func (a *App) coverDisc(side float32) {
 			}
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-			group.Style(ui.LiveOpacity(group.AnimateTo("cover-toggles", target,
+			group.Style(ui.LiveOpacity(animValue("cover-toggles", target,
 				ui.Animation{Duration: 200 * time.Millisecond}))).Children(func() {
 				appearanceAnchor = a.appearanceButton()
 				// tooltip 文案与原版一致（碟片/封面模式、封面背景、高级质感）。
@@ -558,11 +579,11 @@ type coverSurface struct {
 func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, inset style.Color) {
 	anim := ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.25, 0.5, 0.25, 1)}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	dy = el.AnimateTo("shadow-y", cs.Dy, anim)
-	blur = el.AnimateTo("shadow-blur", cs.Blur, anim)
+	dy = animValue("shadow-y", cs.Dy, anim)
+	blur = animValue("shadow-blur", cs.Blur, anim)
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	outer = el.AnimateColor("shadow-color", cs.Outer, anim)
-	inset = el.AnimateColor("inset-shadow", cs.Inset, anim)
+	outer = animColorValue("shadow-color", cs.Outer, anim)
+	inset = animColorValue("inset-shadow", cs.Inset, anim)
 	return
 }
 
@@ -663,11 +684,11 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 		b.Role(ui.RoleToggleButton).Checked(active)
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	bg, border, ink := coverToggleStyle(active, b.Hovered())
+	bg, border, ink := coverToggleStyle(active, hovered(b, "home.go:666"))
 	if a.Theme.Mode == "dark" {
 		bg, border, ink = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Muted
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if active || b.Hovered() {
+		if active || hovered(b, "home.go:670") {
 			bg, ink = a.Theme.GlassHover, a.Theme.Blue
 		}
 	}
@@ -677,8 +698,7 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Style(style.Background(b.AnimateColor("bg", bg, coverToggleAnim))).
-		Border(1, border)
+	b.Style(style.Background(animColorValue("bg", bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(14), style.Height(14), style.TextColor(a.Theme.text(ink)))
@@ -955,7 +975,7 @@ func (a *App) videoInfoHead() {
 				// 头像也是正圆：四角不该点开 UP 空间（mygo 0.8.0 的 HitTest）。
 				HitTest(circleHitTest)
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			paint := ownerFacePaintFor(face.Hovered())
+			paint := ownerFacePaintFor(hovered(face, "home.go:958"))
 			// 原版 `#video-owner-face:focus-visible`：`outline: none`，改用
 			// `box-shadow: 0 0 0 2px var(--studio-blue), 0 4px 12px 墨 .1`
 			// （注释里说是因为 #video-info overflow:hidden 会把 outline 裁掉，
@@ -971,7 +991,7 @@ func (a *App) videoInfoHead() {
 			// transform 0.18s ease`：悬停 scale(1.06) 走 180ms 曲线。之前用
 			// ui.Snappy（500ms 弹簧），比原版慢近三倍，悬停放大/回落显得黏。
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			face.AnimatePose(style.Transform{Scale: paint.Scale}, faceHoverAnim)
+			animatePose(face, "home.go:974", style.Transform{Scale: paint.Scale}, faceHoverAnim)
 			face.Children(func() {
 				// UP 头像与登录头像同理：主区右栏一直可见，别被抽屉封面挤走。
 				a.Images.Retain(a.ownerFace(), imagecache.WidthAvatar)
@@ -1014,7 +1034,7 @@ func (a *App) videoInfoHead() {
 						// TODO(mygo 1.0): .Height(nh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Padding(nsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						ui.Text(a.ownerName()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(a.Theme.text(pick(name.Hovered(), style.Hex("#0284c7"), style.Hex("#334155")))), style.SingleLine(true), style.MaxWidth(240), style.Height(nh), style.Padding(nsh, 0, 0, 0))
+						ui.Text(a.ownerName()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(a.Theme.text(pick(hovered(name, "home.go:1017"), style.Hex("#0284c7"), style.Hex("#334155")))), style.SingleLine(true), style.MaxWidth(240), style.Height(nh), style.Padding(nsh, 0, 0, 0))
 					})
 					name.OnClick(func() {
 						a.openUp()
@@ -1639,9 +1659,9 @@ func (a *App) statButton(spec statSpec) {
 	// 悬停 ::after 内高光；按下时它归零、换成 :active 的内压阴影。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Pressed() {
+	if pressed(b, "home.go:1642") {
 		a.Theme.navIconPress(b)
-	} else if b.Hovered() {
+	} else if hovered(b, "home.go:1644") {
 		a.Theme.navIconHover(b)
 	}
 	b.Children(func() {
@@ -1666,17 +1686,18 @@ func (a *App) statButton(spec statSpec) {
 				valueInk = style.Hex("#475569")
 			}
 			valueInk = a.Theme.text(valueInk)
-			numericText(spec.Count).FontSize(9).FontWeight(statCountWeight).TextColor(valueInk).
-				Style(ui.LiveOpacity(navIconStatValueOpacity(spec.Off))).
-				SingleLine().
-				Height(statCountBoxH).Translate(0, statCountShift).
-				Attach(style.AnchorBottom, style.AnchorTop).Top(1)
+			numericText(spec.Count).Style(style.FontSize(9), style.FontWeight(statCountWeight), style.TextColor(valueInk), ui.LiveOpacity(navIconStatValueOpacity(spec.Off)), style.Height(statCountBoxH), style.Translate(0, statCountShift)).SingleLine().Attach(style.AnchorBottom, style.AnchorTop).Top(1)
 		}
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && spec.OnClick != nil {
-		spec.OnClick()
-	}
+	b.OnClick(func() {
+
+		if spec.OnClick != nil {
+			spec.OnClick()
+
+		}
+
+	})
 }
 
 // disableNav 把按钮设成原版 `.nav-icon-btn:disabled` 的样子：禁用 +
@@ -1716,7 +1737,7 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 	bg := pressFeedback(b, style.Transparent, t.GlassHover, t.GlassActive)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if active && !b.Hovered() && !b.Pressed() {
+	if active && !hovered(b, "home.go:1719") && !pressed(b, "home.go:1719") {
 		bg = t.GlassActive
 	}
 	navIconBgTo(b, bg)
@@ -1729,9 +1750,9 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 	// 悬停叠 ::after 内高光（原版不是描边）；按下换成 :active 的内压阴影。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Pressed() {
+	if pressed(b, "home.go:1732") {
 		t.navIconPress(b)
-	} else if b.Hovered() {
+	} else if hovered(b, "home.go:1734") {
 		t.navIconHover(b)
 	}
 	if ink == (style.Color{}) {
@@ -1742,9 +1763,14 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 		ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(a.Theme.text(ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && fn != nil {
-		fn()
-	}
+	b.OnClick(func() {
+
+		if fn != nil {
+			fn()
+
+		}
+
+	})
 	return b
 }
 
@@ -1762,16 +1788,16 @@ func (a *App) radioContentButton(off bool) {
 	bg := pressFeedback(b, style.Transparent, t.GlassHover, t.GlassActive)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if a.RadioOn && !b.Hovered() && !b.Pressed() {
+	if a.RadioOn && !hovered(b, "home.go:1765") && !pressed(b, "home.go:1765") {
 		bg = t.GlassActive
 	}
 	navIconBgTo(b, bg)
 	t.navIconLighting(b, ContentIconR)
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Pressed() {
+	if pressed(b, "home.go:1772") {
 		t.navIconPress(b)
-	} else if b.Hovered() {
+	} else if hovered(b, "home.go:1774") {
 		t.navIconHover(b)
 	}
 	b.Children(func() {
@@ -1783,9 +1809,14 @@ func (a *App) radioContentButton(off bool) {
 		ui.Icon(iconSparkles).Style(style.Width(iconOpticalSize), style.Height(iconOpticalSize), style.TextColor(a.Theme.text(ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.ToggleRadio != nil {
-		a.Act.ToggleRadio()
-	}
+	b.OnClick(func() {
+
+		if a.Act.ToggleRadio != nil {
+			a.Act.ToggleRadio()
+
+		}
+
+	})
 }
 
 // inkButton 同 iconButton，ink 非零时用它做图标颜色（原版部分按钮是蓝色）。
@@ -1812,9 +1843,9 @@ func (a *App) inkButton(key, label string, ic *ui.SVG, size float32, ink style.C
 	// 悬停叠 ::after 内高光（原版不是描边）；按下换成 :active 的内压阴影。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Pressed() {
+	if pressed(b, "home.go:1815") {
 		t.navIconPress(b)
-	} else if b.Hovered() {
+	} else if hovered(b, "home.go:1817") {
 		t.navIconHover(b)
 	}
 	b.Children(func() {
@@ -1822,9 +1853,14 @@ func (a *App) inkButton(key, label string, ic *ui.SVG, size float32, ink style.C
 		ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(a.Theme.text(textInk)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && fn != nil {
-		fn()
-	}
+	b.OnClick(func() {
+
+		if fn != nil {
+			fn()
+
+		}
+
+	})
 	return b
 }
 

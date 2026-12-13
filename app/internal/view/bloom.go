@@ -277,10 +277,10 @@ func (a *App) lightField() {
 		a.bloomPrev, a.bloomPrevSize = a.bloomBmp, a.bloomSize
 		a.bloomBmp = nil
 		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-		box.Jump(lightFadeKey, 0)
+		jumpAnim(lightFadeKey, 0)
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	k := box.AnimateTo(lightFadeKey, 1, lightFieldFadeAnim)
+	k := animValue(lightFadeKey, 1, lightFieldFadeAnim)
 	factor := a.Theme.backgroundOpacity()
 	if a.Theme.Mode == "dark" {
 		factor *= 0.08

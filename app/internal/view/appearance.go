@@ -57,7 +57,7 @@ func (t Theme) darkControl(b ui.Element, active, hovered bool) ui.Element {
 		fill, border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
 	}
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if b.Pressed() {
+	if pressed(b, "appearance.go:60") {
 		fill = t.GlassActive
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -212,7 +212,7 @@ func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if pressed {
 			navPressShadow(b)
-		} else if b.Hovered() {
+		} else if hovered(b, "appearance.go:215") {
 			topToolHoverHighlight(b, kind)
 		}
 		return
@@ -222,14 +222,14 @@ func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed
 		target = .065
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if interactive && b.Hovered() {
+	if interactive && hovered(b, "appearance.go:225") {
 		target = .10
 	}
 	if pressed {
 		target = .025
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	strength := b.AnimateTo("dark-tool-reflection", target, navIconBgAnim)
+	strength := animValue("dark-tool-reflection", target, navIconBgAnim)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.FillGradient(r, ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
 			{At: 0, Color: style.Hex("#a9d9f4").Alpha(strength)},
@@ -324,11 +324,11 @@ func (a *App) appearanceButton() ui.Element {
 	b := ui.ButtonBase().Key("cover-appearance").Style(style.Width(28), style.Height(28), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center)).Label("外观").Tooltip("外观 · 主题与透明度").
 		Expanded(a.ShowAppearance)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	bg, border, ink := coverToggleStyle(a.ShowAppearance, b.Hovered())
+	bg, border, ink := coverToggleStyle(a.ShowAppearance, hovered(b, "appearance.go:327"))
 	if t.Mode == "dark" {
 		bg, border, ink = t.Glass, t.GlassBorder, t.Muted
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if b.Hovered() || a.ShowAppearance {
+		if hovered(b, "appearance.go:331") || a.ShowAppearance {
 			bg, ink = t.GlassHover, t.Blue
 		}
 	}
@@ -338,7 +338,7 @@ func (a *App) appearanceButton() ui.Element {
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Style(style.Background(b.AnimateColor("cover-appearance-bg", bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
+	b.Style(style.Background(animColorValue("cover-appearance-bg", bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
 	focusOutline(b, RadiusPill, focusStudio)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -370,18 +370,15 @@ func (a *App) appearancePopover(anchor ui.Element) {
 		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-		panel.Width(320).Padding(16).Gap(12).Radius(14).Margin(8, 0, 0, 0).
-			Background(t.floatingFill()).Border(1, t.GlassBorder).
-			Shadow(0, 12, 32, 0, shadowInk.Alpha(0.20)).
-			Label("外观设置").Children(func() {
+		panel.Style(style.Width(320), style.Padding(16), style.Gap(12), style.Radius(14), style.Margin(8, 0, 0, 0), style.Background(t.floatingFill()), style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: 0, Color: shadowInk.Alpha(0.20)})).Label("外观设置").Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text("外观").Style(style.FontSize(14), style.FontWeight(600), style.TextColor(t.Ink), style.Grow(1))
 				b := ui.ButtonBase().Key("appearance-close").Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center)).Label("关闭外观设置").Tooltip("关闭")
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				if b.Hovered() {
+				if hovered(b, "appearance.go:382") {
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(t.GlassHover)
+					b.Style(style.Background(t.GlassHover))
 				}
 				b.Children(func() {
 					// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -407,8 +404,7 @@ func (a *App) appearancePopover(anchor ui.Element) {
 					}
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(pick(selected, t.Blue.Alpha(0.14), t.Glass)).
-						Border(1, pick(selected, t.Blue.Alpha(0.6), t.Line))
+					b.Style(style.Background(pick(selected, t.Blue.Alpha(0.14), t.Glass)), style.BorderWidth(1), style.BorderColor(pick(selected, t.Blue.Alpha(0.6), t.Line)))
 					b.Children(func() {
 						// TODO(mygo 1.0): .TextColor(pick(selected, t.Blue, t.Muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(label).Style(style.FontSize(13), style.TextColor(pick(selected, t.Blue, t.Muted)))
@@ -438,7 +434,7 @@ func (a *App) appearancePopover(anchor ui.Element) {
 					b := ui.ButtonBase().Key(fmt.Sprintf("opacity-%g", preset.Value)).Style(style.Grow(1), style.Basis(0), style.Height(42), style.Radius(7), style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Center)).Label(fmt.Sprintf("透明度 %.0f%%", preset.Value*100)).
 						Role(ui.RoleToggleButton).Checked(selected)
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					if selected || b.Hovered() {
+					if selected || hovered(b, "appearance.go:441") {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						b.Style(style.Background(t.Blue.Alpha(pick[float32](selected, 0.14, 0.07))))
 					}
@@ -502,7 +498,7 @@ func (a *App) transparencySlider() {
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if s.Changed() {
 		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		if held || s.Pressed() {
+		if held || pressed(s, "appearance.go:505") {
 			value = snapTransparency(value)
 		}
 		a.SetAppearance(a.AppearancePref(), value)

@@ -135,8 +135,7 @@ func TestRefreshSpinRenders(t *testing.T) {
 			c.Root().Style(style.Background(style.Hex("#ffffff")))
 			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-				ui.Icon(iconRefresh).Style(style.Width(20), style.Height(20), style.TextColor(style.Hex("#333333"))).
-					Rotate(spinDegrees(true, progress))
+				ui.Icon(iconRefresh).Style(style.Width(20), style.Height(20), style.TextColor(style.Hex("#333333")), style.Rotate(spinDegrees(true, progress)))
 			})
 		}, 52, 52, 1)
 	}

@@ -79,7 +79,7 @@ var drawerFadeColor = func(b ui.Element, key string, target style.Color, a ui.An
 		return target
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor(key, target, a)
+	return animColorValue(key, target, a)
 }
 
 // drawerSnap 是抽屉下滑手势的落点（ui.Draggable 的 Snap）：松手时位置在上半
@@ -233,7 +233,6 @@ func (a *App) drawer() {
 	offset, animating := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
 	if animating {
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
 	}
 	overlay := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -511,9 +510,14 @@ func (a *App) drawerTabs() {
 				})
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if b.Clicked() && enabled && a.Act.SeriesPlayAll != nil {
-				a.Act.SeriesPlayAll()
-			}
+			b.OnClick(func() {
+
+				if enabled && a.Act.SeriesPlayAll != nil {
+					a.Act.SeriesPlayAll()
+
+				}
+
+			})
 		}
 	default:
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -557,9 +561,14 @@ func (a *App) upHeader() {
 		})
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && !a.UpFollowPending && a.Act.ToggleFollow != nil {
-		a.Act.ToggleFollow()
-	}
+	b.OnClick(func() {
+
+		if !a.UpFollowPending && a.Act.ToggleFollow != nil {
+			a.Act.ToggleFollow()
+
+		}
+
+	})
 
 	a.tabs("up", []tabItem{
 		{Key: UpTabVideos, Label: "视频"},
@@ -739,9 +748,14 @@ func (a *App) incognitoSwitch() {
 		})
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.ToggleIncognito != nil {
-		a.Act.ToggleIncognito()
-	}
+	b.OnClick(func() {
+
+		if a.Act.ToggleIncognito != nil {
+			a.Act.ToggleIncognito()
+
+		}
+
+	})
 }
 
 // seriesLabel 是合集抽屉的标题（旧版显示「名字 (条数)」）。
@@ -936,7 +950,7 @@ func (a *App) tab(group string, it tabItem, active bool, onSelect func(string)) 
 	// 原版 tab 的文字色带 `transition: color 0.2s ease`：选中 #0369a1，
 	// 悬停（未选中）#334155，常态 #475569。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	ink := headerFade(b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim)
+	ink := headerFade(b, "tab-ink", drawerTabInk(active, hovered(b, "drawer.go:939")), drawerTabAnim)
 	b.Children(func() {
 		if it.Icon != nil {
 			// 原版是 flex items-center gap-1（4px）+ 14px 图标。
@@ -952,9 +966,14 @@ func (a *App) tab(group string, it tabItem, active bool, onSelect func(string)) 
 		ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(a.Theme.text(ink)), style.SingleLine(true))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && !active {
-		onSelect(it.Key)
-	}
+	b.OnClick(func() {
+
+		if !active {
+			onSelect(it.Key)
+
+		}
+
+	})
 	return b
 }
 
@@ -971,13 +990,18 @@ func (a *App) folderTab(f Folder) ui.Element {
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim))))
+		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, hovered(b, "drawer.go:974")), drawerTabAnim))))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && !active {
-		a.FolderID = f.ID
-		a.reload()
-	}
+	b.OnClick(func() {
+
+		if !active {
+			a.FolderID = f.ID
+			a.reload()
+
+		}
+
+	})
 	return b
 }
 
@@ -1256,24 +1280,18 @@ func (a *App) seriesChip(s Series) {
 	case active:
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(style.Hex("#006FEE").Alpha(0.18))).
-			Border(2, style.Hex("#006FEE"))
-	case b.Hovered():
+		b.Style(style.Background(style.Hex("#006FEE").Alpha(0.18)), style.BorderWidth(2), style.BorderColor(style.Hex("#006FEE")))
+	case hovered(b, "drawer.go:1261"):
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.GlassHover)).
-			Border(1, style.Hex("#0369a1").Alpha(0.60)).
-			Shadow(0, 10, 28, 0, style.Hex("#0f172a").Alpha(0.12))
+		b.Style(style.Background(t.GlassHover), style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)), style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}))
 	default:
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.Glass)).
-			Border(1, t.GlassBorder).
-			InsetShadow(0, 1, 1, 0, t.Highlight).
-			Shadow(0, 4, 12, 0, style.Hex("#0f172a").Alpha(0.04))
+		b.Style(style.Background(t.Glass), style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04)}))
 	}
 	b.Children(func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {
@@ -1367,7 +1385,6 @@ func (a *App) holdScrollBody(l *List) {
 	}
 	if needFrame {
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
 	}
 	a.scrollHoldHeld = a.scrollHoldHeld || locked
 }
@@ -1396,7 +1413,6 @@ func (a *App) holdListScroll(hold *scrollHold, st *ui.ListState, sc *ui.ScrollSt
 	}
 	if needFrame {
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
 	}
 	a.scrollHoldHeld = a.scrollHoldHeld || locked
 }
@@ -1519,10 +1535,9 @@ func (a *App) loadMoreRetry(l *List) {
 		Label("加载失败，点击重试").Tooltip("加载失败，点击重试")
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.06))).
-		Border(1, style.Hex("#f43f5e").Alpha(0.20))
+	b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.06)), style.BorderWidth(1), style.BorderColor(style.Hex("#f43f5e").Alpha(0.20)))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Hovered() {
+	if hovered(b, "drawer.go:1525") {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.12)))
 	}
@@ -1532,15 +1547,20 @@ func (a *App) loadMoreRetry(l *List) {
 	})
 	// 加载中不重复触发；点一次清掉错误态再重试（同原版按钮）。
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && !l.Loading {
-		l.LoadErr = false
-		// 用户明确点了重试：把「一次到底只翻一页」的闩锁也松开，这一页
-		// 成功后仍停在底部时按正常规则重新判断（否则重试成功也会被闩锁挡住）。
-		l.autoLoadLatched = false
-		if a.Act.LoadMore != nil {
-			a.Act.LoadMore()
+	b.OnClick(func() {
+
+		if !l.Loading {
+			l.LoadErr = false
+			// 用户明确点了重试：把「一次到底只翻一页」的闩锁也松开，这一页
+			// 成功后仍停在底部时按正常规则重新判断（否则重试成功也会被闩锁挡住）。
+			l.autoLoadLatched = false
+			if a.Act.LoadMore != nil {
+				a.Act.LoadMore()
+			}
+
 		}
-	}
+
+	})
 }
 
 // initialCardRows 是列表还没布局过时预取的初始行数。一屏约放 5 行（1400×900
@@ -1605,7 +1625,6 @@ func (a *App) prefetchWindowCovers(st *ui.ListState, gate *prefetchGate, n, cols
 		// 否则抽屉首帧的预估窗口与布局后的真实窗口差一次时，列表布局本身
 		// 不会再求帧（Visible 没变），预取就永远等不到 stable。
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
 	}
 	// 滚出窗口的请求始终取消（包括滚动中）：只遍历**上一帧预取窗口**，
 	// 不再每帧扫 N 张卡。选集抽屉可能有上千个分 P，旧写法展开时每帧
@@ -1875,30 +1894,34 @@ func (a *App) card(index int) {
 			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
-			b.Absolute().Right(wlRemoveInset).Top(wlRemoveInset)
+			b.Style(style.Position(style.Absolute)).Right(wlRemoveInset).Top(wlRemoveInset)
 			setDisabledOpacity(b, pending, wlRemoveOpacity(pending))
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			b.Background(wlRemoveFill(b.Hovered() && !pending)).
-				Border(1, wlRemoveBorder())
+			b.Style(style.Background(wlRemoveFill(hovered(b, "drawer.go:1883") && !pending)), style.BorderWidth(1), style.BorderColor(wlRemoveBorder()))
 			// 原版 `.watchlater-remove-btn:focus-visible`：`outline: 2px solid
 			// rgba(14,165,233,.62); outline-offset: 2px`。
 			focusOutline(b, wlRemoveRadius, focusSky62)
 			// 悬停放大 1.04（原版 :hover transform: scale(1.04)）；禁用时不放大。
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			b.AnimatePose(style.Transform{Scale: wlRemoveScale(b.Hovered() && !pending)},
+			animatePose(b, "drawer.go:1891", style.Transform{Scale: wlRemoveScale(hovered(b, "drawer.go:1891") && !pending)},
 				ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 			b.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(wlRemoveInk(b.Hovered()))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				ui.Icon(iconClose).Style(style.Width(wlRemoveIconSize), style.Height(wlRemoveIconSize), style.TextColor(a.Theme.text(wlRemoveInk(b.Hovered()))))
+				ui.Icon(iconClose).Style(style.Width(wlRemoveIconSize), style.Height(wlRemoveIconSize), style.TextColor(a.Theme.text(wlRemoveInk(hovered(b, "drawer.go:1896")))))
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if b.Clicked() && !pending && a.Act.RemoveWatchLater != nil {
-				a.Act.RemoveWatchLater(aid)
-			}
+			b.OnClick(func() {
+
+				if !pending && a.Act.RemoveWatchLater != nil {
+					a.Act.RemoveWatchLater(aid)
+
+				}
+
+			})
 		}
 	}
 	a.renderCard(spec)
@@ -2053,7 +2076,7 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 // 坐标，未悬停的卡仍只看 Hovered()，不会让整网格都挂 PointerPosition。
 func (a *App) cardHovered(box ui.Element, key string) bool {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if box.Hovered() {
+	if hovered(box, "drawer.go:2056") {
 		a.cardHoverKey = key
 		return true
 	}
@@ -2136,36 +2159,32 @@ func (a *App) renderCard(spec cardSpec) {
 	// 悬停的底/影；描边不动（保留悬停那条蓝边；在播卡片的 2px 蓝边也保留）。
 	// 原版按下时整卡 translateY(0) + scale(.985)：上浮归零、按进去半毫米。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	pressed := box.Pressed() && !locked
+	pressed := pressed(box, "drawer.go:2139") && !locked
 	switch {
 	case t.Mode == "dark" && pressed:
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Background(t.GlassActive).Border(pick[float32](spec.Active, 2, 1), t.Blue)
+		box.Style(style.Background(t.GlassActive), style.BorderWidth(pick[float32](spec.Active, 2, 1)), style.BorderColor(t.Blue))
 	case pressed:
 		pp := cardPressPaintFor()
 		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
 		box.LinearGradient(cardPressGradient())
 		if spec.Active {
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			box.Border(2, style.Hex("#0284c7"))
+			box.Style(style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")))
 		} else {
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			box.Border(1, style.Hex("#0369a1").Alpha(0.60))
+			box.Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)))
 		}
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		box.InsetShadow(0, 1, 0, 0, pp.Inset).
-			Shadow(0, 0, 0, 2, pp.Ring).
-			Shadow(0, 4, 12, 0, pp.Shadow)
+		box.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: pp.Inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2, Color: pp.Ring}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: pp.Shadow}))
 	case spec.Active:
 		// 原版选集卡片的在播态就是 border-2 border-[#0284c7]。
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Background(t.Blue.Alpha(0.22)).
-			Border(2, style.Hex("#0284c7")).
-			Shadow(0, 10, 28, 0, style.Hex("#0f172a").Alpha(0.12))
+		box.Style(style.Background(t.Blue.Alpha(0.22)), style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")), style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}))
 	default:
 		// 常态与悬停态用**同一条**规则按 hoverK 插值：原版
 		// `transition: border-color .16s ease, box-shadow .16s ease`
@@ -2184,22 +2203,18 @@ func (a *App) renderCard(spec cardSpec) {
 				anim = cardSettleAnim
 			}
 			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-			k = box.AnimateTo("card-hover", pick(hovered, float32(1), float32(0)), anim)
+			k = animValue("card-hover", pick(hovered, float32(1), float32(0)), anim)
 		}
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Background(t.Glass.Mix(t.GlassHover, k)).
-			Border(1, t.GlassBorder.Mix(style.Hex("#0369a1").Alpha(0.60), k)).
-			InsetShadow(0, 1, 1-k, 0, t.Highlight.Mix(style.Hex("#ffffff").Alpha(0.80), k)).
-			InsetShadow(0, -1, 1, 0, style.Hex("#0f172a").Alpha(0.04*(1-k))).
-			Shadow(0, 4+6*k, 12+16*k, 0, style.Hex("#0f172a").Alpha(0.04+0.08*k))
+		box.Style(style.Background(t.Glass.Mix(t.GlassHover, k)), style.BorderWidth(1), style.BorderColor(t.GlassBorder.Mix(style.Hex("#0369a1").Alpha(0.60), k)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1 - k, Spread: 0, Color: t.Highlight.Mix(style.Hex("#ffffff").Alpha(0.80), k), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04 * (1 - k)), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 4 + 6*k, Blur: 12 + 16*k, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04 + 0.08*k)}))
 		if k > 0.002 {
 			// 环影只在悬停侧存在（常态没有这一道），k=0 时不挂，省掉一次
 			// 零 alpha 的阴影绘制（一屏 12 张卡）。
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-			box.Shadow(0, 0, 0, 2*k, t.Blue.Alpha(0.20*k))
+			box.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2 * k, Color: t.Blue.Alpha(0.20 * k)}))
 		}
 	}
 	// 悬停「抬起」：原版是 transform: translateY(-3px)，时长收到 30ms。
@@ -2222,8 +2237,8 @@ func (a *App) renderCard(spec cardSpec) {
 		if settling {
 			anim = cardSettleAnim
 		}
-		sc := box.AnimateTo("card-press", pick(pressed, cardPressScale, float32(1)), anim)
-		liftV := box.AnimateTo("lift", lift, anim)
+		sc := animValue("card-press", pick(pressed, cardPressScale, float32(1)), anim)
+		liftV := animValue("lift", lift, anim)
 		// 稳态不挂 transform：**单位变换（含恒等矩阵）同样会让 mygo 把这张卡的
 		// 圆角 clip 改走「预烘焙遮罩」路径**（internal/gpu 的 moved 只看
 		// Transform.Set，不看矩阵是不是恒等），一屏十几张卡就是几十 MB 遮罩。
@@ -2234,7 +2249,7 @@ func (a *App) renderCard(spec cardSpec) {
 		// 远低于一个像素，肉眼无差。
 		if math.Abs(float64(liftV)) > 0.01 || math.Abs(float64(sc)-1) > 0.002 {
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			box.Translate(0, liftV).Scale(sc, sc)
+			box.Style(style.Translate(0, liftV), style.Scale(sc, sc))
 		}
 	}
 
@@ -2277,10 +2292,7 @@ func (a *App) renderCard(spec cardSpec) {
 			// linebox.go）。
 			if spec.Duration != "" {
 				dh, dsh := textLineBox(11, 1.2)
-				numericText(spec.Duration).FontSize(11).TextColor(style.Hex("#f8fafc")).
-					Absolute().Right(0).Bottom(0).
-					Height(dh+4).Padding(2+dsh, 5, 2, 5).
-					Radius(5, 0, 0, 0).Background(style.Hex("#0f172a").Alpha(0.68))
+				numericText(spec.Duration).Style(style.FontSize(11), style.TextColor(style.Hex("#f8fafc")), style.Position(style.Absolute), style.Height(dh+4), style.Padding(2+dsh, 5, 2, 5), style.Radius(5, 0, 0, 0), style.Background(style.Hex("#0f172a").Alpha(0.68))).Right(0).Bottom(0)
 			}
 			if spec.Playing {
 				a.playingBadge()
@@ -2344,9 +2356,14 @@ func (a *App) renderCard(spec cardSpec) {
 			})
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if box.Clicked() && spec.OnClick != nil {
-		spec.OnClick()
-	}
+	box.OnClick(func() {
+
+		if spec.OnClick != nil {
+			spec.OnClick()
+
+		}
+
+	})
 }
 
 // cardMeta 是卡片的 meta 行（原版 CardMeta + globals.css 里的容器查询）。
@@ -2391,7 +2408,7 @@ func (a *App) cardMeta(key string, fields []cardField) {
 			}
 			if !first {
 				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-				col.Padding(0, 0, 0, 8)
+				col.Style(style.Padding(0, 0, 0, 8))
 				avail -= 8
 			}
 			first = false
@@ -2601,21 +2618,20 @@ func (a *App) partsHeader() {
 	// ::before 的 --glass-sheen-static 与 ::after 的 --liquid-rim 见 partSearchGlass。
 	box := ui.Row().Style(style.Width(180), style.MaxWidth(180), style.Shrink(1), style.Height(32), style.Radius(Radius), style.Gap(6), style.Padding(0, 10), style.Align(style.Center))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	paint := partSearchPaintFor(box.Hovered(), box.FocusWithin())
+	paint := partSearchPaintFor(hovered(box, "drawer.go:2604"), box.FocusWithin())
 	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
 	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
 	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	box.Background(partSearchFade(box, "ps-bg", paint.BG)).
-		Border(1, partSearchFade(box, "ps-border", paint.Border))
+	box.Style(style.Background(partSearchFade(box, "ps-bg", paint.BG)), style.BorderWidth(1), style.BorderColor(partSearchFade(box, "ps-border", paint.Border)))
 	// ::before 的两条内影（内凹腔：顶暗底亮）。三态的几何（0 1 2 / 0 -.5 0）
 	// 完全一致，只有色值在变，所以直接交给 partSearchFade 做 0.2s 颜色过渡
 	// （原版 ::before 的 `transition: box-shadow 0.2s ease`）。
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	box.InsetShadow(0, 1, 2, 0, partSearchFade(box, "ps-inset-top", paint.InsetTop))
+	box.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: partSearchFade(box, "ps-inset-top", paint.InsetTop), Inset: true}))
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	box.InsetShadow(0, -0.5, 0, 0, partSearchFade(box, "ps-inset-bot", paint.InsetBottom))
+	box.Style(style.Shadow(style.BoxShadow{X: 0, Y: -0.5, Blur: 0, Spread: 0, Color: partSearchFade(box, "ps-inset-bot", paint.InsetBottom), Inset: true}))
 	// 悬停 / 聚焦时整框抬起（原版 box-shadow: var(--liquid-shadow)）。常态
 	// box-shadow 为 none —— CSS 把 none 当成一组「0 长度 + 透明」的影子参与
 	// 插值，所以几何也得从零长出来，交给 partSearchShadow 一起动几何与色值。
@@ -2636,14 +2652,14 @@ func (a *App) partsHeader() {
 	// ::before 的光泽。
 	if a.Theme.Mode == "dark" {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		box = a.Theme.darkControl(box, box.FocusWithin(), box.Hovered())
+		box = a.Theme.darkControl(box, box.FocusWithin(), hovered(box, "drawer.go:2639"))
 	} else {
 		box = partSearchGlass(box, partSearchRimOpacity(box, paint.Rim))
 	}
 	box.Children(func() {
 		icon := ui.Icon(iconMagnifier).Style(style.Width(15), style.Height(15))
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		icon.TextColor(a.Theme.text(partSearchIconFade(icon, "ps-icon", paint.Icon)))
+		icon.Style(style.TextColor(a.Theme.text(partSearchIconFade(icon, "ps-icon", paint.Icon))))
 		// field 把输入框与自绘占位文本收在一起，占位文本 Attach 到它的左缘。
 		field := ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center))
 		field.Children(func() {
@@ -2677,9 +2693,14 @@ func (a *App) partsHeader() {
 			})
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if b.Clicked() && a.Act.AddAllToPlaylist != nil {
-			a.Act.AddAllToPlaylist()
-		}
+		b.OnClick(func() {
+
+			if a.Act.AddAllToPlaylist != nil {
+				a.Act.AddAllToPlaylist()
+
+			}
+
+		})
 	}
 }
 
@@ -2776,7 +2797,7 @@ var partSearchAnim = ui.Animation{
 // 直接铺目标色会瞬时跳变。key 在同一元素内须唯一。
 var partSearchFade = func(b ui.Element, key string, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor(key, target, partSearchAnim)
+	return animColorValue(key, target, partSearchAnim)
 }
 
 // partSearchShadow 把一个 box-shadow 的四项几何（x/y/blur/spread）与颜色一起
@@ -2790,11 +2811,11 @@ var partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	return shadowSpec{
-		X:      b.AnimateTo(key+"-x", s.X, partSearchAnim),
-		Y:      b.AnimateTo(key+"-y", s.Y, partSearchAnim),
-		Blur:   b.AnimateTo(key+"-blur", s.Blur, partSearchAnim),
-		Spread: b.AnimateTo(key+"-spread", s.Spread, partSearchAnim),
-		C:      b.AnimateColor(key+"-ink", s.C, partSearchAnim),
+		X:      animValue(key+"-x", s.X, partSearchAnim),
+		Y:      animValue(key+"-y", s.Y, partSearchAnim),
+		Blur:   animValue(key+"-blur", s.Blur, partSearchAnim),
+		Spread: animValue(key+"-spread", s.Spread, partSearchAnim),
+		C:      animColorValue(key+"-ink", s.C, partSearchAnim),
 	}
 }
 
@@ -2802,14 +2823,14 @@ var partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec {
 func partSearchShadowInto(b ui.Element, key string, s shadowSpec) {
 	r := partSearchShadow(b, key, s)
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Shadow(r.X, r.Y, r.Blur, r.Spread, r.C)
+	b.Style(style.Shadow(style.BoxShadow{X: r.X, Y: r.Y, Blur: r.Blur, Spread: r.Spread, Color: r.C}))
 }
 
 // partSearchRimOpacity 把 ::after 聚光描边的整圈不透明度做 0.2s 过渡（原版
 // `::after { transition: opacity 0.2s ease }`）。
 var partSearchRimOpacity = func(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return b.AnimateTo("ps-rim", target, partSearchAnim)
+	return animValue("ps-rim", target, partSearchAnim)
 }
 
 // partSearchIconAnim 是左侧放大镜换色的过渡：原版 `.part-search-icon` 单写一条
@@ -2823,7 +2844,7 @@ var partSearchIconAnim = ui.Animation{
 // transition: color 0.16s ease }`）。拆成 var 便于测试冻结动画相位。
 var partSearchIconFade = func(b ui.Element, key string, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return b.AnimateColor(key, target, partSearchIconAnim)
+	return animColorValue(key, target, partSearchIconAnim)
 }
 
 // partSearchGlass 画 `.part-search::before` 的 --glass-sheen-static 光泽与
@@ -2966,20 +2987,25 @@ func (a *App) partCard(index int, p Part) {
 			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
-			add.Absolute().Right(partAddInset).Top(partAddInset)
+			add.Style(style.Position(style.Absolute)).Right(partAddInset).Top(partAddInset)
 			// 压在封面上：纯黑半透明填充、无边框（bg-black/30 + border-0）。
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			add.Background(partAddFill(add.Hovered()))
+			add.Style(style.Background(partAddFill(hovered(add, "drawer.go:2973"))))
 			add.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(partAddInk(inList))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(pick(inList, iconCheck, iconAdd)).
 					Style(style.Width(partAddIconSize), style.Height(partAddIconSize), style.TextColor(a.Theme.text(partAddInk(inList))))
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if add.Clicked() && a.Act.AddToPlaylist != nil {
-				a.Act.AddToPlaylist(p)
-			}
+			add.OnClick(func() {
+
+				if a.Act.AddToPlaylist != nil {
+					a.Act.AddToPlaylist(p)
+
+				}
+
+			})
 		},
 		OnClick: func() {
 			if a.Act.Play != nil {
@@ -3068,9 +3094,14 @@ func (a *App) danmakuHeatButton() {
 		ui.Icon(iconEQ).Style(style.Width(18), style.Height(18), style.TextColor(a.Theme.text(ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.ToggleHeat != nil {
-		a.Act.ToggleHeat()
-	}
+	b.OnClick(func() {
+
+		if a.Act.ToggleHeat != nil {
+			a.Act.ToggleHeat()
+
+		}
+
+	})
 }
 
 // danmakuFollowIconShadowInk 是 `.danmaku-follow-btn svg` 的白色图标压印
@@ -3147,9 +3178,14 @@ func (a *App) subtitleLyricsButton() {
 		ui.Icon(iconHalo).Style(style.Width(18), style.Height(18), style.TextColor(a.Theme.text(ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && a.Act.ToggleDesktopLyrics != nil {
-		a.Act.ToggleDesktopLyrics()
-	}
+	b.OnClick(func() {
+
+		if a.Act.ToggleDesktopLyrics != nil {
+			a.Act.ToggleDesktopLyrics()
+
+		}
+
+	})
 }
 
 // chapterAt 返回当前时间所在的章节下标，-1 表示不在任何章节内。
@@ -3206,13 +3242,11 @@ func (a *App) chaptersBody() {
 				if active {
 					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(style.Hex("#0ea5e9").Alpha(0.14)).
-						BorderColor(style.Hex("#0ea5e9").Alpha(0.35))
-				} else if b.Hovered() {
+					b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.14)), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.35)))
+				} else if hovered(b, "drawer.go:3211") {
 					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.28), "#1b2c43", .8)).
-						BorderColor(style.Hex("#64748b").Alpha(0.18))
+					b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.28), "#1b2c43", .8)), style.BorderColor(style.Hex("#64748b").Alpha(0.18)))
 				}
 				b.Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -3225,9 +3259,14 @@ func (a *App) chaptersBody() {
 					})
 				})
 				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if b.Clicked() && a.Act.Seek != nil {
-					a.Act.Seek(ch.From)
-				}
+				b.OnClick(func() {
+
+					if a.Act.Seek != nil {
+						a.Act.Seek(ch.From)
+
+					}
+
+				})
 			}
 		})
 	})
@@ -3260,24 +3299,27 @@ func (a *App) subtitleTrackPicker() {
 			if active {
 				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				b.Background(style.Hex("#0ea5e9").Alpha(0.16)).
-					BorderColor(style.Hex("#0ea5e9").Alpha(0.45))
+				b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.16)), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.45)))
 			} else {
 				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				b.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.22), "#1b2c43", .8)).
-					BorderColor(style.Hex("#64748b").Alpha(0.16))
+				b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.22), "#1b2c43", .8)), style.BorderColor(style.Hex("#64748b").Alpha(0.16)))
 			}
 			// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-			b.BorderWidth(1)
+			b.Style(style.BorderWidth(1))
 			b.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(active, style.Hex("#0369a1"), style.Hex("#475569")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(label).Style(style.FontSize(11), style.TextColor(a.Theme.text(pick(active, style.Hex("#0369a1"), style.Hex("#475569")))), style.SingleLine(true))
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if b.Clicked() && a.Act.SelectSubtitle != nil {
-				a.Act.SelectSubtitle(i)
-			}
+			b.OnClick(func() {
+
+				if a.Act.SelectSubtitle != nil {
+					a.Act.SelectSubtitle(i)
+
+				}
+
+			})
 		}
 	})
 }
@@ -3340,10 +3382,10 @@ func (a *App) subtitlesBody() {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if active {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(style.Hex("#0ea5e9").Alpha(0.13))
-		} else if b.Hovered() {
+			b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.13)))
+		} else if hovered(b, "drawer.go:3344") {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.26), "#1b2c43", .8))
+			b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.26), "#1b2c43", .8)))
 		}
 		b.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Start)).Children(func() {
@@ -3354,9 +3396,14 @@ func (a *App) subtitlesBody() {
 			})
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if b.Clicked() && a.Act.Seek != nil {
-			a.Act.Seek(cue.From)
-		}
+		b.OnClick(func() {
+
+			if a.Act.Seek != nil {
+				a.Act.Seek(cue.From)
+
+			}
+
+		})
 	}).Style(style.Width(style.Fill), style.Grow(1), style.Gap(2), style.Padding(8, 24)).TrackScroll(&l.GridScroll)
 	// 第一帧 List 还没布局，Visible() 不代表用户滚动；下一帧起才启用
 	// 「视口变化 = 主动滚动」的判定。
@@ -3631,15 +3678,15 @@ func (a *App) danmakuBody() {
 func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowLayout, linux bool, viewportH float32) {
 	// TODO(mygo 1.0): .Gap(l.Gap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-	box := ui.Row().Key(fmt.Sprintf("dmg-%d", g.Second)).Style(style.Width(style.Fill), style.Margin(2, 0), style.Gap(l.Gap), style.Align(style.Start)).Padding(11, l.PadInline, 13)
+	box := ui.Row().Key(fmt.Sprintf("dmg-%d", g.Second)).Style(style.Width(style.Fill), style.Margin(2, 0), style.Gap(l.Gap), style.Align(style.Start), style.Padding(11, l.PadInline, 13))
 	// 原版 `.danmaku-time-group` 是 `max-height:80dvh; overflow:hidden`：
 	// 消息列的内滚动高度是 80dvh-20，再加分组上下 padding 24，会比 80dvh
 	// 多 4px，原版由 overflow:hidden 裁掉；这里同样封顶并裁剪。
 	if h := danmakuGroupMaxHeight(viewportH); h > 0 {
 		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
-		box.MaxHeight(h)
+		box.Style(style.MaxHeight(h))
 		// TODO(mygo 1.0): .Clip is an attribute now: put s.Overflow(s.Clip) in the element's Style, given a signal or a function of the state
-		box.Clip()
+		box.Style(style.Overflow(style.Clip))
 	}
 	// 悬停/当前态只改底部分隔线的颜色（原版如此，不铺底色）；原版
 	// `.danmaku-time-group` 是 `transition: border-color 150ms ease`。
@@ -3649,11 +3696,11 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 	switch {
 	case isCur:
 		sepTarget = curSep
-	case box.Hovered():
+	case hovered(box, "drawer.go:3652"):
 		sepTarget = hoverSep
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	box.InsetShadow(0, -1, 0, 0, drawerFadeColor(box, "dmg-sep", sepTarget, danmakuBorderAnim))
+	box.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: drawerFadeColor(box, "dmg-sep", sepTarget, danmakuBorderAnim), Inset: true}))
 	box.Children(func() {
 		// 左列（宽窗 64 / ≤420 时 54）：时间标签 + 「N 条」，右缘一线分隔
 		//（.danmaku-time-head）。右缘用 x=-1 的内影（正 x 画的是左缘）。
@@ -3662,8 +3709,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 		// TODO(mygo 1.0): .Width(l.Col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .InsetShadow(style.Hex("#64748b").Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(style.Width(l.Col), style.NoShrink(true), style.Gap(4), style.Justify(style.Center), style.Align(style.Start), style.Shadow(style.BoxShadow{X: -1, Y: 0, Blur: 0, Spread: 0, Color: style.Hex("#64748b").Alpha(0.14), Inset: true})).Children(func() {
-			lbl := numericText(fmtClock(float64(g.Second))).FontSize(13).
-				FontWeight(700).Height(danmakuLabelHeight).Padding(0, 5).Radius(6)
+			lbl := numericText(fmtClock(float64(g.Second))).Style(style.FontSize(13), style.FontWeight(700), style.Height(danmakuLabelHeight), style.Padding(0, 5), style.Radius(6))
 			// 当前组：时间标签变实心蓝胶囊（原版 .is-current 的 label）。
 			// 原版 `.danmaku-time-label` 的
 			// `transition: background-color 140ms ease, color 140ms ease`——
@@ -3674,11 +3720,9 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 				labelBG = style.Hex("#0284c7")
 				labelInk = style.Hex("#ffffff")
 			}
-			lbl.Background(drawerFadeColor(lbl, "dmg-label-bg", labelBG, drawerFadeAnim)).
-				TextColor(a.Theme.text(drawerFadeColor(lbl, "dmg-label-ink", labelInk, drawerFadeAnim)))
+			lbl.Style(style.Background(drawerFadeColor(lbl, "dmg-label-bg", labelBG, drawerFadeAnim)), style.TextColor(a.Theme.text(drawerFadeColor(lbl, "dmg-label-ink", labelInk, drawerFadeAnim))))
 			if isCur {
-				lbl.InsetShadow(0, 1, 0, 0, style.Hex("#ffffff").Alpha(0.28)).
-					Shadow(0, 2, 7, 0, style.Hex("#0284c7").Alpha(0.22))
+				lbl.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.28), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.22)}))
 			}
 			// .danmaku-time-total：11px #64748b（当前组转蓝加粗），
 			// `line-height:1.2`（11×1.2=13.2）由显式盒高 + 字形上移复现，
@@ -3688,7 +3732,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 			if isCur {
 				// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				tot.TextColor(a.Theme.text(style.Hex("#0369a1"))).FontWeight(700)
+				tot.Style(style.TextColor(a.Theme.text(style.Hex("#0369a1"))), style.FontWeight(700))
 			}
 		})
 
@@ -3701,7 +3745,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.AlignContent(style.Center)).Children(func() {
 				for _, e := range g.Entries {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					paint := danmakuChipPaint(isCur, box.Hovered(), linux)
+					paint := danmakuChipPaint(isCur, hovered(box, "drawer.go:3704"), linux)
 					if a.Theme.Mode == "dark" {
 						paint.BG, paint.Border, paint.Inset = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Highlight
 					}
@@ -3714,10 +3758,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 					// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					chip.Background(drawerFadeColor(chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)).
-						Border(1, drawerFadeColor(chip, "dmg-chip-border", paint.Border, drawerFadeAnim)).
-						InsetShadow(0, 1, 0, 0, paint.Inset).
-						Shadow(0, 2, paint.ShadowBlur, 0, paint.Shadow)
+					chip.Style(style.Background(drawerFadeColor(chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColor(chip, "dmg-chip-border", paint.Border, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: paint.Inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: paint.ShadowBlur, Spread: 0, Color: paint.Shadow}))
 					chip.Children(func() {
 						// 原版 `.danmaku-message-text` 的文字层**没有底色**，白底只该来自
 						// 胶囊本体（.danmaku-message-row 的 white .48 / Linux .9）。
@@ -3737,19 +3778,19 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 							// .danmaku-repeat-count：小蓝胶囊 ×N。
 							// 原版 height:18px; line-height:16px；框架自然行盒约 15px，
 							// 显式 Height + Translate 压回原版高度。
-							numericText(fmt.Sprintf("×%d", e.Count)).FontSize(10).
-								FontWeight(700).TextColor(a.Theme.text(style.Hex("#0369a1"))).
-								Height(danmakuRepeatCountHeight).Padding(danmakuRepeatCountShift, 5, 0, 5).
-								Radius(7).MinWidth(24).
-								Background(a.Theme.surface(style.Hex("#e0f2fe").Alpha(0.70), "#1b4058", .94)).
-								Border(1, t.Blue.Alpha(0.20))
+							numericText(fmt.Sprintf("×%d", e.Count)).Style(style.FontSize(10), style.FontWeight(700), style.TextColor(a.Theme.text(style.Hex("#0369a1"))), style.Height(danmakuRepeatCountHeight), style.Padding(danmakuRepeatCountShift, 5, 0, 5), style.Radius(7), style.MinWidth(24), style.Background(a.Theme.surface(style.Hex("#e0f2fe").Alpha(0.70), "#1b4058", .94)), style.BorderWidth(1), style.BorderColor(t.Blue.Alpha(0.20)))
 						}
 					})
 					// 点一条弹幕跳到它出现的时间（原版没有，但弹幕播放器都这么做）。
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if chip.Clicked() && a.Act.Seek != nil {
-						a.Act.Seek(float64(g.Second))
-					}
+					chip.OnClick(func() {
+
+						if a.Act.Seek != nil {
+							a.Act.Seek(float64(g.Second))
+
+						}
+
+					})
 				}
 			})
 		})
@@ -3965,7 +4006,6 @@ func (a *App) repliesBody() {
 	layoutPending := a.repliesChangedAt.Equal(c.Now())
 	if layoutPending {
 		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
 	}
 	st := &a.repliesList
 	st.Key = func(r int) any {
@@ -4012,9 +4052,14 @@ func (a *App) commentLoadRetry(page int) {
 		ui.Text("加载失败，点击重试").Style(style.FontSize(13), style.TextColor(a.Theme.Blue))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if b.Clicked() && !a.RepliesLoading && a.Act.LoadComments != nil {
-		a.Act.LoadComments(page)
-	}
+	b.OnClick(func() {
+
+		if !a.RepliesLoading && a.Act.LoadComments != nil {
+			a.Act.LoadComments(page)
+
+		}
+
+	})
 }
 
 // commentKey 是一条评论在虚拟列表里的身份（用户 + 发送时间 + 正文）。滑动
@@ -4063,7 +4108,7 @@ func (a *App) commentCard(cm Comment) {
 	targetBorder := style.Hex("#ffffff").Alpha(0.32)
 	inset := style.Hex("#ffffff").Alpha(0.42)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := row.Hovered()
+	hovered := hovered(row, "drawer.go:4066")
 	if hovered {
 		// :hover 底更实、边转蓝，抬起一层淡投影。
 		targetBG = style.Hex("#ffffff").Alpha(0.58)
@@ -4076,12 +4121,10 @@ func (a *App) commentCard(cm Comment) {
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	row.Background(drawerFadeColor(row, "cm-row-bg", targetBG, drawerFadeAnim)).
-		Border(1, drawerFadeColor(row, "cm-row-border", targetBorder, drawerFadeAnim)).
-		InsetShadow(0, 1, 0, 0, inset)
+	row.Style(style.Background(drawerFadeColor(row, "cm-row-bg", targetBG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColor(row, "cm-row-border", targetBorder, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: inset, Inset: true}))
 	if hovered {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		row.Shadow(0, 5, 14, 0, style.Hex("#0f172a").Alpha(0.06))
+		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: 5, Blur: 14, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))
 	}
 	// 评论行内各段文本按原版的 Tailwind / HeroUI 字号类压回行盒：
 	// 昵称 text-sm（14/20），「Lv.N · 时间」/ 点赞数 / 「查看更多回复...」/
@@ -4162,9 +4205,9 @@ func (a *App) commentCard(cm Comment) {
 						// TODO(mygo 1.0): .Padding(metaShift) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						more := ui.Text("查看更多回复...").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex(replyInkMeta))), style.Height(metaH), style.Padding(metaShift, 0, 0, 0))
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						if more.Hovered() {
+						if hovered(more, "drawer.go:4165") {
 							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-							more.TextColor(a.Theme.text(style.Hex(replyInkPrim)))
+							more.Style(style.TextColor(a.Theme.text(style.Hex(replyInkPrim))))
 						}
 					}
 				})
@@ -4306,7 +4349,7 @@ func (a *App) collectScrollBtn(key, label string, delta float32) {
 	b.Children(func() {
 		ic := pick(delta < 0, iconLeft, iconRight)
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		lit := b.Hovered() || b.FocusVisible()
+		lit := hovered(b, "drawer.go:4309") || b.FocusVisible()
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(collectScrollIconSize), style.Height(collectScrollIconSize), style.TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569")))))
 	})

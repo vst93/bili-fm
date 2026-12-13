@@ -89,16 +89,10 @@ func (a *App) modal() {
 			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-			panel.Width(loginPanelWidth).Radius(16).
-				Padding(32, 24, 24).
-				Material(blurLayer(glass.Blur{Radius: loginGlassBlur})).
+			panel.Style(style.Width(loginPanelWidth), style.Radius(16), style.Padding(32, 24, 24)).Material(blurLayer(glass.Blur{Radius: loginGlassBlur})).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					paintGlassPanelFill(p, r, 16, t.surface(loginPanelFill, "#18263a", 0.95))
-				}).
-				Border(1, style.Hex("#ffffff").Alpha(0.40)).
-				InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.30)).
-				Shadow(0, 8, 32, 0, style.Hex("#0f172a").Alpha(0.20)).
-				Shadow(0, 2, 8, 0, style.Hex("#0f172a").Alpha(0.14))
+				}).Style(style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.40)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.30), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 32, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.20)}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.14)}))
 		default:
 			// 原版 .liquid-dialog：min-width 360、padding 28 32 22、圆角 18、
 			// 1px 白边 .65 + 两条 inset（顶部白高光 / 底部内影）+ 两条外投影，
@@ -111,8 +105,7 @@ func (a *App) modal() {
 			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .MaxWidth is an attribute now: put s.MaxWidth(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-			panel.MinWidth(360).MaxWidth(460).Radius(18).
-				Padding(28, 32, 22).
+			panel.Style(style.MinWidth(360), style.MaxWidth(460), style.Radius(18), style.Padding(28, 32, 22)).
 				// 原版 .liquid-dialog 的 `backdrop-filter: blur(24px)` 是材质，
 				// 真正的底色是 DialogProvider 的内联 `linear-gradient(145deg, …)`：
 				// 白 .88 → 白 .75（55%）→ accentForType(type)。
@@ -128,12 +121,7 @@ func (a *App) modal() {
 					} else {
 						paintDialogPanelFill(p, r, 18, st.Tint)
 					}
-				}).
-				Border(1, style.Hex("#ffffff").Alpha(0.65)).
-				InsetShadow(0, 1, 2, 0, style.Hex("#ffffff").Alpha(0.85)).
-				InsetShadow(0, -1, 3, 0, style.Hex("#0f172a").Alpha(0.05)).
-				Shadow(0, 24, 64, 0, style.Hex("#0f172a").Alpha(0.22)).
-				Shadow(0, 4, 16, 0, style.Hex("#0f172a").Alpha(0.06))
+				}).Style(style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.65)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.85), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 3, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.05), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 64, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.22)}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))
 		}
 		prog := float32(1)
 		if age := time.Since(a.modalOpenedAt); age < modalIn {
@@ -143,18 +131,18 @@ func (a *App) modal() {
 		// 登录纯黑 .25），此前 DialogBase 的 backdrop 一直没上色——弹窗浮在
 		// 亮背景上、没有任何压暗。alpha 乘入场进度，跟面板一起淡入。
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		backdrop.Background(modalScrimInk(m.Kind).Alpha(prog))
+		backdrop.Style(style.Background(modalScrimInk(m.Kind).Alpha(prog)))
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		sc := panel.AnimateTo("modal-in", 0.96+0.04*prog, ui.Snappy)
+		sc := animValue("modal-in", 0.96+0.04*prog, ui.Snappy)
 		// 入场弹簧收敛后是 1±1e-3 而不是精确 1：判零带容差，稳态不挂 Scale。
 		// 恒等变换同样会让 mygo 把面板的圆角 clip 升级成 GPU 遮罩（见
 		// drawer.go 的卡片 lift），一张 460×? 的面板遮罩会一直留到 32MB 预算里。
 		if math.Abs(float64(sc)-1) > 0.002 {
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			panel.Scale(sc, sc)
+			panel.Style(style.Scale(sc, sc))
 		}
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		panel.Style(ui.LiveOpacity(panel.AnimateTo("modal-fade", prog,
+		panel.Style(ui.LiveOpacity(animValue("modal-fade", prog,
 			ui.Animation{Duration: modalIn})))
 		panel.Children(func() {
 			switch m.Kind {
@@ -219,10 +207,10 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 	close.Style(style.Position(style.Absolute)).Right(loginCloseInset).Top(loginCloseInset)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	p := loginClosePaintFor(close.Hovered(), close.Pressed())
+	p := loginClosePaintFor(hovered(close, "modal.go:222"), pressed(close, "modal.go:222"))
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		p.BG, p.Border = pick(close.Hovered(), t.GlassHover, t.Glass), t.GlassBorder
+		p.BG, p.Border = pick(hovered(close, "modal.go:225"), t.GlassHover, t.Glass), t.GlassBorder
 		p.Inset = nil
 	}
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -451,7 +439,7 @@ func (a *App) modalButton(btn ModalButton, fn func()) {
 	label := btn.Label
 	b := ui.ButtonBase().Key("modal-"+label).Style(style.Height(34), style.Padding(0, 22), style.Radius(10), style.Align(style.Center), style.Justify(style.Center)).Label(label)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := b.Hovered()
+	hovered := hovered(b, "modal.go:454")
 	if btn.Primary {
 		// 原版主按钮是纯 135° 蓝渐变（没有任何 backdrop-filter）——用渐变填充
 		// 既贴合原版，也少一层 backdrop（这里不需要玻璃）。
@@ -464,10 +452,7 @@ func (a *App) modalButton(btn ModalButton, fn func()) {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		b.LinearGradient(ui.LinearGradient{From: from, To: to, Angle: 135}).
-			Border(1, style.Hex("#0ea5e9").Alpha(0.40)).
-			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.40)).
-			Shadow(0, shY, shBlur, 0, style.Hex("#0ea5e9").Alpha(shInk))
+		b.LinearGradient(ui.LinearGradient{From: from, To: to, Angle: 135}).Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.40), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: shY, Blur: shBlur, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(shInk)}))
 	} else {
 		st := dialogSecondaryStyleFor(hovered)
 		if a.Theme.Mode == "dark" {
@@ -476,8 +461,7 @@ func (a *App) modalButton(btn ModalButton, fn func()) {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(st.Fill), style.BorderWidth(1), style.BorderColor(st.Border)).
-			InsetShadow(0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.55))
+		b.Style(style.Background(st.Fill), style.BorderWidth(1), style.BorderColor(st.Border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.55), Inset: true}))
 		if st.Shadow.A > 0 {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 			b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: st.Shadow}))
@@ -608,7 +592,7 @@ func (a *App) dialogLink(label, url string) {
 	link := ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer), style.BorderWidth(0, 0, 1, 0)).Focusable()
 	// 悬停或键盘聚焦（:focus-visible）都算激活态，给键盘用户同样的提示。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	active := link.Hovered() || link.FocusVisible()
+	active := hovered(link, "modal.go:611") || link.FocusVisible()
 	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	link.Style(style.BorderColor(dialogLinkEdge(active)))
 	link.Children(func() {

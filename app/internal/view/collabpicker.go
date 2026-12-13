@@ -182,17 +182,17 @@ func (a *App) collabPicker() {
 		Label("选择合作 UP 主").Tooltip(fmt.Sprintf("选择合作 UP 主 (%d)", n))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	st := collabTriggerStyleFor(t, a.CollabOpen, b.Hovered(), b.Pressed())
+	st := collabTriggerStyleFor(t, a.CollabOpen, hovered(b, "collabpicker.go:185"), pressed(b, "collabpicker.go:185"))
 	// 底色 0.18s 淡入（与三族 .nav-icon-btn 同一过渡）。
 	navIconBgTo(b, st.Bg)
 	// 原版 `.nav-icon-btn` 基础 opacity .92；这个键没被 content/dock 两族的
 	// 覆盖规则命中，但 `.nav-icon-btn:hover` / `[aria-expanded=true]` 会回到 1，
 	// 走 0.16s 过渡。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, b.Hovered()))
+	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, hovered(b, "collabpicker.go:192")))
 	// 悬停/展开的内高光；按下时 ::after 归零、换成 :active 的内压阴影。
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if b.Pressed() {
+	if pressed(b, "collabpicker.go:195") {
 		navPressShadow(b)
 	} else if st.InsetInk.A != 0 {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -233,14 +233,11 @@ func (a *App) collabMenu(anchor ui.Element) {
 		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
-		panel.Style(style.Width(collabMenuWidthFor(windowWidth()))).
-			Padding(collabMenuPad).Radius(collabMenuRadius).
-			Margin(collabMenuGap, 0, 0, 0).
+		panel.Style(style.Width(collabMenuWidthFor(windowWidth())), style.Padding(collabMenuPad), style.Radius(collabMenuRadius), style.Margin(collabMenuGap, 0, 0, 0)).
 			// 材质：原版 .video-owner-picker-menu 是 `background: var(--glass-bg)`
 			// （白 .24）+ `backdrop-filter: var(--liquid-blur)`，与设置下拉同一族，
 			// 同样用「只模糊 + 自铺白 .24」（Regular 玻璃会把面板提亮一档）。
-			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).
-			Border(1, t.GlassBorder).
+			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).Style(style.BorderWidth(1), style.BorderColor(t.GlassBorder)).
 			// 原版 `.video-owner-picker-menu { background-image:
 			// var(--glass-sheen-static) }`（globals.css:2136）：玻璃底之上、条目
 			// 之下那层「左上径向热点 + 170° 斜向洗光」。此前漏画，面板顶左
@@ -248,11 +245,7 @@ func (a *App) collabMenu(anchor ui.Element) {
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				paintGlassPanelFill(p, r, collabMenuRadius, t.surface(t.Glass, "#18263a", .94))
 				paintBakedSheen(p, r, collabMenuRadius, t.glassSheen())
-			}).
-			InsetShadow(0, 1, 1, 0, t.Highlight).
-			InsetShadow(0, -1, 1, 0, style.Hex("#0f172a").Alpha(0.04)).
-			Shadow(0, 8, 24, 0, style.Hex("#0f172a").Alpha(0.07)).
-			Shadow(0, 1, 4, 0, style.Hex("#0f172a").Alpha(0.03))
+			}).Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.07)}), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.03)}))
 		panel.Children(func() {
 			// max-height 220 是**含内边距**的盒高，滚动区相应减掉上下 4。
 			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(collabMenuMaxH-2*collabMenuPad)).Children(func() {
@@ -277,7 +270,7 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 	it.Tooltip(st.Name)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	stl := collabItemStyleFor(t, checked, it.Hovered(), it.Pressed())
+	stl := collabItemStyleFor(t, checked, hovered(it, "collabpicker.go:280"), pressed(it, "collabpicker.go:280"))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	it.Style(style.Background(stl.Bg))
 	if stl.InsetInk.A != 0 {
@@ -286,7 +279,7 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 	}
 	if stl.Scale != 1 {
 		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-		it.AnimatePose(style.Transform{Scale: stl.Scale}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
+		animatePose(it, "collabpicker.go:289", style.Transform{Scale: stl.Scale}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
 	}
 	it.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
