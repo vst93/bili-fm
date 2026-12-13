@@ -195,6 +195,17 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   卡片网格裁头滚动、歌词齿轮显隐、焦点圈像素（2）、设置菜单光泽、禁用键
   悬停全局微亮（疑似某层全局 hover 洗白）。
 
+## 2026-12-13 第十三轮：焦点环与字幕设置键
+
+- 焦点环按 Key / 标签跨重建认焦点（读侧补丁 `FocusVisibleKeyed`，不改焦点状态机）
+  → TestFocusRingsOnRealControls、TestFocusOutlinePixels 全绿。
+- 字幕设置键：穿透模式下窗口收不到 motion，`over` 不可信 → 显隐只看 app 侧
+  轮询的 LyricsHover / LyricsGearHot → TestLyricsGearHiddenUnlessHot 绿。
+- view 失败 11 → 9。
+- 已定位但未解：TestSettingsMenuSheen 的「点设置键」失败 —— 命中测试在按钮
+  中心返回一个 1000×32 的可悬停盒（父级是整窗层），压住了标题栏里的设置键；
+  需要导出该盒的父链/来源（下一步：转储前台列的子节点矩形）。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，

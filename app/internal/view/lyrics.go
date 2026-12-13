@@ -213,7 +213,10 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 				// 拖动中必须继续建出这颗键：指针可能短暂跑到窗外（窗口还没跟上），
 				// 那时若把键从树里拿掉，`Dragged()` 就没人读了 —— 拖动会中断、
 				// 松手也收不到 End。
-				if gear && (over || a.LyricsHover || a.LyricsGearHot || a.lyricsDragging) {
+				// 穿透时这个窗口收不到 motion 事件，over 不可信：显隐只看 app 侧
+				// 轮询的 LyricsHover / LyricsGearHot（TestLyricsGearHiddenUnlessHot）。
+				hovered := over && !a.LyricsClickThrough
+				if gear && (hovered || a.LyricsHover || a.LyricsGearHot || a.lyricsDragging) {
 					ui.Box().Style(style.Position(style.Absolute), style.Right(LyricsGearInset), style.Top(LyricsGearInset)).Children(func() {
 						b := ui.ButtonBase().Key("lyrics-config").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).
 							Label("桌面字幕设置").Tooltip("桌面字幕设置（可按住拖动整个字幕窗）")
