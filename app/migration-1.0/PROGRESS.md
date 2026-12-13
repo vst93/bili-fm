@@ -131,6 +131,15 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   渐隐时序、appearance 键盘调整（焦点跨重建）、抽屉会话滚动、ambient/lightfield
   及若干源码扫描断言。
 
+## 2026-12-13 第八轮：collab 关闭链与焦点收养
+
+- boolBridge.sync 改为「框架侧信号变化优先镜像回 bool」：同帧重复构建不再用
+  旧 bool 把外部点击/Esc 的关闭顶开 —— collab 四个关闭用例全绿。
+- fork：焦点按元素 Key 跨重建收养（节点移除时记下 Key，重建后同 Key 元素
+  经 heldFocus 机制取回焦点）；按钮类焦点已恢复，滑块的键盘用例仍差一段
+  （焦点是否落在 SliderBase 上待查）。
+- view 失败 21 → 18。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
