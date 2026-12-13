@@ -1276,15 +1276,17 @@ type App struct {
 
 	// danmakuList 是弹幕列表的虚拟化状态（mygo 的 ui.List 只构建可见行）；
 	// danmakuCid 记录上次构建用的是哪条弹幕数据（DanmakuCid），换了就重置它。
-	danmakuList *listState
-	danmakuCid  int64
+	danmakuList   *listState
+	danmakuScroll *ui.ScrollState
+	danmakuCid    int64
 
 	// repliesList 是评论列表的虚拟化状态（同 danmakuList）；repliesCid 记录上次
 	// 构建用的是哪条评论数据（ReplyOid），换了就重置。评论列表也带 ui.List 的行键，
 	// 滑动窗口从头部释放已读那批时
 	// （见 main.go 的 retainComments）锚点行跟着挪下标，视口停在原评论上不跳。
-	repliesList *listState
-	repliesCid  int64
+	repliesList   *listState
+	repliesScroll *ui.ScrollState
+	repliesCid    int64
 	// 新页先完成锚点布局，下一帧才允许再次判断是否到底。
 	repliesSrc       []Comment
 	repliesChangedAt time.Time
@@ -1322,6 +1324,12 @@ func NewApp(repaint func()) *App {
 		LyricsFontSize:    DefaultLyricsFontSize,
 		LyricsWidthRatio:  DefaultLyricsWidthRatio,
 		LyricsPixelWidth:  560,
+		// 虚拟列表状态（1.0 桥）必须非 nil：视图构建时直接写 key/读 Visible。
+		danmakuList:       &listState{},
+		danmakuScroll:     ui.NewScrollState(),
+		repliesList:       &listState{},
+		repliesScroll:     ui.NewScrollState(),
+		subtitleList:      &listState{},
 		LyricsBgOpacity:   DefaultLyricsBgOpacity,
 		LyricsTextOpacity: DefaultLyricsTextOpacity,
 		HeatOn:            true,
@@ -1521,6 +1529,8 @@ func (a *App) ListFor(key string) *List {
 			Grid:       &listState{},
 			Rows:       &listState{},
 		}
+		l.Grid.bind(l.GridScroll)
+		l.Rows.bind(l.RowsScroll)
 		a.Lists[key] = l
 	}
 	return l

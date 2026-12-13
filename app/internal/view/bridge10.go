@@ -150,6 +150,9 @@ type listState struct {
 	first   int
 	last    int
 	pending []scrollReq
+	// prev 是上一帧的列表元素：每帧重建后元素是新对象，而旧的列表结构体
+	// 仍保留着它最后一次布局的可见范围（Visible 读的是结构体字段）。
+	prev interface{ Visible() (int, int) }
 }
 
 type scrollReq struct {
@@ -158,6 +161,14 @@ type scrollReq struct {
 }
 
 type rowIndex int
+
+// bind 记下这条列表的 ScrollState。
+func (st *listState) bind(sc *ui.ScrollState) *listState {
+	if st != nil {
+		st.sc = sc
+	}
+	return st
+}
 
 // listRows 用 1.0 的 ui.List 构建「行号列表」。
 func listRows(st *listState, n int, row func(int)) *ui.ListElement[rowIndex, any] {
@@ -196,18 +207,29 @@ func (st *listState) apply(list interface {
 	st.pending = nil
 }
 
-// observe 记下本帧列表的可见范围，供下一帧读取。
+// observe 记下上一帧列表的可见范围，供本帧读取。
 func (st *listState) observe(list interface{ Visible() (int, int) }) {
 	if st == nil || list == nil {
 		return
 	}
-	st.first, st.last = list.Visible()
+	if st.prev != nil {
+		if first, last := st.prev.Visible(); last >= first {
+			st.first, st.last = first, last
+		}
+	}
+	st.prev = list
 }
 
-// Visible 返回上一帧的可见行范围（含末行）。
+// Visible 返回列表的可见行范围（含末行）。列表每帧重建，范围读自上一帧的
+// 元素：它在上一帧已经完成布局，此刻读到的是最新值（没有一帧滞后）。
 func (st *listState) Visible() (int, int) {
 	if st == nil {
 		return 0, 0
+	}
+	if st.prev != nil {
+		if first, last := st.prev.Visible(); last >= first {
+			return first, last
+		}
 	}
 	return st.first, st.last
 }

@@ -3673,7 +3673,8 @@ func (a *App) danmakuBody() {
 	list := listRows(a.danmakuList, len(groups), func(i int) {
 		a.danmakuGroupRow(groups[i], i == cur, theme, row, linux, viewportH)
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10))
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(a.danmakuScroll)
+	a.danmakuList.bind(a.danmakuScroll)
 	a.danmakuList.apply(list)
 	a.danmakuList.observe(list)
 
@@ -4049,7 +4050,8 @@ func (a *App) repliesBody() {
 		}
 		a.commentRow(comments[r])
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10))
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(a.repliesScroll)
+	st.bind(a.repliesScroll)
 	st.apply(list)
 	st.observe(list)
 

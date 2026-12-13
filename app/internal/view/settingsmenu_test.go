@@ -251,7 +251,8 @@ func TestIncognitoSharedVisual(t *testing.T) {
 // 那颗同一语义），读屏用户能听到开/关。
 func TestIncognitoToggleA11y(t *testing.T) {
 	flat := flattenNoComments(t, "settingsmenu.go")
-	if !srcHas(flat, `ui.ButtonBase(c.Key("tb-incognito")).Size(30,30).Radius(RadiusSmall).Center().Label("隐身模式").Tooltip(incognitoTip(a.Incognito)).Role(ui.RoleSwitch).Checked(a.Incognito)`) {
+	if !srcHas(flat, strings.Join(strings.Fields(
+		`ui.ButtonBase().Key("tb-incognito").Style(s.Width(30), s.Height(30), s.Radius(RadiusSmall), s.Align(s.Center), s.Justify(s.Center)).Label("隐身模式").Tooltip(incognitoTip(a.Incognito)).Role(ui.RoleSwitch).Checked(a.Incognito)`), "")) {
 		t.Error("标题栏隐身键没有 Role(ui.RoleSwitch) + Checked(a.Incognito)")
 	}
 }
