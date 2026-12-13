@@ -248,7 +248,7 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 		Frameless: true,
 		// 起播前那一帧是黑的（视频自己的底色），显式给黑色避免白闪。
 		BackgroundColor: "#000000",
-		Content:         ui.View(n.view),
+		Content:         view.PerFrameView(n.view),
 	})
 	if n.win == nil {
 		pl.Close()

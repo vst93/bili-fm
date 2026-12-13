@@ -530,7 +530,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		// 叠在一起就是「每次开关位置被重置」。位置/尺寸统一由本文件的
 		// KV + SetBounds 管理。
 		Hidden:  true,
-		Content: ui.View(a.LyricsShell),
+		Content: view.PerFrameView(a.LyricsShell),
 	}
 	win := mygo.NewWindow(opts)
 	if win == nil {

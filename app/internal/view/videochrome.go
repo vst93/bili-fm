@@ -228,6 +228,11 @@ type VideoChrome struct {
 	SponsorSegments []Segment
 
 	inited bool
+
+	// 指针位置（1.0 桥）：视图每帧重建，root 的 OnPointerMove/OnHover 写入，
+	// 视图体每帧读（原 root.PointerPosition()）。
+	ptrX, ptrY *ui.Signal[float32]
+	ptrOver    *ui.Signal[bool]
 	// pinFull 是上一次下发置顶时的全屏状态：全屏进出后要重新下发一次
 	// （见 View，DWM / AppKit / GTK 的顶层窗口等级在状态切换时可能被清）。
 	pinFull  bool
@@ -811,13 +816,16 @@ func (v *VideoChrome) View() {
 	// 承诺隐藏后 muted 视频会继续播——框架会故意 hold 被遮挡的 muted 视频。
 	// 所以隐藏分支只保留 Content，跳过控件条 / 忙态圆环 / 弹幕 / 点击层。
 	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	hidden := c.WindowHidden()
+	hidden := c.WindowHidden().Get()
 	t := v.Theme
 	c.SetTheme(t.uiTheme())
 
 	root := c.Root()
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	root.Style(style.Background(style.Hex("#000000")))
+	root.OnPointerMove(func(x, y float32) {
+		v.ptrX.Set(x)
+		v.ptrY.Set(y)
+	}).OnHover(func(in bool) { v.ptrOver.Set(in) })
 
 	// 广告跳过是共享设置：主窗开着它时，视频窗也按同一份分段真的跳过。
 	// 只在播放中判（暂停在恰饭段上不应该自己跳走）。
@@ -850,16 +858,14 @@ func (v *VideoChrome) View() {
 		return
 	}
 
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	px, py, over := root.PointerPosition()
+	px, py, over := v.ptrX.Get(), v.ptrY.Get(), v.ptrOver.Get()
 	// 指针是不是落在两条栏（或它们弹出的弹层）的矩形里，**按几何算**，
 	// 不看命中测试。原因是一个正反馈环：alpha 一降 → 栏被 IgnoreInput →
 	// Hovered 变假 → 不再 hold → alpha 继续降 → 冲到 0（按钮与滑块全部
 	// 收不到输入，拖不动），随后指针事件又把 alpha 拉满 —— 看到的正是
 	// 「整个 UI 闪 + 控件失效」。几何判定与 alpha 无关，环就断了。
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	winW, winH := c.Size()
-	inChrome := over && v.pointerInChrome(px, py, float32(winW), float32(winH))
+	sz := c.Size().Get()
+	inChrome := over && v.pointerInChrome(px, py, sz.Width, sz.Height)
 	frame := v.idle.observe(now, px, py, over, v.holdChrome(full) || inChrome)
 	alpha := frame.Alpha
 	// 上一帧的悬停结论已经用掉，这一帧的两条栏重新读。
@@ -875,14 +881,17 @@ func (v *VideoChrome) View() {
 	// 画面上的单击 / 双击。它铺满整窗、在控件条之下：控件条可见时点键不会
 	// 落到这里，控件条收起时（IgnoreInput）点击正好穿到画面上。
 	pic := ui.Box().Key("video-picture").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0)).Label("视频画面")
-	// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if pic.DoubleClicked() {
-		v.clicks.double()
-		v.toggleFullScreen(now)
-	} else if pic.Clicked() {
-		v.clicks.single(now)
-	}
+	pic.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind != ui.PointerRelease || ev.Clicks < 1 {
+			return
+		}
+		if ev.Clicks >= 2 {
+			v.clicks.double()
+			v.toggleFullScreen(now)
+		} else {
+			v.clicks.single(now)
+		}
+	})
 	if v.clicks.due(now) {
 		// 点画面也是一次交互：控件条浮出并重新计时（和按空格同一条路）。
 		v.idle.touch(now)
@@ -916,16 +925,8 @@ func (v *VideoChrome) View() {
 	if b := v.busy.wake(now); b > 0 && (wake == 0 || b < wake) {
 		wake = b
 	}
-	if wake > 0 {
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(wake)
-	}
-	if v.clicks.pending {
-		// 视频 / 动画每一帧都可能重设定时器，必须按剩余时间排，不能从
-		// 当前帧重新等 300ms（否则连续视频帧会把单击一直往后推）。
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(max(v.clicks.at.Add(videoDoubleClick).Sub(now), 0))
-	}
+	_ = wake // 每帧重建桥已保证逐帧运行，无需按期限排帧
+	// 单击判定由 clicks.due(now) 每帧推进（每帧重建桥保证逐帧运行）。
 	// 弹幕在播放时是连续运动：不请求逐帧重绘的话，只有别的动画（控件条
 	// 过渡）带着画面刷新时弹幕才动一下。
 	if v.Danmaku && v.DanmakuOverlay != nil && v.DanmakuOverlay.HasItems() && v.Pl.Playing() {
@@ -935,6 +936,9 @@ func (v *VideoChrome) View() {
 // init 补齐零值：主题按当前时段取，倍速落在合法档位上，播放器缺失时换成
 // 一个空实现（无头测试只画布局，不碰媒体框架）。
 func (v *VideoChrome) init(now time.Time) {
+	if v.ptrX == nil {
+		v.ptrX, v.ptrY, v.ptrOver = ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(false)
+	}
 	if v.inited {
 		return
 	}
@@ -1078,16 +1082,14 @@ func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) ui.Element {
 		// 设置：弹出视频窗内置设置面板（同一族：30×30、齿轮、同一套悬停态）。
 		gear = v.settingsGearKey(t)
 		if !full {
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-			if b := videoKeyTitle(t, "video-min", "最小化", "最小化", iconMinus, false); b.Clicked() {
+			videoKeyTitle(t, "video-min", "最小化", "最小化", iconMinus, false).OnClick(func() {
 				v.minimize()
-			}
+			})
 		}
 		// 退出视频播放：关窗回主窗，**不是**退出应用（见 OnClose 的注释）。
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-		if b := videoKeyTitle(t, "video-exit", "退出视频播放", "退出视频播放", iconClose, false); b.Clicked() {
+		videoKeyTitle(t, "video-exit", "退出视频播放", "退出视频播放", iconClose, false).OnClick(func() {
 			v.close()
-		}
+		})
 	})
 	// 键盘焦点也算「在这条栏上」；指针位置已由 pointerInChrome 的几何判定
 	// 计入（不再用 Hovered：那条路依赖 alpha，会与淡出互相拽着抖）。
@@ -1131,8 +1133,7 @@ func (v *VideoChrome) settingsGearKey(t Theme) ui.Element {
 // （音量在任何宽度都是同一颗键 + 同一个弹层）。
 func (v *VideoChrome) controlBar(t Theme, alpha float32, full bool) {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	w := c.Size().Get().Width
 	lo := videoChromeLayoutFor(w)
 	var bar ui.Element
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -1400,8 +1401,8 @@ func (v *VideoChrome) danmaku() {
 	if o == nil {
 		return
 	}
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	now := c.Now()
 	var dt time.Duration
 	if !v.dmFrame.IsZero() {
@@ -1419,9 +1420,7 @@ func (v *VideoChrome) danmaku() {
 	s := v.DanmakuSettings
 	s.On = s.On && v.Danmaku
 	o.SetMeasure(func(text string, size float32) float32 {
-		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
-		tw, _ := c.MeasureText(0, ui.Span{Text: text, Style: style.FontSize(size)})
-		return tw
+		return ui.ShapeText(text, style.FontSize(size), 0).Width
 	})
 	// 加载 / 缓冲中位置不动，但 Playing() 可能仍为真：这时按暂停处理，
 	// 弹幕不能自己往前跑（否则每次缓冲回来都要被 resync 拽回去）。
@@ -1651,8 +1650,7 @@ func (v *VideoChrome) bindKeys(full bool) {
 	c := ui.Current()
 	for _, b := range VideoKeyBindings {
 		mods, key := b.Mods, b.Key
-		// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
-		c.OnWindowShortcut(mods, key, func() {
+		ui.Shortcut(mods, key, func() {
 			a := videoKeyFor(mods, key, full)
 			if a == videoKeyNone {
 				return

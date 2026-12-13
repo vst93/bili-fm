@@ -51,6 +51,23 @@ func (a *App) pressed(el ui.Element, key string) bool {
 	return s.Get()
 }
 
+// PerFrameView 把 0.11 的「每帧重建视图」语义套到 1.0 的保留式引擎上：
+// 用一个每帧递增的信号 + ui.Dynamic 驱动 body 每帧重建。主窗的 Shell 自带
+// 同样的桥（因为它还要传 App），视频窗 / 歌词窗用这个包装。
+func PerFrameView(body func()) *ui.Content {
+	return ui.View(func() {
+		tick := ui.NewSignal(uint64(0))
+		ui.OnFrame(func(ui.Frame) bool {
+			tick.Update(func(v uint64) uint64 { return v + 1 })
+			return true
+		})
+		ui.Dynamic(func() {
+			tick.Get()
+			body()
+		})
+	})
+}
+
 // bridgeApp 是正在构建主窗视图的 App：给没有 App 接收者的 Theme 辅助
 // （headeraction.go 的 var 函数）取动画通道用。视图都在主线程构建，
 // 不会跨窗口并发改写；这些辅助也只服务主窗。

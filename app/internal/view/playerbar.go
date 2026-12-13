@@ -2840,15 +2840,14 @@ var volumePopoverEnterDuration = 160 * time.Millisecond
 // 原版 `@media (prefers-reduced-motion: reduce)` 把这条 transition 整个关掉
 // （`transition: none`），所以减少动态效果时返回 ok=false —— 弹层直接出现，不淡
 // 也不缩。声明成函数便于单测钉住这三条。
-func volumePopoverEnter() (ui.ElementTransition, bool) {
+func volumePopoverEnter() (*ui.Transition, bool) {
 	if reduceMotion() {
-		return ui.ElementTransition{}, false
+		return nil, false
 	}
-	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-	return ui.ElementTransition{
-		Duration: volumePopoverEnterDuration,
-		Ease:     ui.CubicBezier(0.23, 1, 0.32, 1),
-		Enter:    &ui.Motion{Scale: volumePopoverEnterScale, Opacity: 0},
+	return &ui.Transition{
+		Animation: ui.Animation{Duration: volumePopoverEnterDuration, Ease: ui.CubicBezier(0.23, 1, 0.32, 1)},
+		Opacity:   true,
+		Pose:      true,
 	}, true
 }
 
@@ -2864,104 +2863,106 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 	lift := playerPopoverLiftSpec(t)
 	// TODO(mygo 1.0): .Shadow(lift.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .AttachTo is not in 1.0: see docs/ui/migration.md
-	panel := ui.Row().AttachTo(anchor, style.AnchorLeft, style.AnchorRight).
-		Style(style.Margin(0, edgeGap, 0, 0), style.Width(w), style.Height(h), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(radius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
-	// 表面：默认框架玻璃（深色染烟熏色），减少透明度换成不透明 #e6edf4 实底。
-	panel = playerPopoverMaterial(t, panel,
-		playerPopoverBorder(t, t.GlassBorder),
-		playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
-	// 烟熏玻璃时段原版 box-shadow 第一层是 `inset 0 1px 0 白 .26`（浅色那条
-	// --glass-specular 由玻璃折光近似），补在玻璃之上。
-	panel = applyInsetShadows(panel, playerPopoverInsets(t))
-	// 原版音量弹层浅色铺 --glass-sheen-static、深色换成 --player-sheen。
-	panel = popoverGlass(panel, radius, volumePopoverSheen(t))
-	// 入场过渡（原版 .player-volume-popover 的 @starting-style）：
-	//
-	//	transition: opacity 140ms ease, transform 160ms cubic-bezier(.23,1,.32,1);
-	//	@starting-style { opacity: 0; transform: translateY(-50%) scale(.96); }
-	//
-	// 从「右侧中点、缩到 96%、全透明」淡入放大到常态。原生版此前没有这层，
-	// 弹层是硬切出现的（原版倍速弹层确实没有这条 transition，所以只给音量弹层）。
-	// 缩放原点 = 原版的 transform-origin: 100% 50%（右中）。
-	// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
-	panel.TransformOrigin(1, 0.5)
-	if tr, ok := volumePopoverEnter(); ok {
-		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		panel.Transition(tr)
-	}
-	// TODO(mygo 1.0): this handler changes a.ShowVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	panel.OnPressOutside(func() {
-		a.ShowVolume = false
-	})
-	panel.Children(func() {
-		// 静音键：独立的切换（原版 player-volume-mute-button）。
-		// 静音态 = 音量 0（原版 `data-active={volume === 0}`，没有独立布尔），
-		// 标签 / 材质 / 图标都读同一个判据。
-		muted := a.Muted || a.Volume <= 0
-		// 原版这颗键是 `aria-pressed={volume === 0}`：屏幕阅读器读出「已按下」
-		// 才与标签「取消静音」自洽。mygo 的对应 API 是 Checked（toggle button
-		// 角色下读作 pressed），和视觉一样读同一个 muted 判据。
-		mute := ui.ButtonBase().Key("volume-mute").Style(style.Width(volumeMuteSize), style.Height(volumeMuteSize), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
-			Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)
-		// 原版静音键材质：常态白 .22 底 + slate .2 描边 + 白 .44 内高光（悬停不换面），
-		// 已静音只转蓝调墨色/描边（见 playerMuteSurface）。
-		playerMuteSurface(a.Theme, mute, muted)
-		// 静音键也是 .player-button，原版通用 `:active { transform: scale(.93) }`
-		// 对它生效（它不在 :active 改内压/底色的名单里，所以只缩放）。
-		playerPressPose(mute)
-		// 静音键不在 .52 名单里（继承 .player-button::after 的 1.0）。
-		playerRim(a.Theme, mute, RadiusSmall, false, sheenKindStatic, false, false)
-		mute.Children(func() {
-			ic := volumeIconFor(muted)
-			// TODO(mygo 1.0): .TextColor(playerMuteInk(a.Theme, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(a.Theme, muted)))
-			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
+	var panel ui.Element
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
+		panel = p.Style(style.Direction(style.Horizontal), style.Margin(0, edgeGap, 0, 0), style.Width(w), style.Height(h), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(radius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
+		// 表面：默认框架玻璃（深色染烟熏色），减少透明度换成不透明 #e6edf4 实底。
+		panel = playerPopoverMaterial(t, panel,
+			playerPopoverBorder(t, t.GlassBorder),
+			playerPopoverVeil(t, style.Hex("#ffffff").Alpha(0.34)), volumePopoverBlur)
+		// 烟熏玻璃时段原版 box-shadow 第一层是 `inset 0 1px 0 白 .26`（浅色那条
+		// --glass-specular 由玻璃折光近似），补在玻璃之上。
+		panel = applyInsetShadows(panel, playerPopoverInsets(t))
+		// 原版音量弹层浅色铺 --glass-sheen-static、深色换成 --player-sheen。
+		panel = popoverGlass(panel, radius, volumePopoverSheen(t))
+		// 入场过渡（原版 .player-volume-popover 的 @starting-style）：
+		//
+		//	transition: opacity 140ms ease, transform 160ms cubic-bezier(.23,1,.32,1);
+		//	@starting-style { opacity: 0; transform: translateY(-50%) scale(.96); }
+		//
+		// 从「右侧中点、缩到 96%、全透明」淡入放大到常态。原生版此前没有这层，
+		// 弹层是硬切出现的（原版倍速弹层确实没有这条 transition，所以只给音量弹层）。
+		// 缩放原点 = 原版的 transform-origin: 100% 50%（右中）。
+		// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+		if tr, ok := volumePopoverEnter(); ok {
+			panel.Style(style.Origin(1, 0.5), ui.Animate(tr), style.Enter(style.Scale(volumePopoverEnterScale), style.Opacity(0)))
+		}
+		// TODO(mygo 1.0): this handler changes a.ShowVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		panel.OnPressOutside(func() {
+			a.ShowVolume = false
 		})
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		mute.OnClick(func() {
-
-			if a.Act.ToggleMute != nil {
-				a.Act.ToggleMute()
-
-			}
-
-		})
-
-		v := a.Volume
-		// 音量条就是原版 input.player-volume-slider：轨道/滑块的 CSS 与
-		// 进度条逐字相同（同一组 thumb 规则 + 同样的 6px 渐变轨道），
-		// 所以这里也用 SliderBase + rangeslider.go 的同一份画法。
-		// 之前用的是框架默认滑杆（细轨道 + 实心旋钮），与原版完全不同。
-		// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
-		sl := ui.SliderBase(&v, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量")
-		// 原版 `#player input[type="range"]:focus-visible`，与进度条同一条规则。
-		focusOutline(sl, 0, focusStudio)
-		// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-		_, _, held := sl.Dragged()
-		sl.Draw(func(p *ui.Painter, r ui.Rect) {
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			paintRangeBar(p, r, rangePaint{
-				Frac:    float32(v),
-				Hovered: elHovered(sl, "playerbar.go:2966"),
-				Held:    held,
-				Dark:    a.Theme.Dark,
-				Colors:  rangeColorsFor(a.Theme),
-				Geom:    volumeGeom,
+		panel.Children(func() {
+			// 静音键：独立的切换（原版 player-volume-mute-button）。
+			// 静音态 = 音量 0（原版 `data-active={volume === 0}`，没有独立布尔），
+			// 标签 / 材质 / 图标都读同一个判据。
+			muted := a.Muted || a.Volume <= 0
+			// 原版这颗键是 `aria-pressed={volume === 0}`：屏幕阅读器读出「已按下」
+			// 才与标签「取消静音」自洽。mygo 的对应 API 是 Checked（toggle button
+			// 角色下读作 pressed），和视觉一样读同一个 muted 判据。
+			mute := ui.ButtonBase().Key("volume-mute").Style(style.Width(volumeMuteSize), style.Height(volumeMuteSize), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).
+				Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)
+			// 原版静音键材质：常态白 .22 底 + slate .2 描边 + 白 .44 内高光（悬停不换面），
+			// 已静音只转蓝调墨色/描边（见 playerMuteSurface）。
+			playerMuteSurface(a.Theme, mute, muted)
+			// 静音键也是 .player-button，原版通用 `:active { transform: scale(.93) }`
+			// 对它生效（它不在 :active 改内压/底色的名单里，所以只缩放）。
+			playerPressPose(mute)
+			// 静音键不在 .52 名单里（继承 .player-button::after 的 1.0）。
+			playerRim(a.Theme, mute, RadiusSmall, false, sheenKindStatic, false, false)
+			mute.Children(func() {
+				ic := volumeIconFor(muted)
+				// TODO(mygo 1.0): .TextColor(playerMuteInk(a.Theme, muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				icon := ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(playerMuteInk(a.Theme, muted)))
+				playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk)
 			})
-		})
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if sl.Changed() {
-			// 先写共享设置（监听落到引擎），再走 Act 兜底。不要先写
-			// a.Volume 再调 SetVolume：那样会因「值没变」早退。
-			a.PlayerSettings.SetVolume(v)
-			if a.Act.SetVolume != nil {
-				a.Act.SetVolume(v)
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			mute.OnClick(func() {
+
+				if a.Act.ToggleMute != nil {
+					a.Act.ToggleMute()
+
+				}
+
+			})
+
+			sb := bridgeApp.slider("volume-main")
+			if !sb.held.Get() {
+				sb.sig.Set(a.Volume)
 			}
-		}
-		if a.wasVolHeld && !held && a.Act.PersistVolume != nil {
-			a.Act.PersistVolume(a.Volume)
-		}
-		a.wasVolHeld = held
+			// 音量条就是原版 input.player-volume-slider：轨道/滑块的 CSS 与
+			// 进度条逐字相同（同一组 thumb 规则 + 同样的 6px 渐变轨道），
+			// 所以这里也用 SliderBase + rangeslider.go 的同一份画法。
+			// 之前用的是框架默认滑杆（细轨道 + 实心旋钮），与原版完全不同。
+			sl := ui.SliderBase(sb.sig, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量")
+			sb.attach(sl)
+			// 原版 `#player input[type="range"]:focus-visible`，与进度条同一条规则。
+			focusOutline(sl, 0, focusStudio)
+			held := sb.held.Get()
+			sl.Draw(func(p *ui.Painter, r ui.Rect) {
+				paintRangeBar(p, r, rangePaint{
+					Frac:    float32(sb.sig.Get()),
+					Hovered: elHovered(sl, "playerbar.go:2966"),
+					Held:    held,
+					Dark:    a.Theme.Dark,
+					Colors:  rangeColorsFor(a.Theme),
+					Geom:    volumeGeom,
+				})
+			})
+			if sb.changed.Get() {
+				sb.changed.Set(false)
+				v := sb.sig.Get()
+				// 先写共享设置（监听落到引擎），再走 Act 兜底。不要先写
+				// a.Volume 再调 SetVolume：那样会因「值没变」早退。
+				a.PlayerSettings.SetVolume(v)
+				if a.Act.SetVolume != nil {
+					a.Act.SetVolume(v)
+				}
+			}
+			if a.wasVolHeld && !held && a.Act.PersistVolume != nil {
+				a.Act.PersistVolume(a.Volume)
+			}
+			a.wasVolHeld = held
+		})
 	})
 }
 
@@ -3005,8 +3006,12 @@ func (a *App) miniProgress() {
 		hi = 1
 	}
 	// 与主窗同一套规则与外观（见 progress / paintTimeline）。
-	// TODO(mygo 1.0): ui.SliderBase takes a signal in 1.0, not a pointer: keep a.SeekValue in a *ui.Signal and pass it
-	s := ui.SliderBase(&a.SeekValue, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
+	sb := bridgeApp.slider("seek-mini")
+	if !sb.held.Get() {
+		sb.sig.Set(a.SeekValue)
+	}
+	s := ui.SliderBase(sb.sig, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
+	sb.attach(s)
 	// 与主窗 progress 同一条原版规则：`disabled={!src || !duration}`。
 	// 只用 Dur <= 0 判，理由同主窗 progress 的注释。
 	s.Disabled(a.Dur <= 0)
@@ -3020,12 +3025,14 @@ func (a *App) miniProgress() {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		s.DimDisabled(false).Style(ui.LiveOpacity(progressDisabledOpacity))
 	}
-	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-	_, _, held := s.Dragged()
-	// TODO(mygo 1.0): PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel
-	canceled := s.PressCanceled()
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	changed := s.Changed()
+	held := sb.held.Get()
+	canceled := sb.canceled.Get()
+	changed := sb.changed.Get()
+	sb.canceled.Set(false)
+	sb.changed.Set(false)
+	if held || changed {
+		a.SeekValue = sb.sig.Get()
+	}
 	if held != a.wasHeld {
 		a.SeekStableAt = time.Now()
 	}
@@ -3041,6 +3048,7 @@ func (a *App) miniProgress() {
 		a.Act.Seek(a.SeekValue)
 	}
 	a.SeekValue = next
+	sb.sig.Set(next)
 	a.wasHeld = held
 
 	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）。
@@ -3053,7 +3061,7 @@ func (a *App) miniProgress() {
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbScale))
 	})
-	a.seekBubble(s, a.Dur)
+	a.seekBubble(s, sb.px.Get(), a.Dur)
 }
 
 // seekBubbleFadeAnim 是悬停时间气泡的淡入淡出过渡：原版 .player-seek-bubble 的
@@ -3096,11 +3104,7 @@ func seekBubbleWidth(measure func(string) float32, label string) float32 {
 func seekBubbleMeasure() func(string) float32 {
 	c := ui.Current()
 	return func(s string) float32 {
-		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
-		w, _ := c.MeasureText(0, ui.Span{
-			Text: s, Style: style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])),
-		})
-		return w
+		return ui.ShapeText(s, style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])), 0).Width
 	}
 }
 
@@ -3114,9 +3118,7 @@ func seekBubbleMeasure() func(string) float32 {
 // 文案与位置只在**悬停时**更新（原版 handleTimelineHover 才写 textContent /
 // style.left，hideTimelineHover 只翻 data-visible）：移开指针后气泡停在最后
 // 悬停的点上原样淡出，不会跟着指针滑走、也不会因为文案清空而缩窄。
-func (a *App) seekBubble(s ui.Element, dur float64) {
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	px, _, _ := s.PointerPosition()
+func (a *App) seekBubble(s ui.Element, px float32, dur float64) {
 	// 「指针在不在进度条上」以命中链为准（s.Hovered()），而不是
 	// PointerPosition 的矩形包含（它的 over 只看矩形）。音量 / 倍速弹层挂在
 	// 播放栏右侧、与进度条处在同一水平带，矩形跟进度条重叠：矩形判定会让
