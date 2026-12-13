@@ -512,18 +512,19 @@ func (b *sliderBridge) takePtr() bool {
 }
 
 func (b *sliderBridge) attach(el ui.Element) {
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
+	// 注意：1.0 的 OnPointer 是**单赋值**——挂它会把 SliderBase 自带的
+	// 「按下即按指针位置取值」处理整个覆盖掉（值永远不动）。按下/松开用
+	// OnPress（滑杆没有用它），指针坐标用 OnPointerMove（同样不冲突）。
+	el.OnPress(func(pressed bool) {
+		if pressed {
 			b.held.Set(true)
 			b.ptr = true
-		case ui.PointerMove:
-			if ev.Button == 0 {
-				b.ptr = true
-			}
-		case ui.PointerRelease:
+		} else {
 			b.held.Set(false)
-		case ui.PointerCancel:
+		}
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerCancel {
 			b.canceled.Set(true)
 			b.held.Set(false)
 		}

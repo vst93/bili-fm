@@ -1006,10 +1006,13 @@ func (v *VideoChrome) init(now time.Time) {
 			}
 		}
 	})
-	// 起播前把共享设置先下发一次（播放器可能带着默认 1.0 起播）。
-	v.Pl.SetVolume(set.Volume)
-	v.Pl.SetMuted(set.Muted)
-	v.Pl.SetRate(set.Speed)
+	// 每帧把共享设置下发给播放器：监听器只覆盖「设置变了」的路径，主窗
+	// 直接按帧同步的写法不经过监听器，靠监听会漏（见 TestPlayerSettingsSharedTwoWay）。
+	if v.Pl != nil {
+		v.Pl.SetVolume(set.Volume)
+		v.Pl.SetMuted(set.Muted)
+		v.Pl.SetRate(set.Speed)
+	}
 	// 置顶：开窗就按当前状态下发一次（用户上次把视频窗置顶了，这次打开
 	// 仍是置顶）。pinFull 与这一帧的全屏值对齐，免得第一帧重复下发。
 	v.applyPin()

@@ -906,6 +906,15 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 			})
 
 			sb := app10().slider("volume")
+			// 先消费用户的改动、再按状态回种：反过来会把拖动值盖掉
+			// （changed 还没读，信号已被状态回写，改动丢失）。
+			if sb.changed.Peek() {
+				sb.changed.Set(false)
+				// PlayerSettings 是 App 的嵌入字段（a.Volume 就是 set.Volume）：
+				// 先写 a.Volume 再 SetVolume 会因「值没变」早退、监听器不响，
+				// 视频窗的播放器收不到新音量。只走 SetVolume。
+				set.SetVolume(sb.sig.Peek())
+			}
 			if !sb.held.Peek() {
 				sb.sig.Set(set.Volume)
 			}
@@ -924,10 +933,6 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 					Geom:    volumeGeom,
 				})
 			})
-			if sb.changed.Peek() {
-				set.SetVolume(sb.sig.Peek())
-				sb.changed.Set(false)
-			}
 			if held != nil {
 				if *held && !drag && onRelease != nil {
 					onRelease()

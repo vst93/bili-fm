@@ -184,9 +184,11 @@ func TestPlayerBarVolumeSliderPaint(t *testing.T) {
 	tr := volumeTrackRect(anchor)
 	cy := int(tr.Y + tr.H/2)
 
-	// 取值区间两端各内缩 7px（滑块半径），所以 frac 沿 tr.W 分布。
+	// 取值区间两端各内缩 7px（滑块半径），所以 frac 沿 tr.W 分布；渐变本身
+	// 也从内缩后的起点画起，左端取样要落在 7px 之后。
+	leftInset := float32(7) / tr.W
 	sample := func(f float32) [3]int { return rgbAt(img, int(tr.X+tr.W*f), cy) }
-	left, mid, right := sample(0.03), sample(0.3), sample(0.9)
+	left, mid, right := sample(leftInset+0.06), sample(0.4), sample(0.9)
 	t.Logf("音量条 左端=%v 中段=%v 未播右端=%v（轨道 %+v）", left, mid, right, tr)
 
 	if tr.W <= 0 || int(tr.X) <= 0 || int(tr.X+tr.W) >= 1000 {

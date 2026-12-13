@@ -35,8 +35,8 @@ func (a *App) playerBar() {
 	b := a.appPlayerBind()
 	// 音量弹层（共享实现）读的是 PlayerSettings.Muted/Volume，主窗的开关在
 	// App.Muted/Volume 上 —— 每帧把主窗状态同步进设置，两个窗口才一致。
-	a.PlayerSettings.Muted = a.Muted
-	a.PlayerSettings.Volume = a.Volume
+	// PlayerSettings 是 App 的嵌入字段：a.Volume/a.Muted 与设置对象是同一份
+	// 内存，两窗天然一致；写入走 SetVolume/SetMuted（它们负责下发播放器）。
 
 	// 播放栏：原版这里是 backdrop-filter: blur(20px) saturate(1.4) 的一层玻璃。
 	// 用框架的 Liquid Glass 而不是自铺半透明白 —— 玻璃自带边缘折射与 1px 描光
@@ -2966,8 +2966,12 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 			if sb.changed.Peek() {
 				sb.changed.Set(false)
 				v := sb.sig.Peek()
-				// 先写共享设置（监听落到引擎），再走 Act 兜底。不要先写
-				// a.Volume 再调 SetVolume：那样会因「值没变」早退。
+				// App 的 Volume/Muted 是主窗的真相（每帧同步进 PlayerSettings），
+				// 拖动这里直接改它们；PlayerSettings/Act 一并跟随。
+				a.Volume = v
+				if v > 0 && a.Muted {
+					a.Muted = false
+				}
 				a.PlayerSettings.SetVolume(v)
 				if a.Act.SetVolume != nil {
 					a.Act.SetVolume(v)
