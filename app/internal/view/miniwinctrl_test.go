@@ -344,15 +344,15 @@ func TestMiniTitleBarControlTrayHugsButtons(t *testing.T) {
 		t.Fatalf("读 mini.go 失败：%v", err)
 	}
 	flat := strings.Join(strings.Fields(string(src)), "")
-	want := "bar:=ui.Row(c).FillWidth().Height(miniTitleBar).Shrink(0).Padding(0,miniTitleBarPadX).DragWindow().Justify(ui.End)"
+	want := "bar:=ui.Row().Style(s.Width(s.Fill),s.Height(miniTitleBar),s.NoShrink(true),s.Padding(0,miniTitleBarPadX),s.Justify(s.End)).DragWindow()"
 	if !strings.Contains(flat, want) {
 		t.Errorf("迷你标题栏没把控制托盘推到右端：找不到 %q", want)
 	}
-	row := "wc:=ui.Row(c).Shrink(0).Gap(tbWinCtrlGap).Padding(miniWinCtrlPadY,miniWinCtrlPadX).AlignItems(ui.Center)"
+	row := "wc:=ui.Row().Style(s.NoShrink(true),s.Gap(tbWinCtrlGap),s.Padding(miniWinCtrlPadY,miniWinCtrlPadX),s.Align(s.Center))"
 	if !strings.Contains(flat, row) {
 		t.Errorf("控制托盘不是按内容收宽（Shrink(0)）：找不到 %q", row)
 	}
-	if strings.Contains(flat, "ui.Row(c).Grow(1).Justify(ui.End).Gap(tbWinCtrlGap)") {
+	if strings.Contains(flat, "s.Grow(1),s.Justify(s.End),s.Gap(tbWinCtrlGap)") {
 		t.Error("控制托盘又写成 Grow(1)：背景会铺满整行")
 	}
 }

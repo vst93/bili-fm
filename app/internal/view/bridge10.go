@@ -636,5 +636,12 @@ func (a *App) animatePose(el ui.Element, key string, target style.Transform, ani
 		OriginY:     target.OriginY,
 		Perspective: target.Perspective,
 	}
+	// 纯平移时用 s.Translate：Pose 的其他零值字段在 1.0 里不是「未设置」，
+	// 全量 Pose 会把纯位移吃掉（导航键悬停上浮实测不动）。
+	if t.X == 0 && t.Scale == 0 && t.Rotate == 0 && t.ScaleX == 0 && t.ScaleY == 0 &&
+		t.RotateX == 0 && t.RotateY == 0 && t.SkewX == 0 && t.SkewY == 0 && t.Z == 0 {
+		el.Style(style.Translate(0, t.Y))
+		return
+	}
 	el.Style(style.Pose(t))
 }

@@ -874,9 +874,11 @@ var titleBarBtnFade = func(b ui.Element, bg, ink style.Color, opacity float32, r
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return animColorValue("tb-btn-bg", bg, navIconBgAnim),
-		animColorValue("tb-btn-ink", ink, navIconBgAnim),
-		animValue("tb-btn-fade", opacity, navIconFadeAnim)
+	// 通道按元素分开：标题栏/迷你窗里这些键共用一套通道会互相顶掉（置顶键的
+	// 蓝色图标会被旁边一颗键的常态墨色盖回去）。
+	return animColorValue(animKeyFor(b, "tb-btn-bg"), bg, navIconBgAnim),
+		animColorValue(animKeyFor(b, "tb-btn-ink"), ink, navIconBgAnim),
+		animValue(animKeyFor(b, "tb-btn-fade"), opacity, navIconFadeAnim)
 }
 
 // gradStop 是一条多停靠点线性渐变的停靠点（位置 0..1 + 颜色）。原版 CSS 里这类
@@ -1061,5 +1063,7 @@ var navIconPose = func(b ui.Element) {
 	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	animatePose(b, "theme.go:1072", navIconPoseFor(elPressed(b, "theme.go:1072"), elHovered(b, "theme.go:1072")), navIconAnim)
+	hov := elHovered(b, "theme.go:1072")
+	animatePose(b, "theme.go:1072", navIconPoseFor(elPressed(b, "theme.go:1072"), hov), navIconAnim)
+
 }

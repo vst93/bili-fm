@@ -154,7 +154,7 @@ func TestPlayerMuteCheckedWired(t *testing.T) {
 	// toggle button 角色（aria-pressed 的 button）的对应角色，各平台靠它把 Checked
 	// 读作「已按下」，也一并钉住。
 	flat := strings.Join(strings.Fields(string(src)), "")
-	chain := strings.Join(strings.Fields(`Center().Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)`), "")
+	chain := strings.Join(strings.Fields(`Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("音量弹层静音键没把 Role(ui.RoleToggleButton) / Checked(muted) 接在标签链上（原版 aria-pressed={volume===0} 的 button）")
 	}

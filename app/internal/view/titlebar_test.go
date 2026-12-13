@@ -427,13 +427,13 @@ func TestTitleBarBrandAndSettingsAlign(t *testing.T) {
 			titleBarFontWeight)
 	}
 	flat := flattenNoComments(t, "shell.go")
-	if !strings.Contains(flat, "ui.Icon(c,iconSetting).Size(settingsIconSize,settingsIconSize)") {
+	if !strings.Contains(flat, "ui.Icon(iconSetting).Style(style.Width(settingsIconSize),style.Height(settingsIconSize)") {
 		t.Error("设置键没有画齿轮图标")
 	}
-	if strings.Contains(flat, `ui.Text(c,"设置")`) {
+	if strings.Contains(flat, `ui.Text("设置")`) {
 		t.Error("设置键又回到文字「设置」了：CJK 回退字体在三平台的墨迹落点不同，会再次「没对齐」")
 	}
-	if !strings.Contains(flat, "Translate(0,-settingsIconNudge)") {
+	if !strings.Contains(flat, "style.Translate(0,-settingsIconNudge)") {
 		t.Error("齿轮没有按 settingsIconNudge 做光学位移（图标墨迹在画布里偏下）")
 	}
 
