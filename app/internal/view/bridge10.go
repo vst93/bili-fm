@@ -646,13 +646,22 @@ func (a *App) animatePose(el ui.Element, key string, target style.Transform, ani
 	// 动画通道按元素分开：0.11 的元素动画本来就是按元素记的，共用一个键会
 	// 让「按下一个键」把同族所有键一起缩放/上浮（大量像素用例因此变红）。
 	key = animKeyFor(el, key)
+	// 1.0 的 Transform 里 Scale/ScaleX/ScaleY 的「未设置」是 0，渲染按 1（恒等）
+	// 处理。动画值必须从 1 出发：从 0 出发会让按钮先缩到 0 再长回来（按下
+	// 那一帧整颗键缩没、内压阴影量不到）。
+	scale := func(v float32) float32 {
+		if v == 0 {
+			return 1
+		}
+		return v
+	}
 	t := style.Transform{
 		X:           animValue(key+"|x", target.X, anim),
 		Y:           animValue(key+"|y", target.Y, anim),
-		Scale:       animValue(key+"|scale", target.Scale, anim),
+		Scale:       animValue(key+"|scale", scale(target.Scale), anim),
 		Rotate:      animValue(key+"|rotate", target.Rotate, anim),
-		ScaleX:      animValue(key+"|sx", target.ScaleX, anim),
-		ScaleY:      animValue(key+"|sy", target.ScaleY, anim),
+		ScaleX:      animValue(key+"|sx", scale(target.ScaleX), anim),
+		ScaleY:      animValue(key+"|sy", scale(target.ScaleY), anim),
 		RotateX:     animValue(key+"|rx", target.RotateX, anim),
 		RotateY:     animValue(key+"|ry", target.RotateY, anim),
 		SkewX:       animValue(key+"|kx", target.SkewX, anim),
