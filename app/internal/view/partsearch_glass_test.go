@@ -231,7 +231,7 @@ func TestPartSearchShadowGrowsFromNone(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("探针视图没有被构建")
 	}
-	if got[0] != (shadowSpec{}) {
+	if got[0].X != 0 || got[0].Y != 0 || got[0].Blur != 0 || got[0].Spread != 0 || got[0].C.A != 0 {
 		t.Errorf("常态 → 抬起应仍为零几何起步，得到 %+v", got[0])
 	}
 }

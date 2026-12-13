@@ -2729,14 +2729,22 @@ func (a *App) partsHeader() {
 			// partSearchPlaceholder：框架占位色固定走主题 TextMuted（#94a3b8），
 			// 与原版 #475569 / 400 不符，故自己叠一层。
 			if a.partSearchSig == nil {
-				a.partSearchSig = ui.NewSignal("")
+				a.partSearchSig = ui.NewSignal(a.PartSearch)
 			}
 			ui.TextInputBase(a.partSearchSig).OnSubmit(func() {
 				a.locatePart(a.partSearchSig.Get())
 			}).Style(style.Grow(1), style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(style.Hex("#0f172a")))).FocusRing(false).
 				Label("搜索选集").
 				Description("搜索选集，回车跳转")
-			a.PartSearch = a.partSearchSig.Get()
+			// 双向同步（同主搜索框）：应用侧改 a.PartSearch 要写进输入框，
+			// 用户输入改信号则 a.PartSearch 跟随。
+			if v := a.partSearchSig.Get(); a.PartSearch != v && a.PartSearch != a.partSearchBound {
+				a.partSearchSig.Set(a.PartSearch)
+				a.partSearchBound = a.PartSearch
+			} else {
+				a.partSearchBound = v
+				a.PartSearch = v
+			}
 			if a.PartSearch == "" {
 				a.partSearchPlaceholder()
 			}

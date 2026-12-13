@@ -1077,7 +1077,9 @@ type App struct {
 	// PartSearch 是选集搜索框的输入（原版 .part-search-input）。
 	PartSearch    string
 	partSearchSig *ui.Signal[string]
-	querySig      *ui.Signal[string]
+	// partSearchBound 是选集搜索框信号上一次定下的 a.PartSearch（双向同步用）。
+	partSearchBound string
+	querySig        *ui.Signal[string]
 	// dmChipScrolls 是各弹幕分组「消息列」的内滚动状态（每帧重建的
 	// ScrollView 靠它跨帧记住位置）。
 	dmChipScrolls map[int]*ui.ScrollState
