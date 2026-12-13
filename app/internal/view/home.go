@@ -971,12 +971,12 @@ func (a *App) videoInfoHead() {
 	ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(0, 0, 18, 0)).Children(func() {
 		// .video-owner-wrap：头像 + 名字列，间距 11（原版 gap）。玻璃罩锚在这一层
 		// 的左上角，所以头像与名字必须同处一个 wrap。
-		ownerWrapHovered := ui.NewSignal(false)
+		if a.ownerHover == nil {
+			a.ownerHover = ui.NewSignal(false)
+		}
+		ownerWrapHovered := a.ownerHover
 		wrap := ui.Row().Style(style.Gap(ownerWrapGap), style.Align(style.Center), style.MinWidth(0)).OnHover(func(in bool) { ownerWrapHovered.Set(in) })
 		wrap.Children(func() {
-			// .video-owner-wrap::before：48×48 磨砂玻璃罩，常态 opacity 1、
-			// 悬停 .7（原版）。盖在头像上但不吃指针。
-			ownerGlassOverlay(ownerWrapHovered)
 
 			// #video-owner-face：44×44 + 2px margin（外框 48）、1.5px 白描边、
 			// 蓝环 + 墨影；悬停换蓝影并 scale(1.06)。
@@ -1058,6 +1058,10 @@ func (a *App) videoInfoHead() {
 					}
 				})
 			})
+			// .video-owner-wrap::before：48×48 磨砂玻璃罩，常态 opacity 1、
+			// 悬停 .7（原版）。盖在头像上但不吃指针 —— 必须建在头像**之后**，
+			// 1.0 按兄弟顺序绘制，建在前面会被头像盖住。
+			ownerGlassOverlay(ownerWrapHovered)
 		})
 	})
 }

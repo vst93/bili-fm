@@ -129,6 +129,8 @@ var ownerGlassOverlay = func(hovered *ui.Signal[bool]) {
 	fade := animValue("owner-glass-fade", ownerGlassOpacity(hovered.Get()), ownerGlassFadeAnim)
 	glass.Style(ui.LiveOpacity(fade))
 	glass.Style(ui.GradientFill(ownerGlassGradient()))
-	glass.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.Hex("#ffffff").Alpha(0.60), Inset: true}))
-	glass.Style(s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
+	// 两条内影必须一次写：1.0 的阴影是一个属性，分两次 Style 会只剩后一条。
+	glass.Style(s.Shadow(
+		s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.Hex("#ffffff").Alpha(0.60), Inset: true},
+		s.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
 }

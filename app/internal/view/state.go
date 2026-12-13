@@ -1309,6 +1309,9 @@ type App struct {
 	repliesCid    int64
 	// 新页先完成锚点布局，下一帧才允许再次判断是否到底。
 	repliesSrc []Comment
+	// ownerHover 是 UP 主行（头像 + 名字）的悬停态：信号必须跨帧存活，
+	// 视图每帧重建，每帧新建一个信号会让玻璃罩的悬停永远读不到。
+	ownerHover *ui.Signal[bool]
 	// settingsScroll 是设置菜单面板的滚动状态（矮窗时面板内部滚动）。
 	settingsScroll *ui.ScrollState
 	// repliesAnchor 是评论列表上一帧首行的键（数据整批变化时把视口钉回原处）。
@@ -1352,6 +1355,7 @@ func NewApp(repaint func()) *App {
 		LyricsPixelWidth:  560,
 		// 虚拟列表状态（1.0 桥）必须非 nil：视图构建时直接写 key/读 Visible。
 		settingsScroll:    ui.NewScrollState(),
+		ownerHover:        ui.NewSignal(false),
 		danmakuList:       &listState{},
 		danmakuScroll:     ui.NewScrollState(),
 		repliesList:       &listState{},
