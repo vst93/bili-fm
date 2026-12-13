@@ -1,10 +1,37 @@
 # mygo 补丁维护
 
-唯一业务补丁分支：[vst93/mygo:bili-fm-patches](https://github.com/vst93/mygo/tree/bili-fm-patches)。
+唯一业务补丁分支（0.11 线）：[vst93/mygo:bili-fm-patches](https://github.com/vst93/mygo/tree/bili-fm-patches)。
 `app/go.mod` 固定该分支提交对应的 Go 伪版本；不发布 `v*` 标签，避免触发框架的
 完整 release、npm 和网站发布流程。旧版本标签保留，保证历史应用版本可复现。
 伪版本名称里的 `avf.8` 来自历史祖先标签，并不表示依赖旧的 AVF 分支；实际固定的
 是 `bili-fm-patches` 提交 `1b858dcfc88f`。
+
+1.0 线的新补丁分支：[vst93/mygo:bili-fm-patches-1.0](https://github.com/vst93/mygo/tree/bili-fm-patches-1.0)，
+基线为官方 `v1.0.0-beta.12`（`72c2188ea9563fe1d226d68a096395be4a1d74c9`）。
+迁移方案与调研见 [MYGO_1.0_MIGRATION.md](MYGO_1.0_MIGRATION.md)。
+
+## 2026-12-13 官方 1.0 调研与补丁覆盖核对
+
+官方 1.0 当前最新标签为 `v1.0.0-beta.12`（2026-12-12 发布），稳定版 `v1.0.0`
+尚未打 tag，`@latest` 仍为 v0.11.1。1.0 把 `ui` 引擎从即时模式重写为保留模式
++ 信号（上游 PR #2764），新增 `style` 包取代链式样式方法与 `ui.Style`，
+Linux 平台栈换为 GTK 4 / WebKitGTK 6.0 / Vulkan；官方提供 `mygo migrate-ui`
+迁移工具与 `mygo vet`。根包 API（Window/Menu/Tray/Theme/Updater/UpdateSource/
+BindAs 等）与 `mygo.json` 配置格式实测兼容。
+
+三条在用补丁在 `v1.0.0-beta.12` 中的覆盖情况（逐行核对源码）：
+
+| 补丁 | 1.0 覆盖情况 | 依据 |
+| --- | --- | --- |
+| Windows `fix/windows-seek-buffering` | **未覆盖**：`ui/video/mf_windows.go` 的 `Frame()` 成功传入新帧后仍只有 `media.Loading → Ready`，fork 的 `Loading || Buffering → Ready` 未进入 1.0。`pollFirst` 与暂停 seek 的 `reseek`/`engineExFrameStep` 在上游 0.11.1 本已存在，非 fork 独有 | 三版本 `Frame()` 状态块对比 |
+| macOS `avf-fast-rate` | **未覆盖，且无法直接移植**：`ui/video/avf_darwin.go` 被完全重写（+735/-954 行），`SetRate` 直接把目标值传给 AVPlayer，`timelineFor/retime/factor/noRetime/rebase/seekSlack` 机制在 1.0 中不存在 | 1.0 源码检索无 retime 相关实现 |
+| macOS `fix/mac-fast-start` | **未覆盖**：1.0 的 AVF 状态机为全新实现（item status/ends/buf 驱动），没有元数据延迟期间保留倍速/位置/播放意图后自动继续的等价逻辑 | 1.0 `poll()`/`Frame()` 审查 |
+| 回归测试 `ui/video_seek_test.go` | 1.0 只剩 `TestVideoSeeker`；fork 的 `TestEngineVideoBufferingByFrame`/`TestEngineVideoReadyByFrame` 与 macOS 的 `TestRetimedItemEnds`/`TestFastStartWaitsForMetadata` 等需按 1.0 架构重写 | 测试文件对比 |
+
+**结论：原“切回官方版的切回条件”（正式版同时覆盖三条在用补丁）在 1.0 中不成立。**
+1.0 迁移须在新补丁分支 `bili-fm-patches-1.0` 上按新架构重建三条补丁，
+迁移步骤、验证矩阵与风险见 MYGO_1.0_MIGRATION.md。旧 0.11 补丁分支与本节
+之前的历史记录保留，不删除、不改写已发布提交。
 
 ## 2026-12-02 上游核对
 
