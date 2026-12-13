@@ -52,6 +52,26 @@ Point、`KeyDown/Up→KeyPress/Release`、`NewTester` 收 float32、`Access→Ac
 `SetSize→Resize`、`Now` 无公开访问（用 testclock_test.go 的随帧时钟）、
 `ScrollState.Y` 改 `Y()`/`ScrollTo`、`ui.ListState` → `listState`。
 
+## 2026-12-13 关键发现：每帧 Dynamic 重建不兼容指针命中
+
+`ui.OnFrame` tick + `ui.Dynamic` 每帧重建的桥能编译、能渲染、根包测试也过了一部分，
+但系统性复现：
+- 绝对定位的元素（播放栏/控件条/弹窗）在每帧重建下**丢失指针命中**：
+  `tt.Click` 找不到按下的目标（按在 root 上），只有先 `MoveTo` 且在**非绝对定位**
+  的简单探针里才偶尔命中。
+- 视频窗还有「effects keep waking each other」的 reactive 环（`ui.Video` 每帧
+  重建会反复注册状态效果；已用 viewAll 把画面挂一次修掉该环）。
+- 结论：1.0 的引擎按「挂载一次 + 信号绑定」设计，每帧整体重建（Dynamic remount）
+  不能支撑本应用的输入命中。正确做法是回到 1.0 的保留模型：
+  body 只跑一次，动态值走函数属性/信号绑定（`s.X(func() T { … })`），
+  结构变化用 `ui.DynamicOn(rev)` 且只在真正改变结构时 bump。
+
+迁移桥后续方向（替代 PerFrameBody）：
+1. `Shell`/`VideoChrome` 的 body 挂载一次；
+2. 所有随状态变化的样式/几何改为函数属性（读 App 字段 + 桥信号，Peek）；
+3. 事件处理器改状态后，仅结构性变化（换抽屉/开关面板）bump rev 触发取；
+4. 动画值在函数属性里读取（每帧重算），无需重挂载。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
