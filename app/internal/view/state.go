@@ -1307,6 +1307,8 @@ type App struct {
 	repliesCid    int64
 	// 新页先完成锚点布局，下一帧才允许再次判断是否到底。
 	repliesSrc []Comment
+	// settingsScroll 是设置菜单面板的滚动状态（矮窗时面板内部滚动）。
+	settingsScroll *ui.ScrollState
 	// repliesAnchor 是评论列表上一帧首行的键（数据整批变化时把视口钉回原处）。
 	repliesAnchor any
 	// repliesAnchorIdx 是上一帧首行的下标（下标没变就不用动视口）。
@@ -1347,6 +1349,7 @@ func NewApp(repaint func()) *App {
 		LyricsWidthRatio:  DefaultLyricsWidthRatio,
 		LyricsPixelWidth:  560,
 		// 虚拟列表状态（1.0 桥）必须非 nil：视图构建时直接写 key/读 Visible。
+		settingsScroll:    ui.NewScrollState(),
 		danmakuList:       &listState{},
 		danmakuScroll:     ui.NewScrollState(),
 		repliesList:       &listState{},

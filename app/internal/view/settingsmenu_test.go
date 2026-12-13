@@ -223,7 +223,9 @@ func TestSettingsMenuIncognitoGone(t *testing.T) {
 	// 动作条目只有一个渲染点。写「前缀」而不是整行：文案色后来又包了一层
 	// a.Theme.text(...)，整行字面量会随着样式调整过期（本条就因此在 HEAD 上
 	// 一直假红）。
-	if count := strings.Count(flat, "ui.Text(c,label).FontSize(14)"); count != 1 {
+	// 动作条目与开关行各有一处 Text(label)，但开关行的文案是 13px；
+	// 只数 14px 的那一处（动作条目）。
+	if count := strings.Count(flat, "ui.Text(label).Style(s.FontSize(14)"); count != 1 {
 		t.Errorf("设置菜单条目渲染点 %d 处，应恰好 1 处（面板里不应再挂隐身行）", count)
 	}
 }

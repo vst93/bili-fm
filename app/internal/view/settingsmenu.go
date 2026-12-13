@@ -108,7 +108,9 @@ func (a *App) settingsMenu(anchor ui.Element) {
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
-		panel.Style(s.MinWidth(settingsMenuMinW), s.MaxHeight(settingsMenuMaxH(winH)), s.Padding(settingsMenuPadY, 0), s.Radius(settingsMenuRadius), s.Margin(settingsMenuGap, 0, 0, 0)).
+		// 上缘的间距改由 Placement.Offset 给（面板的 Margin 在 1.0 的弹层布局里
+		// 不参与定位）。
+		panel.Style(s.MinWidth(settingsMenuMinW), s.MaxHeight(settingsMenuMaxH(winH)), s.Padding(settingsMenuPadY, 0), s.Radius(settingsMenuRadius)).
 			// 材质：原版 #settings-menu 是 `background-color: var(--glass-bg)`
 			// （白 .24）+ `backdrop-filter: var(--liquid-blur)`（blur 20px）。
 			// 用 glass.Blur（只模糊）+ 自铺白 .24 才对得上；此前用 Regular
@@ -129,11 +131,13 @@ func (a *App) settingsMenu(anchor ui.Element) {
 			// 剩下的部分在内部滚动，而不是被裁掉（v0.10.0 #1958 只夹外框，
 			// 不替你滚 —— 见 settingsMenuMaxH 的说明）。窗口够高时滚动区
 			// 就是自然高度，滚动条不出现，几何与原版一致。
-			ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1)).Children(func() {
+			// 滚动区自己也要封顶：面板只是 MaxHeight 的 Column，子元素按自然
+			// 高度布局，内容超出时不会自动缩进滚动区（矮窗下滚不动）。
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MaxHeight(settingsMenuMaxH(winH)-2*settingsMenuPadY)).TrackScroll(a.settingsScroll).Children(func() {
 				settingsMenuBody(a)
 			})
 		})
-	})
+	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: settingsMenuGap})
 }
 
 // settingsMenuBody 是设置菜单的滚动内容：原版四个动作条目，接一条淡线，

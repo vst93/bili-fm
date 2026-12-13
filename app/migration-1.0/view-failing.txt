@@ -1,5 +1,4 @@
 TestCardGridPrefetchWindow
-TestCommentPageArrivalKeepsAnchorAndWaitsForScroll
 TestDrawerHeaderPressScales
 TestIconParkSecondBatchWiring
 TestLongListsKeepScrollbars
@@ -41,8 +40,6 @@ TestSeekBubbleHoverUsesHitChain
 TestSeekBubbleIgnoresPopoverHover
 TestSeekBubbleTopHighlightWired
 TestSeekBubbleWidthMeasured
-TestSettingsMenuGeometry
-TestSettingsMenuIncognitoGone
 TestSettingsMenuShortWindowScrolls
 TestSkeletonTriggerWiredInSource
 TestSpaceInSearchField
