@@ -46,6 +46,26 @@ BindAs 等）与 `mygo.json` 配置格式实测兼容。
 
 在干净的官方 v0.11.1 工作树中只带入 fork 的 `ui/video_seek_test.go`，运行 `go test -count=1 -run '^TestEngineVideoBufferingByFrame$' ./ui`，恢复帧仍返回 `buffering true, ready true, playing true`。同一测试在合并版通过。Windows 原生 seek / 缓冲、两种 Mac 的 3× 音频接力与换项片尾、Linux 全包测试及六目标构建均通过。[应用 CI 记录](https://github.com/vst93/bili-fm/actions/runs/46807565080)
 
+## 2026-12-13 1.0 补丁重建（`bili-fm-patches-1.0`）
+
+三条补丁已按 1.0 架构重建，提交 `5f81db66`（基于 `v1.0.0-beta.12` / `72c2188`）：
+
+| 补丁 | 1.0 重建结果 | 落点 |
+| --- | --- | --- |
+| Windows `fix/windows-seek-buffering` | ✅ 重建：`Frame()` 成功传入新帧时 `media.Loading \|\| media.Buffering → media.Ready`（缓存帧/传输失败不算） | `ui/video/mf_windows.go` |
+| macOS `avf-fast-rate` | ✅ 重建：>2× 用压缩时间轴（`AVMutableComposition` + `insertTimeRange`/`scaleTimeRange`，频谱保调），`timelineFor`/`factor`/`retime`/`realPosition`/`seekSlack`（容差按 factor 缩放）/`noRetime` 兜底 | `ui/video/avf_darwin.go` |
+| macOS `fix/mac-fast-start` | ✅ 重建：元数据未到时 `pending` 保留倍速意图（`poll` 每 25ms 重试，直播流无有限时长才放弃），`rebase` 保住位置，播放/暂停意图随 retime 保留 | `ui/video/avf_darwin.go` |
+
+回归测试按 1.0 重写/移植，均已通过对应平台的编译检查：
+
+- Windows：`ui/video/mf_windows_test.go`（`TestMFSeekBufferingRecoversByFrame`、`TestMFFramePreservesTerminalState`）
+- macOS：`ui/video/avf_darwin_test.go` 追加 `TestTimelineFor`、`TestFastStartWaitsForMetadata`、`TestSeekSlackScalesWithTimeline`、`TestRetimedItemEnds`
+
+**待办（阻塞在远端鉴权）**：`bili-fm-patches-1.0` 尚未推送（`git push` 报 token 失效）。
+应用侧暂以 `replace github.com/egoist/mygo => /tmp/mygo10` 指向本地补丁工作树，
+推送成功后改为伪版本；三条补丁的**原生实测**（Windows seek 缓冲、macOS 两种
+架构的 3× 接力/换项片尾/元数据延迟）在 task-5 平台验证中执行。
+
 **切回条件**是正式版同时覆盖上述三条在用补丁的行为。届时移除 `replace`，用现有应用接力 / 画面测试和 Windows 缓冲场景核验官方实现。框架内部测试来自 fork，切回时须确认相应场景确实被执行，`go test -run` 零匹配也会成功。
 
 ## 2026-11-24 上游核对

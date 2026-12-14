@@ -29,4 +29,9 @@ require (
 )
 
 tool github.com/egoist/mygo/cmd/mygo
+// 临时：指向本地补丁工作树 vst93/mygo:bili-fm-patches-1.0（三条视频补丁已
+// 按 1.0 架构重建，提交 5f81db66）。该分支尚未推送（远端 token 失效），推送后
+// 换成伪版本：
+//
+//	replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-<stamp>-5f81db66
 replace github.com/egoist/mygo => /tmp/mygo10
