@@ -251,8 +251,10 @@ func TestToastFadesIn(t *testing.T) {
 	// 反证：去掉 Enter 后，同一位置首帧就完全显形。
 	// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 	origEnter := toastEnterAttr
+	origStart := toastEnterStart
 	toastEnterAttr = func() s.Attr { return s.Enter() }
-	defer func() { toastEnterAttr = origEnter }()
+	toastEnterStart = func() (float32, float32) { return 1, 0 }
+	defer func() { toastEnterAttr, toastEnterStart = origEnter, origStart }()
 	tst2, r2 := build()
 	bx0, by0, bx1, by1 := box(r2)
 	if solid := countDark(tst2.Image(), bx0, by0, bx1, by1); solid <= 2 {

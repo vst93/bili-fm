@@ -105,6 +105,13 @@ func TestSectionButtonHoverTurnsBlue(t *testing.T) {
 	}
 	rest := inRect()
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	// 保留式引擎的悬停态在指针移动的下一帧才被视图读到：多走一帧让
+	// 悬停的图标染色（0.18s 过渡）落定再采样。
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	hover := inRect()

@@ -16,6 +16,11 @@ const toastDuration = 2 * time.Second
 // Motion 的 Y:-8、Opacity:0）。声明成 var 便于测试换桩做反证（空的 Enter
 // 等于不再淡入，首帧即显形）。
 var toastEnterAttr = func() s.Attr { return s.Enter(s.Opacity(0), s.Y(-8)) }
+
+// toastEnterStart 是入场动画的起点（原版 Enter 的 opacity 0 / 上移 8px）。
+// 视图每帧重建：框架的 Enter 每帧重新入场（停在起点），淡入改由跨帧
+// 动画值驱动，起点就从这里取（测试换桩反证时一并改）。
+var toastEnterStart = func() (float32, float32) { return 0, -8 }
 var toastExitAttr = func() s.Attr { return s.Exit(s.Opacity(0), s.Y(-8)) }
 
 // toastEnterDuration 是 toast 入场过渡的时长（原版 `duration-300`）。声明成
@@ -87,8 +92,27 @@ func (a *App) toastViewport() {
 		{
 			tint, ic := toastAccent(t.Type)
 			from, to := toastFillStops(tint)
-			// 入场/退场：原版是 CSS transition（上方 8px、300ms）。
-			p.Root.Style(ui.Animate(toastTransition()), toastEnterAttr(), toastExitAttr())
+			// 入场/退场：原版是 CSS transition（上方 8px、300ms）。框架的
+			// Enter 在每帧重建下每帧重新入场（停在起点），所以淡入由跨帧
+			// 动画值驱动（按 toast 的 ID 记，起点 → 1）；退场同理从 1 → 0。
+			eo, ey := toastEnterStart()
+			key := "toast-enter:" + t.ID
+			// animValue 以传入的 target 为起点：先以起点建值（首帧就在起点），
+			// 再以 1 为 target 触发动画（跨帧值接着从起点朝 1 走）。
+			animValue(key, eo, toastTransition().Animation)
+			enter := animValue(key, 1, toastTransition().Animation)
+			// 动画值按帧推进，最后一帧可能停在 0.99 上下：接近落定就跳成 1，
+			// 免得整块 toast 一直差一点点（顶缘内高光的实测差就是被它吃掉的）。
+			if enter > 0.9 {
+				jumpAnim(key, 1)
+				enter = 1
+			}
+			if eo >= 1 {
+				jumpAnim(key, 1)
+				enter = 1
+			}
+			p.Root.Style(ui.Animate(toastTransition()), toastEnterAttr(), toastExitAttr(),
+				ui.LiveOpacity(enter), s.Pose(s.Transform{Y: ey * (1 - enter)}))
 			// 浅色材质用「只模糊不染色」的 glass.Blur 打底（原版 .toast-glass 的
 			// `backdrop-filter: blur(20px) saturate(1.45)`；saturate 框架没有对应
 			// 项）。**不能**用 glass.Glass{}：原版 Toast.tsx 的内联 background
