@@ -61,10 +61,15 @@ BindAs 等）与 `mygo.json` 配置格式实测兼容。
 - Windows：`ui/video/mf_windows_test.go`（`TestMFSeekBufferingRecoversByFrame`、`TestMFFramePreservesTerminalState`）
 - macOS：`ui/video/avf_darwin_test.go` 追加 `TestTimelineFor`、`TestFastStartWaitsForMetadata`、`TestSeekSlackScalesWithTimeline`、`TestRetimedItemEnds`
 
-**待办（阻塞在远端鉴权）**：`bili-fm-patches-1.0` 尚未推送（`git push` 报 token 失效）。
-应用侧暂以 `replace github.com/egoist/mygo => /tmp/mygo10` 指向本地补丁工作树，
-推送成功后改为伪版本；三条补丁的**原生实测**（Windows seek 缓冲、macOS 两种
-架构的 3× 接力/换项片尾/元数据延迟）在 task-5 平台验证中执行。
+**已推送**：`bili-fm-patches-1.0` 推送到 `vst93/mygo`，HEAD `bd2d80e8`。
+
+应用侧 `go.mod`：官方 `v1.0.0-beta.12` + `replace github.com/egoist/mygo => /tmp/mygo10`
+（内容与 `bd2d80e8` 一致）。**未切伪版本**：fork 仓库没有 `v1.0.0-beta.12` 标签，
+Go 拒绝 `preceding tag not found`；给补丁分支打上游同名标签会混淆，故保留本地
+replace 并在注释里写明，稳定版收口时统一处理（见任务六）。
+
+三条补丁的**原生实测**（Windows seek 缓冲、macOS 两种架构的 3× 接力/换项片尾/
+元数据延迟）在 task-5 平台验证中执行。
 
 **切回条件**是正式版同时覆盖上述三条在用补丁的行为。届时移除 `replace`，用现有应用接力 / 画面测试和 Windows 缓冲场景核验官方实现。框架内部测试来自 fork，切回时须确认相应场景确实被执行，`go test -run` 零匹配也会成功。
 

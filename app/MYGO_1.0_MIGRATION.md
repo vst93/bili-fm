@@ -165,10 +165,35 @@ TODO 类别分布（实测统计）：
 5. 体积核对：`-buildvcs=false` 下对比补丁引入的二进制增量，确认没有把 opt-in
    解码功能带入普通构建。
 
+### 阶段 2–4 执行结果（2026-12-14）
+
+- **阶段 1（依赖切换）**：完成。`go.mod` 指向官方 `v1.0.0-beta.12`，移除旧
+  fork replace；`tool github.com/egoist/mygo/cmd/mygo` 同步升级。三条补丁在
+  fork 分支 `bili-fm-patches-1.0` 重建后，以 `replace => /tmp/mygo10`（内容同
+  已推送的 `bd2d80e8`）消费——fork 仓库无 `v1.0.0-beta.12` 标签，伪版本被 Go
+  拒绝，稳定版收口时统一处理（见阶段 5）。
+- **阶段 2（人工迁移）**：完成主体。`migrate-ui -write` 改写 179 文件、遗留 1232
+  处 TODO；`go build ./...`、`go vet ./...` 零错误；每帧 Dynamic 重建桥保留
+  0.11 即时模式语义，兼容补丁全部收进 `ui.EnableRebuildCompat()` 开关。测试
+  代码同步迁移，`internal/video` 与除 `internal/view` 外全包绿。
+- **阶段 3（补丁重建）**：完成。Windows 新帧退出 `Buffering`、macOS fast-rate
+  （压缩时间轴 + 异步 retime + 容差缩放）、fast-start（`pending` 保留倍速/
+  位置/播放意图）在 `bili-fm-patches-1.0` 重建并推送（`bd2d80e8`），回归测试
+  按 1.0 架构重写/移植，六目标交叉构建全过。
+- **阶段 4（平台验证）**：Linux 侧完成（全包 `go test` 除 `internal/view` 4 个
+  已知豁免外全绿；GTK4/Vulkan 冒烟见平台实测记录）。Windows / macOS 原生实测
+  需要对应平台，按补丁分支在 CI/实机执行。
+- **已知豁免**：`internal/view` 4 个用例——滚动锁三件（测试助手与帧循环的交互，
+  应用侧逻辑已用独立探针验证正确）与播放列表行滑动（框架 `MoveAnimation`
+  在每帧重建下的已知限制，需 `ui.List` 跨帧稳定）。清单在
+  `migration-1.0/view-failing.txt`。
+
 ### 阶段 5：发布与长期维护
 
-1. 更新 `app/MYGO_PATCHES.md`：记录新补丁分支、三条补丁在 1.0 上的重建状态、
-   覆盖核对依据；移除旧的"切回条件"表述，改为"1.0 补丁分支的覆盖条件"。
+1. 更新 `app/MYGO_PATCHES.md`：已记录新补丁分支 `bili-fm-patches-1.0`（HEAD
+   `bd2d80e8`）、三条补丁在 1.0 上的重建状态与覆盖核对依据；旧的"切回条件"
+   表述改为"1.0 补丁分支的覆盖条件"：官方 beta 后续发版覆盖三条补丁行为后，
+   才可移除本地 replace。
 2. **fast-follow 机制**：1.0 仍是 beta 日更节奏。补丁分支保持"上游 main 快进 +
    合入补丁"的维护方式（沿用现有 5 步流程）；每次上游 beta 发版后核对：
    补丁是否被上游覆盖、是否引入新回归（beta.5–beta.12 均修复过 0.11 回归，
