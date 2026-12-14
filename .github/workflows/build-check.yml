@@ -27,9 +27,14 @@ jobs:
       - name: Check taskbar playback controls and thumbnail toolbar
         run: go test -count=1 -run '^Test(TaskbarButtons|ThumbBar|ThumbBarCount|ThumbBarState|ThumbButtonLayout|ThumbButtonTipAndFlags)$' . github.com/egoist/mygo github.com/egoist/mygo/internal/windows
       - name: Check Media Foundation buffering recovery and native seeking
-        run: go test -v -count=1 -run 'Test(MFSeekBufferingRecoversByFrame|MFFramePreservesTerminalState|Seek|SeekWhilePlaying|Plays)$' github.com/egoist/mygo/ui/video
+        # SeekWhilePlaying 在 1.0 里并入 TestSeeksBackToBack（连续 seek 且校验
+        # 落点位置）；名字不存在时 -run 静默零匹配，等于没验证。
+        run: go test -v -count=1 -run 'Test(MFSeekBufferingRecoversByFrame|MFFramePreservesTerminalState|Seek|SeeksBackToBack|Plays)$' github.com/egoist/mygo/ui/video
       - name: Check frame-driven state recovery
-        run: go test -v -count=1 -run 'TestEngineVideo(ReadyByFrame|BufferingByFrame)$' github.com/egoist/mygo/ui
+        # 1.0 里 BufferingByFrame 已并入补丁测试 TestMFSeekBufferingRecoversByFrame
+        # （ui/video/mf_windows_test.go）。用 -run 名字不存在的用例会静默零匹配，
+        # 等于没验证——这里只留真实存在的。
+        run: go test -v -count=1 -run 'TestEngineVideoReadyByFrame$' github.com/egoist/mygo/ui
       - name: Check playback state reporting
         run: go test -v -count=1 -run 'Test(NativeStateCarriesBuffering|NativeReportImmediateOnStateChange|FastPlaybackSources)$' ./internal/video
 
