@@ -738,9 +738,12 @@ type App struct {
 	loops       map[string]*ui.Animated
 	pointers    map[string]*pointerPos
 	hoverKeys   map[ui.Element]string
-	pressKeys   map[ui.Element]string
-	drags       map[string]*dragState
-	bools       map[string]*boolBridge
+	// keySeq 给同一 key 字符串建出的多个元素编号（一排按钮共用一句
+	// elHovered 时，悬停信号不能共用）。
+	keySeq    map[string]int
+	pressKeys map[ui.Element]string
+	drags     map[string]*dragState
+	bools     map[string]*boolBridge
 
 	// Appearance is the user preference: "light", "dark", "auto" or "system".
 	// Theme.Mode is always the resolved light/dark that is painted; with

@@ -97,12 +97,12 @@ func topToolPose(b ui.Element) {
 // navIconFade）。
 func topToolBgColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return animColorValue("top-tool-bg", target, navIconBgAnim)
+	return animColorValue("top-tool-bg:"+b.AnimKey(), target, navIconBgAnim)
 }
 
 func topToolFadeValue(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return animValue("top-tool-fade", target, navIconFadeAnim)
+	return animValue("top-tool-fade:"+b.AnimKey(), target, navIconFadeAnim)
 }
 
 // topToolInkColor / topToolInk 是第三条非位移动画：`color 0.18s ease`
@@ -112,7 +112,7 @@ func topToolFadeValue(b ui.Element, target float32) float32 {
 // 而非瞬时」，var 便于无头测试冻结 / 反证。
 func topToolInkColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	return animColorValue("top-tool-ink", target, navIconBgAnim)
+	return animColorValue("top-tool-ink:"+b.AnimKey(), target, navIconBgAnim)
 }
 
 var (

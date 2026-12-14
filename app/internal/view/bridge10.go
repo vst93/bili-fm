@@ -57,6 +57,11 @@ func (a *App) keyFor(m *map[ui.Element]string, el ui.Element, key string) (strin
 	if k, ok := (*m)[el]; ok {
 		return k, false
 	}
+	if k := el.AnimKey(); k != "" {
+		// 元素自己的 Key 优先：一排按钮在同一调用点用同一个字符串时，
+		// 信号若只按字符串存会共用，悬停一个就全亮。
+		key = k
+	}
 	(*m)[el] = key
 	return key, true
 }

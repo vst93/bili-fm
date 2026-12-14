@@ -265,7 +265,11 @@ func (a *App) sectionButton(key, label string, ic *ui.SVG) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	a.Theme.topToolLighting(b, topToolEntry, selected, elPressed(b, "home.go:246"), true)
 	topToolPose(b)
-	b.Children(func() { topToolInk(ui.Icon(ic).Style(style.Width(18), style.Height(18)), s.Ink) })
+	// 图标带自己的 Key：topToolInk 的颜色动画通道按元素区分，否则一排入口键
+	// 共用一条通道，悬停一个时其余键的颜色会把目标值顶掉。
+	b.Children(func() {
+		topToolInk(ui.Icon(ic).Key("nav-ink-"+key).Style(style.Width(18), style.Height(18)), s.Ink)
+	})
 	// 原版 `.top-tool-btn:focus-visible`：`outline: 2px solid rgba(14,165,233,.45);
 	// outline-offset: 2px`。
 	focusOutline(b, ToolButtonR, focusSky45)

@@ -772,7 +772,9 @@ func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opac
 	}
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	b.Style(ui.LiveOpacity(animValue("pl-del-fade", opacity, playlistDeleteFadeAnim)))
+	// 淡入通道按按钮 key 分开：每行都有一颗删除键，共用一条通道会互相顶掉
+	// 目标值（悬停行被未悬停行按回 0，淡入永远走不完）。
+	b.Style(ui.LiveOpacity(animValue("pl-del-fade:"+key, opacity, playlistDeleteFadeAnim)))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(ink)))

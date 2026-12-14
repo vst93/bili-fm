@@ -293,7 +293,10 @@ func TestPlaylistDeleteFadesIn(t *testing.T) {
 	}
 	restLum := darkest()
 	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
-	tt.Advance(300 * time.Millisecond) // 推过 150ms 删除键淡入（v0.5.5 冻结时钟）
+	// 悬停信号按行区分后，构建在指针移动的**下一帧**才读到它、动画才起步：
+	// 多走一帧再推过 150ms 淡入（v0.5.5 冻结时钟）。
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	hoverLum := darkest()
 	t.Logf("删除键区域亮度 静息=%d 悬停=%d", restLum, hoverLum)
