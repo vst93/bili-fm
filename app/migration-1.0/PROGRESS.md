@@ -525,6 +525,15 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   图标过渡落定（实测 [2 132 199] = #0284c7）。
 - 全量 13 → 11。
 
+## 2026-12-13 第四十四轮
+
+- 滚动锁：关锁（scrollHoldEnabled=false）时显式清掉 scrollHoldHeld —— 标志
+  是上一帧留下的，不清会一直把卡片的 lift 按「锁住」处理。
+- TestPlayerRimPathConicCost 是计时用例，全量负载下偶发（单独跑通过），
+  非回归。
+- 滚动锁三件（lift 重建计数）仍未绿：perFrameTester 下卡片网格的构建路径
+  与 shellTester 不一致，lift 通道没有重建，待查。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
