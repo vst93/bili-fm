@@ -138,10 +138,23 @@ func untrack(fn func()) {
 // 也可能先于第一次构建读写滚动状态。
 func init() { ui.EnableRebuildCompat() }
 
+// perFrameDepth 记录当前是否已在每帧构建体里：测试助手把 a.Shell 再包一层
+// PerFrameBody 时会套两层 Dynamic（外层助手 + Shell 自己），内层每帧独立重建，
+// 同一帧里 body 被跑多次、帧内计数（悬停/抬升）互相覆盖。嵌套时直接跑 body。
+var perFrameDepth int
+
 func PerFrameBody(body func()) {
 	// 开启 1.0 的 immediate-mode 兼容（按压/悬停/滚轮跨重建收养、滚动状态
 	// 跨重建保留）。fork 补丁默认关闭，普通保留式应用行为不变。
 	ui.EnableRebuildCompat()
+	if perFrameDepth > 0 {
+		// 已在每帧构建体里（测试助手把 a.Shell 又包了一层）：直接跑，
+		// 不再套第二层 Dynamic。
+		bridgeApp = nil
+		app10().beginFrame()
+		untrack(body)
+		return
+	}
 	tick := ui.NewSignal(uint64(0))
 	ui.OnFrame(func(ui.Frame) bool {
 		// 每帧重建的元素会丢掉上一帧的悬停链：帧前按指针位置重算一次，
@@ -157,6 +170,8 @@ func PerFrameBody(body func()) {
 	})
 	ui.Dynamic(func() {
 		tick.Get()
+		perFrameDepth++
+		defer func() { perFrameDepth-- }()
 		// untrack：body 里读到的引擎状态（FocusVisible、Size 等）不订阅到
 		// 重建体上 —— 否则按下按钮→焦点变化会在输入派发中途同步触发重挂载，
 		// 释放事件落空，click 丢失。
