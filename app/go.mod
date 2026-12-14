@@ -29,9 +29,9 @@ require (
 )
 
 tool github.com/egoist/mygo/cmd/mygo
-// 临时：指向本地补丁工作树 vst93/mygo:bili-fm-patches-1.0（三条视频补丁已
-// 按 1.0 架构重建，提交 5f81db66）。该分支尚未推送（远端 token 失效），推送后
-// 换成伪版本：
-//
-//	replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-<stamp>-5f81db66
+// 补丁分支 vst93/mygo:bili-fm-patches-1.0：三条视频补丁（Windows seek 缓冲、
+// macOS fast-rate、macOS fast-start）按 1.0 架构重建，提交 1af2f91d。
+// 补丁分支 vst93/mygo:bili-fm-patches-1.0 已推送（提交 bd2d80e8），但该 fork
+// 仓库没有 v1.0.0-beta.12 标签，Go 无法按伪版本解析；在打上标签前仍指向本地
+// 工作树（内容与 bd2d80e8 一致）。
 replace github.com/egoist/mygo => /tmp/mygo10

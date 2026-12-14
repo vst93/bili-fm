@@ -678,6 +678,21 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   需要用户提供有效凭证，之后把 replace 换成 `github.com/vst93/mygo` 伪版本。
 - 原生实测（Windows seek 缓冲、macOS 3× 接力/换项片尾/元数据延迟）属 task-5。
 
+## 2026-12-14 task-4 收口：补丁分支已推送，fork 自测回到基线
+
+- `bili-fm-patches-1.0` 已推送到 `vst93/mygo`，HEAD `bd2d80e8`：
+  - Windows：`mf_windows.go` 新帧结束 `Buffering`；`mf_windows_test.go` 两个用例。
+  - macOS：fast-rate（压缩时间轴 + 异步 retime + 容差缩放 + noRetime 兜底）与
+    fast-start（`pending` 保留倍速/位置/播放意图）；`avf_darwin_test.go` 四个用例。
+  - 兼容补丁全部收进 `rebuildCompat` 门：文本编辑器直接按键、测试器连击、
+    `track()` 祖先链、`OnPointer` 组合（上游本来就组合，已恢复）、release 收养、
+    拖拽源记录。fork 自带 `./ui/` 测试回到基线水位（仅剩上游既有 4 红）。
+- 应用侧 `go.mod`：官方 `v1.0.0-beta.12` + `replace => /tmp/mygo10`（内容同
+  `bd2d80e8`）。**未切伪版本**：fork 仓库没有 `v1.0.0-beta.12` 标签，Go 拒绝
+  `preceding tag not found`；给补丁分支打上游同名标签会混淆，故保留本地 replace
+  并在注释里写明，稳定版收口时统一处理。
+- `go build ./...` 与六目标交叉构建全过。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
