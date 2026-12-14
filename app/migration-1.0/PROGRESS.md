@@ -819,3 +819,50 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 2. `go build ./...` 全绿后跑 `go vet`、`migrate-ui` 复查。
 3. 测试文件编译与断言修复；`./check.sh fast` 全绿。
 4. task-4：补丁分支重建（Windows Buffering→Ready；macOS fast-rate 重实现或决策）。
+
+## 2026-12-14 用户 Linux 实测报告的三条产品级回归
+
+用户本机（真实 GTK4/Vulkan 桌面）报告：悬停效果所有按钮同时触发、所有图片
+不显示、所有抽屉列表滚不动，另有 `Gtk-CRITICAL gtk_widget_get_parent`。
+
+### ① 悬停共享（已修，`55add0b`）
+
+`bridge10.go` 的 `keyFor` 用元素路径而不是元素自己的 Key，一排按钮共用同一个
+悬停信号；`toptool.go` 的三条动画通道与 `home.go` 的入口键图标也共用通道。
+改法：`keyFor` 优先 `el.AnimKey()`；动画通道加元素 Key 后缀；`home.go` 入口键
+加 `Key("nav-ink-"+key)`；`playlist.go` 删除键淡入通道 `"pl-del-fade:"+key`。
+
+### ② 所有图片不显示（已修，`548da41`）
+
+**根因**：mygo 0.11 的 `ui/bitmap.go` 空白导入 `golang.org/x/image/webp`，全局
+注册了 WebP 解码器；1.0 的 `ui/image.go` 只注册 gif/jpeg/png。而
+`imagecache.ThumbURL` 把封面地址改写成 `@<n>w.webp` 让图床下采样，于是每张图
+`image.DecodeConfig` 都报 `image: unknown format` → 抓取 54 次全部「解码配置失败」，
+封面与头像永远空白。测试用 PNG 所以全绿，掩盖了这个问题。
+**修法**：`internal/imagecache/cache.go` 显式空白导入 `golang.org/x/image/webp`，
+`go.mod` 里 `golang.org/x/image` 从 indirect 转直接依赖。
+**验证**：Xvfb 下真实应用点开「热门与推荐」，54 张封面全部抓取成功、列表区彩色
+像素 5.9% → 18.0%，169 个 200×110 采样块全部有照片纹理方差。
+
+### ③ 所有抽屉列表滚不动（已修，fork tag `v1.0.0-beta.12-bili.2`）
+
+**根因**：滚轮事件确实到达了 `ui.List`（探针确认命中链含 `virt` 节点），但每帧
+重建让 List 节点 id 每帧换新（121 → 514）。`wheelGlide` 认不回容器：key 为 nil，
+`scrollContainerAt` 在帧首（重建前）也找不到尚未建出的容器，glide 被直接丢弃。
+**修法**（`ui/wheel.go`）：`rebuildCompat` 下重认回失败时保留 glide（上限 3 次）
+等构建后的第二轮 `glideWheels`；重认回成功时保留 `toX/toY`（偏移保存在跨帧的
+`ScrollState` 里，目标仍然有效），只把 `lastX/lastY` 对齐当前偏移。
+**验证**：fork `Wheel` 测试全绿；Xvfb 真实应用滚轮 6 格，列表区前后差异 bbox
+覆盖整个视口（14,105→797,600）。
+
+### ④ `Gtk-CRITICAL gtk_widget_get_parent`（框架已知无害）
+
+fork `internal/linux/surface_access.go:31` 已注明：GTK 4.24 在 realize 无障碍
+tab list 时打印两条该断言，属 GTK 自身的已知噪音，与本次迁移无关。
+
+### 回归门禁
+
+- `go test ./internal/imagecache/` 全绿（6.9s）
+- `go test ./internal/view/`：仅 `TestPlaylistRowMoveGlides` 豁免（框架限制）；
+  `TestPlayerRimPathConicCost` 为全量负载下的计时噪声，单跑通过
+- `go build ./...` / `go vet ./...` 零错误
