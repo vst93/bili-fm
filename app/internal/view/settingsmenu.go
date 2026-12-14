@@ -133,7 +133,8 @@ func (a *App) settingsMenu(anchor ui.Element) {
 			// 就是自然高度，滚动条不出现，几何与原版一致。
 			// 滚动区自己也要封顶：面板只是 MaxHeight 的 Column，子元素按自然
 			// 高度布局，内容超出时不会自动缩进滚动区（矮窗下滚不动）。
-			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MaxHeight(settingsMenuMaxH(winH)-2*settingsMenuPadY)).TrackScroll(a.settingsScroll).Children(func() {
+			// 稳定 Key：滚轮的滑动（glide）在每帧重建后靠它认回同一个滚动容器。
+			ui.ScrollView().Key("settings-menu-scroll").Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MaxHeight(settingsMenuMaxH(winH)-2*settingsMenuPadY)).TrackScroll(a.settingsScroll).Children(func() {
 				settingsMenuBody(a)
 			})
 		})
