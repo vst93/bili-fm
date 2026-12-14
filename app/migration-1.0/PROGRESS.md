@@ -779,6 +779,22 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   （Linux）除这 1 个豁免外全绿、fork 补丁分支已推送（`bd2d80e8`）且自测回到
   基线水位、文档三件套更新完毕。
 
+## 2026-12-14 Linux GTK4/Vulkan 冒烟（task-5）
+
+本机无 `DISPLAY`/`/dev/dri`，用 **Xvfb 虚拟显示**跑冒烟：
+
+- `xvfb-run -a -s "-screen 0 1280x800x24" ./bili-fm`：应用**成功启动并运行 30s**
+  （timeout 124 为正常超时退出），无 panic / fatal error，store 初始化正常。
+- Vulkan：`GskVulkanRenderer` 因无 DRI3 无法 realize（`Queue family does not
+  support surface`），GTK 回退软件渲染——这是无 GPU 环境的预期行为，**不是应用
+  回归**；真实 Vulkan 呈现需要 `/dev/dri` 与 DRI3。
+- 框架 debug 输出若干「reads a signal outside any binding / writes a signal while
+  a component's body runs」提示：来自每帧重建桥在 body 里读信号（见桥的注释，
+  是有意为之的 immediate-mode 语义），非错误。
+
+结论：Linux GTK4 启动冒烟通过；Vulkan 呈现与真实视频出声需要带 GPU/音频会话的
+桌面环境。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
