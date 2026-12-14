@@ -18,14 +18,19 @@ type hfRec struct {
 // 悬停底色的铺设次数。
 func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 	t.Helper()
-	var recs []hfRec
-	// 闭包写**指针**指向的切片：测试侧用 *recs = (*recs)[:0] 清空后，
-	// 闭包若写自己的切片变量，两边长度会分叉（记录永远看不到）。
+	// 预分配 + 下标写入：每帧的 pass 数不定，但上限远小于容量。
+	recs := make([]hfRec, 0, 4096)
+	n := 0
 	recsP := &recs
 	tt := perFrameTester(func() {
 		a.hoverChannels.Store(0)
 		a.Shell()
-		*recsP = append(*recsP, hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()})
+		rec := hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()}
+		if n < cap(*recsP) {
+			*recsP = (*recsP)[:n+1]
+			(*recsP)[n] = rec
+			n++
+		}
 	}, 800, 600)
 	// 滚动落定窗口用无头测试的虚拟时钟，避免依赖真实时间。
 	oldNow := scrollHoldNow
