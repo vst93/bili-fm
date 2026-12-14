@@ -169,9 +169,10 @@ TODO 类别分布（实测统计）：
 
 - **阶段 1（依赖切换）**：完成。`go.mod` 指向官方 `v1.0.0-beta.12`，移除旧
   fork replace；`tool github.com/egoist/mygo/cmd/mygo` 同步升级。三条补丁在
-  fork 分支 `bili-fm-patches-1.0` 重建后，以 `replace => /tmp/mygo10`（内容同
-  已推送的 `bd2d80e8`）消费——fork 仓库无 `v1.0.0-beta.12` 标签，伪版本被 Go
-  拒绝，稳定版收口时统一处理（见阶段 5）。
+  fork 分支 `bili-fm-patches-1.0` 重建后，以 fork 自己的版本标签
+  `replace => github.com/vst93/mygo v1.0.0-beta.12-bili.7` 消费（不打上游同名
+  标签；本地路径 replace 会让 `go tool mygo dev` 在别的机器上报
+  `replacement directory does not exist`）。
 - **阶段 2（人工迁移）**：完成主体。`migrate-ui -write` 改写 179 文件、遗留 1232
   处 TODO；`go build ./...`、`go vet ./...` 零错误；每帧 Dynamic 重建桥保留
   0.11 即时模式语义，兼容补丁全部收进 `ui.EnableRebuildCompat()` 开关。测试
@@ -180,13 +181,24 @@ TODO 类别分布（实测统计）：
   （压缩时间轴 + 异步 retime + 容差缩放）、fast-start（`pending` 保留倍速/
   位置/播放意图）在 `bili-fm-patches-1.0` 重建并推送（`bd2d80e8`），回归测试
   按 1.0 架构重写/移植，六目标交叉构建全过。
-- **阶段 4（平台验证）**：Linux 侧完成（全包 `go test` 除 `internal/view` 4 个
-  已知豁免外全绿；GTK4/Vulkan 冒烟见平台实测记录）。Windows / macOS 原生实测
-  需要对应平台，按补丁分支在 CI/实机执行。
-- **已知豁免**：`internal/view` 4 个用例——滚动锁三件（测试助手与帧循环的交互，
-  应用侧逻辑已用独立探针验证正确）与播放列表行滑动（框架 `MoveAnimation`
-  在每帧重建下的已知限制，需 `ui.List` 跨帧稳定）。清单在
-  `migration-1.0/view-failing.txt`。
+- **阶段 4（平台验证）**：完成。CI run `49367356604` 九目标全绿（`linux/amd64`
+  按授权豁免 `-skip` 一项）：
+
+  | job | 覆盖 |
+  | --- | --- |
+  | `windows-video` | MF 缓冲恢复、原生 seek、任务栏按钮 |
+  | `macos-15`（arm64） | `FastStartWaitsForMetadata` play 1.47s / pause 0.08s / cancel 0.50s、`RetimedItemEnds` 0.71s、`SeekSlackScalesWithTimeline`、`FailedStays`、`StreamEnds/Loops` |
+  | `macos-15-intel`（amd64） | 同上 + `ThreeTimesAudioHandoff`（3× 音频接力）、`ProgressiveThreeTimesPlayback`、`ProgressiveRateChangeKeepsFrames`、`SpeedChangeDoesNotBlockUI` |
+  | 六个交叉构建目标 | `go build ./...` 全 0 |
+  | `linux/amd64` | 全量 `go test ./...` 全绿 |
+
+  原生实测在补丁重建里发现并修掉**四个真实缺陷**（`poll` 自死锁、retime 覆盖
+  播放意图、组合插入范围取错导致 3× 黑屏、位置回跳与零除），详见
+  `MYGO_PATCHES.md` 的「原生实测」一节。Linux GTK4/Vulkan 冒烟见平台实测记录。
+- **已知豁免（1 个）**：`internal/view` 的 `TestPlaylistRowMoveGlides`——框架
+  `ui.List.MoveAnimation` 在每帧重建下的已知限制（滑移按「节点在旧位置」算，
+  重建后节点总在新位置，第一帧就到位；应用侧无法绕过，需 `ui.List` 跨帧稳定）。
+  经用户授权豁免，CI 与本地门禁都用 `-skip '^TestPlaylistRowMoveGlides$'`。
 
 ### 阶段 5：发布与长期维护
 
