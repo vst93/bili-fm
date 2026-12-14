@@ -866,3 +866,66 @@ tab list 时打印两条该断言，属 GTK 自身的已知噪音，与本次迁
 - `go test ./internal/view/`：仅 `TestPlaylistRowMoveGlides` 豁免（框架限制）；
   `TestPlayerRimPathConicCost` 为全量负载下的计时噪声，单跑通过
 - `go build ./...` / `go vet ./...` 零错误
+
+## 2026-12-14 原生 CI 实测：task-5 平台验证 + 四个真实补丁缺陷
+
+用 `.github/workflows/build-check.yml` 的 `workflow_dispatch` 在迁移分支上跑
+真实平台 job（Windows Server / macOS 15 arm64 / macOS 15 Intel），逐轮收敛。
+
+### 修掉的四个真实缺陷（都在 fork 补丁分支上）
+
+**① macOS 死锁：`poll` 持锁再取锁（`bili.3`）**
+`outputHasPicture` 加了 `e.mu.Lock()`，而 `poll` 在**已持锁**时调它 → watch
+goroutine 自死锁。Intel runner 上 `TestFastStartWaitsForMetadata/play` 卡死
+10 分钟（`purego.syscall_SyscallN` 锁死线程的栈可见）。上游 beta.12 的实现
+**不加锁**，是我重建补丁时加的。改为无锁的 `outputHasPictureOf(output)`。
+
+**② retime 后播放意图被覆盖（`bili.4`）**
+retimed item 起播前 rate 为 0，`poll` 把「player rate 0」当成用户暂停，清掉
+`e.playing`，于是 `ends` 判定要求 `e.playing` 永不满足，3× 视频永远看不到片尾。
+改为 retime 未完成（`rebase != 0` 或 `pending != 0`）时不跟随 player rate。
+
+**③ 组合时间轴为空 → 3× 无画面（`bili.5`）**
+`setItem` 用 `msgCMTime(e.item, "duration")` 作插入范围，而该值在 item 未 ready
+时是 indefinite（诊断实测 `d = MinInt64`），`insertTimeRange` 失败、组合为空。
+AVFoundation 在 2.5× 以上**不给画面**（上游 `maxFullRate` 注释），全靠时间轴压缩，
+所以 3× 完全黑屏（`the system played the video to its end without a picture`）。
+改为逐轨用 `AVAssetTrack.timeRange`（轨道加载后即有值，poll 负责重试）。
+
+**④ 位置回跳与零除（`bili.7`）**
+`Position()` 的 `rebase` 兜底只在 `factor == 1` 分支里，retime 后前几帧读 0，
+进度条回跳（`TestProgressiveRateChangeKeepsFrames`）；`realPosition()` 在首个
+item 造出前 `factor == 0` 会除零，返回 `MinInt64`
+（`TestSpeedChangeDoesNotBlockUI`）。两处都修。
+
+### CI 里两条零匹配的死分支
+
+`-run 'TestEngineVideo(ReadyByFrame|BufferingByFrame)$'` 与
+`'…|SeekWhilePlaying|…'` 在 1.0 fork 中已无对应测试（前者并入
+`TestMFSeekBufferingRecoversByFrame`，后者并入 `TestSeeksBackToBack`）。
+`-run` 名字不存在时静默零匹配、步骤照样绿，等于没验证 —— 已换成真实存在的名字。
+
+### 应用侧一个假红
+
+`TestSeekBubbleWidthMeasured` 在 CI 上 21 vs 25：`seekBubbleMeasure()` 调
+`ui.ShapeText` 不传 Font 时取框架默认族，而气泡文案走主题 `fontStack`。装了
+Inter 的机器上恰好同宽，CI（回退到 DejaVu）不同。改为显式钉住 `fontStack`。
+
+### 最终结果
+
+| job | 结果 |
+|---|---|
+| windows-video（MF 缓冲恢复 + 原生 seek） | ✅ |
+| mac-video / macos-15（arm64） | ✅ 全绿 |
+| mac-video / macos-15-intel（amd64） | ✅ 全绿 |
+| windows/amd64、windows/arm64、darwin/amd64、darwin/arm64、linux/arm64 | ✅ |
+| linux/amd64 | ✅（`TestPlaylistRowMoveGlides` 按授权豁免，CI 已 `-skip`） |
+
+macOS 侧实测覆盖：`TestFastStartWaitsForMetadata`（play / pause / cancel fast
+rate）、`TestRetimedItemEnds`、`TestSeekSlackScalesWithTimeline`、
+`TestFailedStays`、`TestStreamEnds`、`TestStreamLoops`、
+`TestThreeTimesAudioHandoff`、`TestProgressiveThreeTimesPlayback`、
+`TestProgressiveRateChangeKeepsFrames`、`TestSpeedChangeDoesNotBlockUI`。
+新增回归测试 `TestRetimeBuildsACompositionFromTrackRanges` 钉住 ③。
+
+fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`。
