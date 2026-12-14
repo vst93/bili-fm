@@ -1457,6 +1457,9 @@ func (a *App) holdScrollBody(l *List) {
 // 个位数的慢速滚动）。
 func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState, shown bool) {
 	if !scrollHoldEnabled {
+		// 关锁后要显式清掉：锁标志是上一帧留下的，不清就会一直把卡片的
+		// lift 动画按「锁住」处理（对照基线要求每帧都重建）。
+		a.scrollHoldHeld = false
 		return
 	}
 	offset := float64(0)
