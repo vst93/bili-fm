@@ -3137,11 +3137,15 @@ func seekBubbleWidth(measure func(string) float32, label string) float32 {
 	return measure(label) + 2*seekBubblePadX + 2*seekBubbleBorder
 }
 
-// seekBubbleMeasure 返回在当前字体下量一段气泡文案宽度的函数（与气泡里
-// numericText 的实际字体一致：10px / 650 / tabular-nums）。
+// seekBubbleMeasure 返回量一段气泡文案宽度的函数。字体必须**显式钉住**
+// fontStack：气泡里的 numericText 不设族名，走的是主题的 ui.Theme.Font
+// （Shell 里就是 fontStack），而 ui.ShapeText 不传 Font 时取的是框架默认族。
+// 两者只在装了 Inter 的机器上恰好同宽——CI 上默认族更窄，量出 25 而实际
+// 只占 21，气泡盒比文字宽一圈（TestSeekBubbleWidthMeasured 就是这么红的）。
 func seekBubbleMeasure() func(string) float32 {
+	attrs := style.Of(style.Font(fontStack), style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0]))
 	return func(s string) float32 {
-		return ui.ShapeText(s, style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])), 0).Width
+		return ui.ShapeText(s, attrs, 0).Width
 	}
 }
 
