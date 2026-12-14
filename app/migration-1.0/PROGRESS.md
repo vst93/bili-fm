@@ -704,6 +704,19 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   元数据延迟、Linux GTK4/Vulkan 冒烟、真实视频 1.0×/3.0× 出声）需要在对应平台
   或 CI 执行，本地 Linux 环境无法覆盖。
 
+## 2026-12-14 task-5 本地可验证项
+
+- **补丁依赖/功能增量核对**：fork 相对 `v1.0.0-beta.12` **无 go.mod / go.sum 变更**，
+  没有引入新依赖或 opt-in 解码功能；补丁只新增 AVFoundation 既有常量绑定
+  （`AVMediaTypeAudio` / `AVAudioTimePitchAlgorithmSpectral`）与平台文件改动。
+- **Linux 全量测试**：`go test ./...` 除 `internal/view` 4 个已记录豁免外全绿。
+- **六目标交叉构建**：全 0。
+- **无法在本机验证**（需对应平台/显示/音频会话）：
+  - Windows seek 缓冲 / 暂停 seek / 首帧唤醒实测；
+  - macOS amd64+arm64 的 3× 接力、换项片尾、元数据延迟快速启动；
+  - Linux GTK4/Vulkan 冒烟（本机无 `DISPLAY`/`WAYLAND_DISPLAY`、无 `/dev/dri`）；
+  - 真实 B 站视频 1.0×/3.0× 端到端出声（无显示/音频会话）。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
