@@ -750,6 +750,22 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 结论：1109 处 TODO 按「每帧重建语义下的建议性注释」豁免，不再逐条删除；若将来
 改为保留式视图，需按 TODO 重新评估。
 
+## 2026-12-14 滚动锁三件转绿（view 只剩 1 个）
+
+**根因**：测试助手在 per-frame body 里记录观测量（append / 下标写入都一样）会
+改变帧内构建时序——同一帧 body 被跑多次时，最后一次构建读到的是 rehover 之后
+的 0。改为**帧后直接读** `a.hoverChannels` / `a.liftChannels` / `a.scrollHoldHeld`
+后，三个用例全部通过：
+
+- `TestScrollHoldFreezesCardHover`：按住 4 pass、悬停 0 次 → 恢复 81 次。
+- `TestScrollHoldLocksLiftWhileScrolling`：按住 4 pass、单帧最多 1 个 lift 重建。
+- `TestScrollHoldDisabledRebuildsEveryFrame`：关锁 5 帧共重建 lift 117 次。
+- `TestScrollHoldFreezesPlaylistRowHover` 同步通过。
+
+**view 只剩 1 个**：`TestPlaylistRowMoveGlides` —— 框架 `MoveAnimation` 在每帧
+重建下的已知限制（按「节点在旧位置」算滑移，重建后节点总在新位置，第一帧就
+到位）。需要 `ui.List` 跨帧稳定或应用侧自实现行滑动，记录为已知豁免。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，

@@ -1,4 +1,1 @@
 TestPlaylistRowMoveGlides
-TestScrollHoldDisabledRebuildsEveryFrame
-TestScrollHoldFreezesCardHover
-TestScrollHoldLocksLiftWhileScrolling
