@@ -921,6 +921,10 @@ Inter 的机器上恰好同宽，CI（回退到 DejaVu）不同。改为显式�
 | windows/amd64、windows/arm64、darwin/amd64、darwin/arm64、linux/arm64 | ✅ |
 | linux/amd64 | ✅（`TestPlaylistRowMoveGlides` 按授权豁免，CI 已 `-skip`） |
 
+macOS arm64 逐项实测耗时（run 49367356604）：`TestFastStartWaitsForMetadata/play`
+1.47s、`/pause` 0.08s、`/cancel_fast_rate` 0.50s、`TestRetimedItemEnds` 0.71s ——
+修复前这三项分别是 60s 超时 / 60s 超时 / 10 分钟卡死。
+
 macOS 侧实测覆盖：`TestFastStartWaitsForMetadata`（play / pause / cancel fast
 rate）、`TestRetimedItemEnds`、`TestSeekSlackScalesWithTimeline`、
 `TestFailedStays`、`TestStreamEnds`、`TestStreamLoops`、
