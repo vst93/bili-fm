@@ -84,6 +84,23 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 			paintGlassPanelFill(p, r, videoPanelRadius, t.surface(t.Glass, "#18263a", 0.94))
 			paintBakedSheen(p, r, videoPanelRadius, t.glassSheen())
 		})
+		panel.OnScroll(func(ev ui.ScrollEvent) bool {
+			if ev.DY != 0 {
+				off := v.settingsOff + ev.DY
+				vh := v.settingsViewH
+				if vh <= 0 {
+					vh = videoSettingsScrollH(h)
+				}
+				if max := v.settingsContentH - vh; off > max {
+					off = max
+				}
+				if off < 0 {
+					off = 0
+				}
+				v.settingsOff = off
+			}
+			return true
+		})
 		panel.Children(func() {
 			// 固定头部：标题 + 关闭键。滚动区在它下面，滚不到它。
 			ui.Row().Style(style.Width(style.Fill), style.Height(videoSettingsHeadH), style.Align(style.Center), style.Gap(videoGap)).
@@ -100,9 +117,16 @@ func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
 			// 头部与内容之间一条 1px 低对比 hairline（与两条栏同一档）。
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(videoHairline(t)))
 			// TODO(mygo 1.0): .MaxHeight(videoSettingsScrollH(h)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// 稳定 Key：滚轮的滑动（glide）在每帧重建后靠它认回同一个滚动容器。
-			ui.ScrollView().Key("video-settings-scroll").Style(style.Width(style.Fill), style.MaxHeight(videoSettingsScrollH(h))).Children(func() {
-				v.settingsBody(t)
+			// 内滚由 app 自己做（同主窗设置菜单）：1.0 的滚轮 glide 在帧首
+			// 对上一帧的容器滚动，重建后的容器还没布局、滚动被钳成 0。
+			ui.Box().Style(style.Width(style.Fill), style.MaxHeight(videoSettingsScrollH(h)), style.Overflow(style.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+				v.settingsViewH = r.H
+			}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Y(-v.settingsOff)).Draw(func(p *ui.Painter, r ui.Rect) {
+					v.settingsContentH = r.H
+				}).Children(func() {
+					v.settingsBody(t)
+				})
 			})
 		})
 	})

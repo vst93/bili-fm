@@ -35,7 +35,9 @@ const (
 	settingsMenuRadius = 8   // rounded-lg
 	settingsMenuGap    = 4   // 面板距设置键 4px（原版 menuPos.top = rect.bottom + 4）
 	settingsItemH      = 36  // py-2 + text-sm 行高
-	settingsItemPadX   = 16  // px-4
+	// settingsMenuHairlineH 是动作条目与开关之间的淡线（1px + 上下 4 的边距）。
+	settingsMenuHairlineH = 9
+	settingsItemPadX      = 16 // px-4
 )
 
 // settingsMenuMaxH 是面板这一帧的高度上限：窗口高减去「标题栏 + 设置键 4px
@@ -126,6 +128,25 @@ func (a *App) settingsMenu(anchor ui.Element) {
 				paintGlassPanelFill(p, r, settingsMenuRadius, t.surface(t.Glass, "#18263a", 0.94))
 				paintBakedSheen(p, r, settingsMenuRadius, t.glassSheen())
 			}).Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: a.Theme.Highlight, Inset: true}), s.Shadow(s.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: s.Hex("#0f172a").Alpha(0.06), Inset: true}), s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 44, Spread: 0, Color: s.Hex("#0f172a").Alpha(0.10)}))
+		panel.OnScroll(func(ev ui.ScrollEvent) bool {
+			if ev.DY != 0 {
+				off := a.settingsMenuOff + ev.DY
+				viewH := settingsMenuMaxH(winH) - 2*settingsMenuPadY
+				vh := a.settingsMenuViewH
+				if vh <= 0 {
+					vh = viewH
+				}
+				max := a.settingsMenuContentH - vh
+				if off > max {
+					off = max
+				}
+				if off < 0 {
+					off = 0
+				}
+				a.settingsMenuOff = off
+			}
+			return true
+		})
 		panel.Children(func() {
 			// 内容包进 ui.Scroll().Shrink(1)：面板被窗口高夹住时（矮窗），
 			// 剩下的部分在内部滚动，而不是被裁掉（v0.10.0 #1958 只夹外框，
@@ -134,8 +155,19 @@ func (a *App) settingsMenu(anchor ui.Element) {
 			// 滚动区自己也要封顶：面板只是 MaxHeight 的 Column，子元素按自然
 			// 高度布局，内容超出时不会自动缩进滚动区（矮窗下滚不动）。
 			// 稳定 Key：滚轮的滑动（glide）在每帧重建后靠它认回同一个滚动容器。
-			ui.ScrollView().Key("settings-menu-scroll").Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MaxHeight(settingsMenuMaxH(winH)-2*settingsMenuPadY)).TrackScroll(a.settingsScroll).Children(func() {
-				settingsMenuBody(a)
+			// 内滚由 app 自己做：1.0 的滚轮 glide 在帧首（布局之前）对上一帧
+			// 的容器滚动，重建后的容器还没布局、滚动被钳成 0，状态永远停在 0。
+			// 这里用一个裁切盒 + 内容偏移：滚轮事件先到 OnScroll（引擎让处理器
+			// 先取），偏移写进 App，下一帧按它摆内容。
+			viewH := settingsMenuMaxH(winH) - 2*settingsMenuPadY
+			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MaxHeight(viewH), s.Overflow(s.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+				a.settingsMenuViewH = r.H
+			}).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Y(-a.settingsMenuOff)).Draw(func(p *ui.Painter, r ui.Rect) {
+					a.settingsMenuContentH = r.H
+				}).Children(func() {
+					settingsMenuBody(a)
+				})
 			})
 		})
 	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: settingsMenuGap})

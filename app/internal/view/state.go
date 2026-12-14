@@ -1315,6 +1315,14 @@ type App struct {
 	ownerHover *ui.Signal[bool]
 	// settingsScroll 是设置菜单面板的滚动状态（矮窗时面板内部滚动）。
 	settingsScroll *ui.ScrollState
+	// settingsMenuOff 是设置菜单内容的内滚偏移（1.0 的滚轮 glide 在重建下
+	// 不可用，内滚由 app 自己按滚轮事件摆内容）。
+	settingsMenuOff float32
+	// settingsMenuContentH 是设置菜单内容列上一帧画出来的高度：内滚的上界按
+	// 它算（构建期量不到，Draw 里量到的是布局后的高度）。
+	settingsMenuContentH float32
+	// settingsMenuViewH 是裁切盒上一帧的实际高度（MaxHeight 只是上限）。
+	settingsMenuViewH float32
 	// repliesAnchor 是评论列表上一帧首行的键（数据整批变化时把视口钉回原处）。
 	repliesAnchor any
 	// repliesAnchorIdx 是上一帧首行的下标（下标没变就不用动视口）。

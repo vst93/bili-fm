@@ -3,5 +3,3 @@ TestPlaylistRowMoveGlides
 TestScrollHoldDisabledRebuildsEveryFrame
 TestScrollHoldFreezesCardHover
 TestScrollHoldLocksLiftWhileScrolling
-TestSettingsMenuShortWindowScrolls
-TestVideoSettingsSmallWindow

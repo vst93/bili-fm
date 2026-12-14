@@ -275,6 +275,12 @@ type VideoChrome struct {
 	heatTrack   ui.Rect
 	// detachSettings 注销共享设置监听（关窗时调用，避免闭包挂在设置对象上）。
 	detachSettings func()
+
+	// settingsOff / settingsContentH / settingsViewH：视频设置面板的内滚
+	// （1.0 的滚轮 glide 在重建下不可用，内滚由视图自己按滚轮事件摆内容）。
+	settingsOff      float32
+	settingsContentH float32
+	settingsViewH    float32
 	// lastSponsorSeek 是上一次自动跳过恰饭段的时间：避免 seek 还没落地时
 	// 连续几帧重复下发（与主窗的 skipped 表同一个目的，视频窗用时间闩）。
 	lastSponsorSeek time.Time
