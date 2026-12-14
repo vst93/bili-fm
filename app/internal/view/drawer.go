@@ -2700,6 +2700,10 @@ func (a *App) partsHeader() {
 			in := ui.TextInputBase(a.partSearchSig)
 			// 稳定 Key：每帧重建的元素要靠它把键盘焦点接回去。
 			in.Key("parts-search-input")
+			if a.partSearchFocus == nil {
+				a.partSearchFocus = ui.NewSignal(false)
+			}
+			in.OnFocus(func(f bool) { a.partSearchFocus.Set(f) })
 			in.OnSubmit(func() {
 				a.locatePart(a.partSearchSig.Get())
 			}).Style(style.Grow(1), style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(style.Hex("#0f172a")))).FocusRing(false).
@@ -2720,7 +2724,11 @@ func (a *App) partsHeader() {
 		})
 	})
 	// 子元素建完再读三态并落样式（见上）。
-	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), box.FocusWithin())
+	focused := box.FocusWithin()
+	if a.partSearchFocus != nil && a.partSearchFocus.Peek() {
+		focused = true
+	}
+	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), focused)
 	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
 	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
 	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。

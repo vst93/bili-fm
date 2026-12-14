@@ -1080,6 +1080,10 @@ type App struct {
 	partSearchSig *ui.Signal[string]
 	// partSearchBound 是选集搜索框信号上一次定下的 a.PartSearch（双向同步用）。
 	partSearchBound string
+	// partSearchFocus 是选集搜索框的聚焦态：1.0 里每帧重建的元素由 Key 接回
+	// 焦点，但 `FocusWithin` 在祖先元素上读不到（重建的祖先不在焦点链上），
+	// 改由输入框自己的 OnFocus 记下来。
+	partSearchFocus *ui.Signal[bool]
 	querySig        *ui.Signal[string]
 	// dmChipScrolls 是各弹幕分组「消息列」的内滚动状态（每帧重建的
 	// ScrollView 靠它跨帧记住位置）。

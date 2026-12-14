@@ -19,10 +19,13 @@ type hfRec struct {
 func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 	t.Helper()
 	var recs []hfRec
+	// 闭包写**指针**指向的切片：测试侧用 *recs = (*recs)[:0] 清空后，
+	// 闭包若写自己的切片变量，两边长度会分叉（记录永远看不到）。
+	recsP := &recs
 	tt := perFrameTester(func() {
 		a.hoverChannels.Store(0)
 		a.Shell()
-		recs = append(recs, hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()})
+		*recsP = append(*recsP, hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()})
 	}, 800, 600)
 	// 滚动落定窗口用无头测试的虚拟时钟，避免依赖真实时间。
 	oldNow := scrollHoldNow

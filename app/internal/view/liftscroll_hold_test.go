@@ -125,10 +125,12 @@ type passRec struct {
 func feedTester(t *testing.T, a *App) (*ui.Tester, *[]passRec) {
 	t.Helper()
 	var recs []passRec
+	// 同 hoverProbe：闭包写指针指向的切片，测试侧清空才看得到新记录。
+	recsP := &recs
 	tt := perFrameTester(func() {
 		a.liftChannels.Store(0)
 		a.Shell()
-		recs = append(recs, passRec{held: a.scrollHoldHeld, lift: a.liftChannels.Load()})
+		*recsP = append(*recsP, passRec{held: a.scrollHoldHeld, lift: a.liftChannels.Load()})
 	}, 800, 600)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()

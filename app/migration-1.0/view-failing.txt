@@ -1,4 +1,3 @@
-TestPartSearchFocusRing
 TestPlaylistRowMoveGlides
 TestScrollHoldDisabledRebuildsEveryFrame
 TestScrollHoldFreezesCardHover
