@@ -2,8 +2,6 @@ TestCardGridPrefetchWindow
 TestLongListsKeepScrollbars
 TestLyricsGearDragSequence
 TestPartSearchFocusRing
-TestPlayerRimPathConicCost
-TestPlaylistRowDimsWhileDragging
 TestPlaylistRowMoveGlides
 TestScrollHoldDisabledRebuildsEveryFrame
 TestScrollHoldFreezesCardHover
