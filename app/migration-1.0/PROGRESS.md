@@ -662,6 +662,22 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 - 转入 **task-4**：`bili-fm-patches-1.0` 上的三条补丁重建（与本批视图测试
   无关）。
 
+## 2026-12-13 task-4：三条补丁在 1.0 上重建完成（待推送）
+
+- fork `bili-fm-patches-1.0` 提交 `5f81db66`：
+  - Windows：`mf_windows.go` 新帧同时结束 `Buffering`；回归测试
+    `mf_windows_test.go`（两个用例）移植，`GOOS=windows go vet` 干净。
+  - macOS：`avf_darwin.go` 重建 fast-rate（压缩时间轴 + 异步 retime + 容差
+    缩放 + noRetime 兜底）与 fast-start（元数据延迟期间 `pending` 保留倍速/
+    位置/播放意图，加载后自动继续）；回归测试四个用例追加到
+    `avf_darwin_test.go`，darwin/arm64+amd64 `go vet` 干净。
+  - fork 自身 `go test ./ui/video/`（Linux）通过。
+- 应用侧：go.mod 仍以 `replace => /tmp/mygo10` 指向本地补丁工作树（注释写明
+  推送后换伪版本）。
+- **阻塞**：`git push` 报 token 失效（远端鉴权失败），补丁提交尚未推送；
+  需要用户提供有效凭证，之后把 replace 换成 `github.com/vst93/mygo` 伪版本。
+- 原生实测（Windows seek 缓冲、macOS 3× 接力/换项片尾/元数据延迟）属 task-5。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
