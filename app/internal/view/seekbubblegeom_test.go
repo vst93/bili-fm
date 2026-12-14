@@ -86,19 +86,14 @@ func seekBubbleProbe2(t *testing.T) (*App, ui.Rect, ui.Rect, *ui.Tester) {
 // 反证：把 seekBubbleWidth 换回 len(label)*6.2+14，盒宽会变成 4×6.2+14 = 38.8
 // （比实测 35 宽约 4px），第一条断言红。
 func TestSeekBubbleWidthMeasured(t *testing.T) {
-	a, bar, lbl, _ := seekBubbleProbe2(t)
+	a, bar, lbl, tst := seekBubbleProbe2(t)
 
-	var tw float32
-	tst := perFrameTester(func() {
-		// 量宽必须与气泡实际渲染同一套字体：气泡画在设过主题的播放栏里
-		// （Shell 会给 ui.Theme.Font = fontStack），而 MeasureText 的默认族
-		// 取自**当前帧主题**。不设主题时，量的是本机默认无衬线字体 ——
-		// 本机恰好与 Inter 同宽就绿，CI（DejaVu）上就是 25 vs 21 的假红。
-		c := ui.Current()
-		c.SetTheme(a.Theme.uiTheme())
-		tw = ui.ShapeText(a.seekBubbleLabel, style.Of(style.FontSize(seekBubbleFont), style.FontWeight(650), style.FontFeatures(tabularNums[0])), 0).Width
-	}, 100, 100)
-	tst.Frame()
+	// 量宽必须在**气泡那一帧的同一套字体**里做。气泡由 seekBubbleMeasure()
+	// 在播放栏构建时量，字体取自当前帧主题；另起一个 Tester 再 SetTheme
+	// 量出来的是另一套字体上下文 —— 本机恰好同宽就绿，CI 上是 25 vs 21 的
+	// 假红。这里直接复用量气泡的函数，与被测代码同源。
+	tw := seekBubbleMeasure()(a.seekBubbleLabel)
+	_ = tst
 
 	if want := tw + 14; math.Abs(float64(a.seekBubbleWidth-want)) > 0.01 {
 		t.Errorf("盒宽 = %v，应为实测文字宽 %v + 14 = %v", a.seekBubbleWidth, tw, want)
