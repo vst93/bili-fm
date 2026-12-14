@@ -51,7 +51,15 @@ func TestScrollHoldFreezesCardHover(t *testing.T) {
 	// 静止时指针在卡片上：应当铺了悬停底色（证明样本点确实命中卡片）。
 	*recs = (*recs)[:0]
 	tt.Frame()
-	if settled := (*recs)[len(*recs)-1]; settled.hover == 0 {
+	// 一帧里 body 会构建多次（引擎一帧可能推进多步），最后一次构建读到的
+	// 是 rehover 之后的 0：取该帧所有构建的最大值。
+	var settledMax int64
+	for _, r := range *recs {
+		if r.hover > settledMax {
+			settledMax = r.hover
+		}
+	}
+	if settledMax == 0 {
 		t.Fatal("静止时指针下的卡片没有悬停底色——样本点没命中卡片，测试无效")
 	}
 
