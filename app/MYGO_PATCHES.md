@@ -56,20 +56,48 @@ BindAs 等）与 `mygo.json` 配置格式实测兼容。
 | macOS `avf-fast-rate` | ✅ 重建：>2× 用压缩时间轴（`AVMutableComposition` + `insertTimeRange`/`scaleTimeRange`，频谱保调），`timelineFor`/`factor`/`retime`/`realPosition`/`seekSlack`（容差按 factor 缩放）/`noRetime` 兜底 | `ui/video/avf_darwin.go` |
 | macOS `fix/mac-fast-start` | ✅ 重建：元数据未到时 `pending` 保留倍速意图（`poll` 每 25ms 重试，直播流无有限时长才放弃），`rebase` 保住位置，播放/暂停意图随 retime 保留 | `ui/video/avf_darwin.go` |
 
-回归测试按 1.0 重写/移植，均已通过对应平台的编译检查：
+回归测试按 1.0 重写/移植，**已在真实平台实测通过**（见下节）：
 
 - Windows：`ui/video/mf_windows_test.go`（`TestMFSeekBufferingRecoversByFrame`、`TestMFFramePreservesTerminalState`）
-- macOS：`ui/video/avf_darwin_test.go` 追加 `TestTimelineFor`、`TestFastStartWaitsForMetadata`、`TestSeekSlackScalesWithTimeline`、`TestRetimedItemEnds`
+- macOS：`ui/video/avf_darwin_test.go` 的 `TestTimelineFor`、`TestFastStartWaitsForMetadata`（play / pause / cancel fast rate）、`TestSeekSlackScalesWithTimeline`、`TestRetimedItemEnds`，以及钉住组合时间轴构造的 `TestRetimeBuildsACompositionFromTrackRanges`
 
-**已推送**：`bili-fm-patches-1.0` 推送到 `vst93/mygo`，HEAD `bd2d80e8`。
+**已推送**：`bili-fm-patches-1.0` 推送到 `vst93/mygo`，最终标签
+**`v1.0.0-beta.12-bili.7`**（HEAD `4cf94767` 之后的位置回跳/零除修复）。
 
-应用侧 `go.mod`：官方 `v1.0.0-beta.12` + `replace github.com/egoist/mygo => /tmp/mygo10`
-（内容与 `bd2d80e8` 一致）。**未切伪版本**：fork 仓库没有 `v1.0.0-beta.12` 标签，
-Go 拒绝 `preceding tag not found`；给补丁分支打上游同名标签会混淆，故保留本地
-replace 并在注释里写明，稳定版收口时统一处理（见任务六）。
+应用侧 `go.mod`：官方 `v1.0.0-beta.12` +
+`replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.7`。
+**用 fork 自己的版本标签消费，不再用本地路径 replace**：`go tool mygo dev` 会校验
+replace 目录存在，本地路径在别的机器/CI 上直接报 `replacement directory does not
+exist`。给补丁分支打 `v1.0.0-beta.12-bili.N` 形式的标签（不打上游同名标签，避免
+与官方版本混淆），每次补丁改动递增 N。
 
-三条补丁的**原生实测**（Windows seek 缓冲、macOS 两种架构的 3× 接力/换项片尾/
-元数据延迟）在 task-5 平台验证中执行。
+## 2026-12-14 原生实测：补丁重建里发现的四个真实缺陷
+
+三条补丁在真实平台上跑出来四个缺陷，全部在 `bili-fm-patches-1.0` 上修复。
+这轮之前补丁只在本地做过编译检查，**没有在真实 AVFoundation / Media Foundation
+下执行过回归测试**。
+
+| 标签 | 缺陷 | 表现 |
+| --- | --- | --- |
+| `bili.3` | `poll` 持锁再取锁：`outputHasPicture` 加了 `e.mu.Lock()`，而 `poll` 已持锁 | watch goroutine 自死锁；Intel Mac 上 `TestFastStartWaitsForMetadata/play` 卡死 10 分钟 |
+| `bili.4` | retimed item 起播前 rate 为 0，`poll` 当成用户暂停，清掉 `e.playing` | 3× 视频永远看不到片尾（`TestRetimedItemEnds` 超时） |
+| `bili.5` | 组合的插入范围取自 item 的 duration，而它在 item 未 ready 时是 indefinite | `insertTimeRange` 失败、组合为空、3× 完全黑屏（`the system played the video to its end without a picture`） |
+| `bili.7` | `Position()` 的 `rebase` 兜底只在 `factor == 1` 分支；`realPosition()` 在 `factor == 0` 时除零 | 提速后位置回跳到 0；起播前 position 报 `MinInt64` |
+
+`bili.5` 的根因值得记住：AVFoundation 在 2.5× 以上**不给画面**（上游
+`maxFullRate` 注释有实测记录），3× 完全依赖压缩时间轴产出画面；而时间轴压缩的
+插入范围必须来自 `AVAssetTrack.timeRange`（轨道加载后即有值），不能从 item 或
+asset 的 duration 读——前者已被压缩且未 ready 时是 indefinite，后者是异步加载的。
+
+三条补丁的原生实测结果（CI run `49367356604`）：
+
+- Windows（`windows-latest`）：MF 缓冲恢复、原生 seek、任务栏按钮全绿
+- macOS arm64（`macos-15`）：`FastStartWaitsForMetadata` play 1.47s / pause 0.08s /
+  cancel 0.50s、`RetimedItemEnds` 0.71s、`SeekSlackScalesWithTimeline`、
+  `FailedStays`、`StreamEnds`、`StreamLoops` 全绿
+- macOS amd64（`macos-15-intel`）：同上 + `ThreeTimesAudioHandoff`（3× 音频接力）、
+  `ProgressiveThreeTimesPlayback`、`ProgressiveRateChangeKeepsFrames`、
+  `SpeedChangeDoesNotBlockUI` 全绿
 
 **切回条件**是正式版同时覆盖上述三条在用补丁的行为。届时移除 `replace`，用现有应用接力 / 画面测试和 Windows 缓冲场景核验官方实现。框架内部测试来自 fork，切回时须确认相应场景确实被执行，`go test -run` 零匹配也会成功。
 
