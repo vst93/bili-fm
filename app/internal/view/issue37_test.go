@@ -285,15 +285,11 @@ func TestLongListsKeepScrollbars(t *testing.T) {
 		t.Fatalf("读 drawer.go 失败: %v", err)
 	}
 	code := string(src)
-	// 卡片网格的 ui.List 链上必须有 KeepScrollbars(true)。
-	i := strings.Index(code, "ui.List(c, st, rows+extra, func(r int) {")
+	// 卡片网格的列表链上必须有 KeepScrollbars(true)（1.0 里列表经 listRows
+	// 桥构建，直接对返回的列表元素调用）。
+	i := strings.Index(code, "list.KeepScrollbars(true)")
 	if i < 0 {
-		t.Fatal("找不到卡片网格的 ui.List")
-	}
-	if end := strings.Index(code[i:], "\n}"); end > 0 {
-		if !strings.Contains(code[i:i+end], "KeepScrollbars(true)") {
-			t.Error("卡片网格（长列表 + 自动翻页）应 KeepScrollbars(true)")
-		}
+		t.Fatal("找不到卡片网格的 KeepScrollbars 调用")
 	}
 
 	psrc, err := os.ReadFile("playlist.go")

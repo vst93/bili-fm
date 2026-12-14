@@ -249,10 +249,30 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 						// 松手那一帧两者同时为真，要先把「这次按下是拖动」记下来，
 						// 才吞得掉那一次点击（否则拖完窗口还会弹设置页，用户
 						// 2026-11-11 明确要求不要）。
+						// 指针位置：按下后引擎把移动事件发给**被按住的元素**
+						// 的 OnPointer（OnPointerMove 只在悬停时发），所以拖动
+						// 期间的位置从这里收；compat 下 OnPointer 是合并的，
+						// 按钮自己的点击处理照常。
 						pp := attachPointer(b, "lyrics-drag")
+						b.OnPointer(func(ev ui.PointerEvent) {
+							if ev.Kind == ui.PointerMove {
+								pp.x.Set(ev.X)
+								pp.y.Set(ev.Y)
+							}
+						})
+						held := pp.down.Peek()
+						if held && !a.lyricsDragArmed {
+							// 按下的第一帧先记下起点：起点没记时 dx/dy 会拿
+							// 0 当原点，指针在键内的任何位置都算「越过阈值」，
+							// 点一下设置键就起拖。
+							a.lyricsDragArmed = true
+							a.lyricsDragX, a.lyricsDragY = pp.x.Peek(), pp.y.Peek()
+						}
+						if !held {
+							a.lyricsDragArmed = false
+						}
 						dx, dy := pp.x.Peek()-a.lyricsDragX, pp.y.Peek()-a.lyricsDragY
 						a.lyricsDragX, a.lyricsDragY = pp.x.Peek(), pp.y.Peek()
-						held := pp.down.Peek()
 						if held {
 							a.lyricsDragIdle = 0
 							if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {

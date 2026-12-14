@@ -234,6 +234,7 @@ func jumpAnim(key string, v float32) { app10().jumpAnim(key, v) }
 // 后从 ListElement.Visible() 记到 first/last，供下一帧的预取/锁上浮读取
 // （与 0.11 里 ListState 的时序一致）。
 type listState struct {
+	laid    bool
 	key     func(int) any
 	sc      *ui.ScrollState
 	first   int
@@ -332,6 +333,7 @@ func (st *listState) observe(list listElement) {
 			st.first, st.last = first, last
 		}
 	}
+	st.laid = true
 	st.prev = list
 }
 
@@ -352,12 +354,17 @@ func (st *listState) ScrollToRowAt(i int) {
 // 元素：它在上一帧已经完成布局，此刻读到的是最新值（没有一帧滞后）。
 func (st *listState) Visible() (int, int) {
 	if st == nil {
-		return 0, 0
+		return 0, -1
 	}
 	if st.prev != nil {
 		if first, last := st.prev.Visible(); last >= first {
 			return first, last
 		}
+	}
+	if !st.laid {
+		// 还没布局过：0.11 的 ListState.Visible 同此返回 (0,-1)，
+		// 预取窗口靠「last < first」识别这一态。
+		return 0, -1
 	}
 	return st.first, st.last
 }

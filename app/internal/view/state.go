@@ -959,9 +959,10 @@ type App struct {
 	// lyricsDragging 表示设置键这次按下已经算拖动（越过阈值）；越过之前仍是
 	// 一次普通点击（进设置页）。mygo 的 Dragged() 是**每帧**增量，所以这里
 	// 只存一个标志，位移由 app 按指针绝对坐标算。
-	lyricsDragging bool
-	lyricsDragX    float32
-	lyricsDragY    float32
+	lyricsDragging  bool
+	lyricsDragArmed bool
+	lyricsDragX     float32
+	lyricsDragY     float32
 	// lyricsDragMoved 表示「这次按下拖动过」：松手那一帧 `Clicked()` 也会为真，
 	// 用它把那次点击吞掉 —— 拖完窗口不该再弹设置页（用户 2026-11-11 的要求）。
 	// lyricsDragIdle 数松手后已经过了几帧，到 2 就清掉标记（见 lyrics.go）。
