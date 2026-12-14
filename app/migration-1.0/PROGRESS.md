@@ -555,6 +555,18 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
 - 源码扫描测试按 1.0 拼写更新（KeepScrollbars）。
 - 全量 10 → 7。
 
+## 2026-12-13 第四十七轮
+
+- 弹层内滚（settings 矮窗 / 视频设置小窗）仍未绿。定位到：滚轮的 scrollBy
+  确实作用到了弹层里的 ScrollView（fork 打印可见 dy 生效），但 presented 阶段
+  的 ScrollState 列表里只剩 1 个 state（apply 阶段是 2 个），弹层那份被丢弃，
+  写回永远不落盘；丢弃分支的打印又没触发（不是 id==0 / 引擎不匹配）。
+  下一步要在 `scrollTracks.sync` 的 dup/keep 逻辑与「层内容单独引擎上下文」
+  上继续查。
+- 弹层里的 ScrollView 都补了稳定 Key（settings-menu-scroll /
+  video-settings-scroll），滚轮 glide 的 Key 认回已就位。
+- 全量维持 7。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
