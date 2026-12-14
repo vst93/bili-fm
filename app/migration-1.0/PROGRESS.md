@@ -693,6 +693,17 @@ view 包失败 31 → 23（单测隔离运行时更少）；剩余主要为：co
   并在注释里写明，稳定版收口时统一处理。
 - `go build ./...` 与六目标交叉构建全过。
 
+## 2026-12-14 最终门禁
+
+- `go build ./...`：通过（Linux/Windows/macOS × amd64/arm64 六目标交叉构建全 0）。
+- `go test ./...`（Linux）：除 `internal/view` 4 个已记录豁免外全绿；`internal/video`
+  与其余全部包通过。
+- fork `bili-fm-patches-1.0`（`bd2d80e8`）：自带 `./ui/` 测试回到基线水位（仅剩
+  上游既有 4 红），`./ui/video/` 通过，六目标 vet 干净。
+- 平台原生验证（Windows seek 缓冲、macOS amd64+arm64 的 3× 接力/换项片尾/
+  元数据延迟、Linux GTK4/Vulkan 冒烟、真实视频 1.0×/3.0× 出声）需要在对应平台
+  或 CI 执行，本地 Linux 环境无法覆盖。
+
 ## 原测试迁移状态
 
 `internal/view` 167 个测试文件按 0.11 每帧语义编写；跟随每帧 Dynamic 桥应大体可用，
