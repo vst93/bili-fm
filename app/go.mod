@@ -34,4 +34,4 @@ tool github.com/egoist/mygo/cmd/mygo
 // macOS fast-rate、macOS fast-start）按 1.0 架构重建，提交 1af2f91d。
 // 补丁分支 vst93/mygo:bili-fm-patches-1.0 的版本标签：三条视频补丁
 // （Windows seek 缓冲、macOS fast-rate、macOS fast-start）已按 1.0 架构重建。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.4
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.diag
