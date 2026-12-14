@@ -17,6 +17,11 @@ import (
 	"sync"
 	"time"
 
+	// mygo 0.11 的 ui 包自带这行（ui/bitmap.go），1.0 只注册了 gif/jpeg/png。
+	// ThumbURL 把封面改写成 @<n>w.webp 让图床下采样，没有 webp 解码器时
+	// 每张图都报「image: unknown format」，封面/头像全空白。
+	_ "golang.org/x/image/webp"
+
 	"github.com/egoist/mygo/ui"
 )
 

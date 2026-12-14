@@ -2795,7 +2795,6 @@ var popoverRing = func(b ui.Element, radius float32, sheen *sheenBaked, border s
 		if sheen != nil {
 			paintBakedSheen(p, r, radius, sheen)
 		}
-		println("TEMP ring rect", int(r.X), int(r.Y), int(r.W), int(r.H))
 		// 1px 内描环：Painter.Border 画在盒子边缘、会被元素自身的圆角裁切
 		// 吃掉一半，改用四条内缩 1px 的细带（圆角段由左右两条贴边近似）。
 		p.Fill(ui.Rect{X: r.X, Y: r.Y + radius, W: 1, H: r.H - 2*radius}, border, 0)

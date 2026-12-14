@@ -10,6 +10,7 @@ require (
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/tphakala/go-aac v0.7.1
 	github.com/tphakala/go-m4a v0.7.0
+	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.50.0
 )
 
@@ -23,14 +24,14 @@ require (
 	github.com/ulikunitz/xz v0.5.15 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
 
 tool github.com/egoist/mygo/cmd/mygo
+
 // 补丁分支 vst93/mygo:bili-fm-patches-1.0：三条视频补丁（Windows seek 缓冲、
 // macOS fast-rate、macOS fast-start）按 1.0 架构重建，提交 1af2f91d。
 // 补丁分支 vst93/mygo:bili-fm-patches-1.0 的版本标签：三条视频补丁
 // （Windows seek 缓冲、macOS fast-rate、macOS fast-start）已按 1.0 架构重建。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.1
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.2
