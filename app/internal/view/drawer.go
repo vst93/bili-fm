@@ -2142,22 +2142,36 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 // cardHovered 是 cardHoverIntent 的每帧接线：只有已悬停的卡才读指针局部
 // 坐标，未悬停的卡仍只看 Hovered()，不会让整网格都挂 PointerPosition。
 func (a *App) cardHovered(box ui.Element, key string) bool {
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elHovered(box, "drawer.go:2056") {
-		a.cardHoverKey = key
-		return true
-	}
-	if a.cardHoverKey != key {
+	// 1.0 的 OnHover 在每帧重建下到达时机不可靠（引擎的 rehover 在帧尾，
+	// 构建读的是上一帧的旧值）：改为按**指针位置 + 卡片上一帧布局出的矩形**
+	// 判。矩形由 Ref 记下来（Ref 的元素跨帧复用，Bounds 是上一次布局的结果）。
+	b := a.cardRect(key)
+	if b.W <= 0 || b.H <= 0 {
+		// 还没布局过：先按引擎的悬停（真机上首帧也正常），退化回老逻辑。
+		if elHovered(box, "drawer.go:2056") {
+			a.cardHoverKey = key
+			return true
+		}
 		return false
 	}
-	pp := attachPointer(box, "card:"+key)
-	px, py := pp.x.Peek(), pp.y.Peek()
-	b := box.Bounds()
-	hovered, latch := cardHoverIntent(false, true, px, py, b.W, b.H)
-	if !latch {
-		a.cardHoverKey = ""
+	px, _ := ui.Pointer()
+	if b.X > px.X || b.Y > px.Y || b.X+b.W < px.X || b.Y+b.H < px.Y {
+		if a.cardHoverKey == key {
+			a.cardHoverKey = ""
+		}
+		return false
 	}
-	return hovered
+	a.cardHoverKey = key
+	return true
+}
+
+// cardRect 返回 key 对应卡片上一帧布局出的矩形（Ref 的 Bounds）。
+func (a *App) cardRect(key string) ui.Rect {
+	if a.cardRects == nil {
+		return ui.Rect{}
+	}
+	el := a.cardRects[key]
+	return el.Bounds()
 }
 
 // renderCard 画一张列表卡片。
@@ -2190,11 +2204,21 @@ func cardFooterBG(hovered bool) style.Color {
 const cardTitleBadgeRadius float32 = 8
 
 func (a *App) renderCard(spec cardSpec) {
+	if a.cardRects == nil {
+		a.cardRects = map[string]ui.Element{}
+	}
+	box := ui.Column().Key(spec.Key)
+	// Ref 记下这张卡的句柄：下一帧的 cardHovered 用它的 Bounds（上一帧布局
+	// 出的矩形）按指针位置判悬停。
+	// Ref 需要元素的可寻址句柄：先放到局部变量再存进 map。
+	ref := a.cardRects[spec.Key]
+	box.Ref(&ref)
+	a.cardRects[spec.Key] = ref
+	box = box.Style(style.Grow(1), style.Basis(0), style.Radius(12), style.Overflow(style.Clip))
 	t := a.Theme
 	// 原版抽屉卡片（globals.css 的 [role=button][class*=bg-content]）：
 	// 圆角 12、半透明填充（近似玻璃底）、封面通栏（.img-container 高 100）、
 	// 页脚另有一层浅底。
-	box := ui.Column().Key(spec.Key).Style(style.Grow(1), style.Basis(0), style.Radius(12), style.Overflow(style.Clip))
 	// 滚动锁：滚动进行中把 hover 视觉一起冻住，而不只是锁上浮位移。
 	// 每帧都要在算 hover 之前定下（比较 renderCard 内的 lift/glow 也用它）。
 	locked := a.scrollHoldHeld
