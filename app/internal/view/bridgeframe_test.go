@@ -1,0 +1,33 @@
+package view
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 桥的每帧注册（hoverKeys / pressKeys）必须清**正在构建视图的那个** App：
+// 以 ui.Element 为键，元素每帧重建，不清就是每帧往里塞几百个用不到的键
+// （实测静止 1000 帧涨 45MB，修后 55.6MB → 10.5MB 并持平）。用户 2026-12 报的
+// 「内存占用很高」里最大的一笔。
+func TestBeginFrameClearsTheViewApp(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Drawer = ""
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
+	a.bridgeMu.Lock()
+	first := len(a.hoverKeys)
+	a.bridgeMu.Unlock()
+	if first == 0 {
+		t.Fatal("首帧没登记任何悬停键，测试前提不成立")
+	}
+	for i := 0; i < 20; i++ {
+		tt.Frame()
+	}
+	a.bridgeMu.Lock()
+	after := len(a.hoverKeys)
+	a.bridgeMu.Unlock()
+	if after > first*2 {
+		t.Errorf("每帧注册没有清掉：首帧 %d 个悬停键，20 帧后 %d 个（只应保持一帧的量）", first, after)
+	}
+}

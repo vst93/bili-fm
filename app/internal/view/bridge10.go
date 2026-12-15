@@ -11,6 +11,7 @@ package view
 // 这些状态与 App 同寿命（窗口级），不进 Dynamic 的所有权。
 
 import (
+	"fmt"
 	"sync"
 
 	"time"
@@ -39,6 +40,11 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Sig
 }
 
 // beginFrame 清掉本帧的元素→key 注册（元素每帧重建）。
+//
+// 必须清**正在构建视图的那个** App：hoverKeys / pressKeys 以 ui.Element 为键，
+// 而元素每帧重建 —— 不清就是每帧往里塞几百个再也用不到的键，map 只涨不落
+// （实测静止 1000 帧涨 45MB）。以前这里清的是 app10() 的回退 App，真实窗口的
+// App 一份都没清过。
 func (a *App) beginFrame() {
 	a.bridgeMu.Lock()
 	a.hoverKeys = nil
@@ -150,18 +156,23 @@ var perFrameDepth int
 
 // PerFrameBodyFor 是 PerFrameBody，外加**真实窗口的 App**：帧循环里
 // bridgeApp 还没设好（它在 body 内才设），app10() 只能拿到回退 App，读不到
-// Win —— 空闲停帧的判断需要真实 App，所以在建循环时把它捕获进来。
+// Win —— 空闲停帧的判断与每帧的注册清理都需要真实 App。
+//
+// 它必须**传进闭包**（owner 参数），不能靠包级变量：PerFrameBody 只登记
+// 闭包就返回，perFrameOwner 的 defer 立刻把它清成 nil，闭包里再读永远是
+// nil —— 于是停帧判断读到的是回退 App（Win == nil，永远不停，静止时仍占满
+// 一个核），每帧注册清理也清错对象（每帧往真实 App 里塞几百个 ui.Element
+// 键，实测静止 1000 帧涨 45MB）。
 func PerFrameBodyFor(a *App, body func()) {
-	perFrameOwner = a
-	defer func() { perFrameOwner = nil }()
-	PerFrameBody(body)
+	PerFrameBodyOwner(a, body)
 }
 
-var perFrameOwner *App
+// PerFrameBody 是 PerFrameBodyOwner 不带 owner 的形态：每帧退回 app10()
+// （按窗口分配的回退 App，无头测试 / 视频窗走这条）。
+func PerFrameBody(body func()) { PerFrameBodyOwner(nil, body) }
 
-var frameDbg int
-
-func PerFrameBody(body func()) {
+// PerFrameBodyOwner 是每帧重建的驱动：owner 非 nil 时它就是那个 App。
+func PerFrameBodyOwner(owner *App, body func()) {
 	// 开启 1.0 的 immediate-mode 兼容（按压/悬停/滚轮跨重建收养、滚动状态
 	// 跨重建保留）。fork 补丁默认关闭，普通保留式应用行为不变。
 	ui.EnableRebuildCompat()
@@ -169,7 +180,11 @@ func PerFrameBody(body func()) {
 		// 已在每帧构建体里（测试助手把 a.Shell 又包了一层）：直接跑，
 		// 不再套第二层 Dynamic。
 		bridgeApp = nil
-		app10().beginFrame()
+		frameApp := owner
+		if frameApp == nil {
+			frameApp = app10()
+		}
+		frameApp.beginFrame()
 		untrack(body)
 		return
 	}
@@ -178,7 +193,7 @@ func PerFrameBody(body func()) {
 	// 一（ui.WakeEpoch）。初值取反，第一帧必建。
 	lastWake := ^uint64(0)
 	ui.OnFrameIdle(func(ui.Frame) bool {
-		app := perFrameOwner
+		app := owner
 		if app == nil {
 			app = app10()
 		}
@@ -193,10 +208,6 @@ func PerFrameBody(body func()) {
 		if app.Win != nil {
 			wake := ui.WakeEpoch()
 			nf, fw := app.needFrames(), ui.FrameWork()
-			if frameDbg < 25 {
-				frameDbg++
-				println("TEMP wake", wake, "last", lastWake, "nf", nf, "fw", fw)
-			}
 			if wake == lastWake && !nf && !fw {
 				return false
 			}
@@ -221,7 +232,14 @@ func PerFrameBody(body func()) {
 		// 无头测试则走按窗口分配的回退 App —— 不能沿用上一个窗口留下的指针
 		// （它的动画通道绑在已死的窗口上，值永远不步进）。
 		bridgeApp = nil
-		app10().beginFrame()
+		// 清本帧的悬停/按下注册：owner 是 Shell 建循环时捕获的真实 App，
+		// body 里 Shell 会把它设成 bridgeApp；没有它（直接跑视图的
+		// 无头测试）才退回 app10()。
+		frameApp := owner
+		if frameApp == nil {
+			frameApp = app10()
+		}
+		frameApp.beginFrame()
 		untrack(body)
 	})
 }
@@ -322,6 +340,25 @@ func (st *listState) bind(sc *ui.ScrollState) *listState {
 		st.sc = sc
 	}
 	return st
+}
+
+// scrollKey 是抽屉里每个滚动容器的**稳定 Key**。
+//
+// 视图每帧重建，容器每帧都是新元素；Key 让框架把这一帧的容器认成上一帧那个
+// （滚轮的滑行按 key 找容器，见 ui 的 wheelContainerKeyed / glideWheels）。
+// 没有 Key 时滑行只能按指针位置重新找容器 —— 而重建那一帧的容器还没布局，
+// 指针下面是窗口自己的树（不滚动），滑行就此中断：滚轮只能往下滚一档，
+// 往回滚完全不动（用户 2026-12 报的「抽屉列表只能往下滚」）。
+//
+// 同一抽屉里可能同时有多个滚动容器（卡片网格 + 评论 + 弹幕分组），所以 key
+// 要带上容器的用途；再带上所属 List / listState 的地址 —— 它们常驻在 App 的
+// map 里（跨帧同一个对象），而同一个用途在不同抽屉里是不同的列表，不带就会
+// 让两个抽屉的滚动状态串在一起。
+func scrollKey(kind string, owner any) string {
+	if owner == nil {
+		return "scroll:" + kind
+	}
+	return fmt.Sprintf("scroll:%s:%p", kind, owner)
 }
 
 // listRows 用 1.0 的 ui.List 构建「行号列表」。
