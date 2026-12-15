@@ -28,7 +28,7 @@ import (
 // 需要 1.0 原生动画的地方（AnimateTo/AnimateColor 等）改用应用级
 // *ui.Animated 值，见 App.animFloat 等辅助方法。
 func (a *App) Shell() {
-	PerFrameBody(a.shellBody)
+	PerFrameBodyFor(a, a.shellBody)
 }
 
 // shellBody 是主窗口的每帧构建体（原 Shell 的实现，由 Shell 的 Dynamic 驱动）。

@@ -595,11 +595,17 @@ type coverSurface struct {
 func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, inset style.Color) {
 	anim := ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.25, 0.5, 0.25, 1)}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	dy = animValue("shadow-y", cs.Dy, anim)
-	blur = animValue("shadow-blur", cs.Blur, anim)
+	// 同上：方形封面与圆形封面是两个元素，共用 key 会互相重设目标、
+	// 永不落定（静止时 CPU 被吃满）。按元素自己的 Key 区分。
+	k := el.AnimKey()
+	if k == "" {
+		k = "cover"
+	}
+	dy = animValue("shadow-y:"+k, cs.Dy, anim)
+	blur = animValue("shadow-blur:"+k, cs.Blur, anim)
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	outer = animColorValue("shadow-color", cs.Outer, anim)
-	inset = animColorValue("inset-shadow", cs.Inset, anim)
+	outer = animColorValue("shadow-color:"+k, cs.Outer, anim)
+	inset = animColorValue("inset-shadow:"+k, cs.Inset, anim)
 	return
 }
 
@@ -714,7 +720,11 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Style(style.Background(animColorValue("bg", bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
+	// 动画 key 必须按**这颗键**区分：三颗小开关（ambient / premium /
+	// cover-mode）在同一帧里各建一个，共用 "bg" 会让它们每帧互相重设目标
+	// （active 的底色与 hover 的底色不同），动画永不落定 → needFrames 恒真
+	// → 视图永远每帧重建，实测静止时占满一个核（46%）。
+	b.Style(style.Background(animColorValue("cover-toggle-bg:"+key, bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(14), style.Height(14), style.TextColor(a.Theme.text(ink)))

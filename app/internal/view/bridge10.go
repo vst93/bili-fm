@@ -148,6 +148,19 @@ func init() { ui.EnableRebuildCompat() }
 // 同一帧里 body 被跑多次、帧内计数（悬停/抬升）互相覆盖。嵌套时直接跑 body。
 var perFrameDepth int
 
+// PerFrameBodyFor 是 PerFrameBody，外加**真实窗口的 App**：帧循环里
+// bridgeApp 还没设好（它在 body 内才设），app10() 只能拿到回退 App，读不到
+// Win —— 空闲停帧的判断需要真实 App，所以在建循环时把它捕获进来。
+func PerFrameBodyFor(a *App, body func()) {
+	perFrameOwner = a
+	defer func() { perFrameOwner = nil }()
+	PerFrameBody(body)
+}
+
+var perFrameOwner *App
+
+var frameDbg int
+
 func PerFrameBody(body func()) {
 	// 开启 1.0 的 immediate-mode 兼容（按压/悬停/滚轮跨重建收养、滚动状态
 	// 跨重建保留）。fork 补丁默认关闭，普通保留式应用行为不变。
@@ -161,16 +174,40 @@ func PerFrameBody(body func()) {
 		return
 	}
 	tick := ui.NewSignal(uint64(0))
-	ui.OnFrame(func(ui.Frame) bool {
+	// lastWake 是上次重建时的「帧外唤醒」计数：输入事件、窗口更新都会加
+	// 一（ui.WakeEpoch）。初值取反，第一帧必建。
+	lastWake := ^uint64(0)
+	ui.OnFrameIdle(func(ui.Frame) bool {
+		app := perFrameOwner
+		if app == nil {
+			app = app10()
+		}
+		// 只在**确实有东西要建**时重建：外部事件（输入 / Win.Update）、
+		// 桥的动画未落定、或框架还有活要干（布局 / 绘制 / 滚动滑行 /
+		// 元素动画）。全都静止就让循环停下（OnFrameIdle）——否则每帧重建
+		// 整棵树，实测静止时占满一个核（46%），而空转的帧循环只要 3%。
+		//
+		// 只对**真实窗口**这么做：无头测试（a.Win == nil）靠每帧重建推进
+		// 断言中的状态，停下会让 167 个测试文件的「改字段 → 下一帧可见」
+		// 语义失效。真窗口有 Win，输入与 Win.Update 会经 e.wake() 拉起。
+		if app.Win != nil {
+			wake := ui.WakeEpoch()
+			nf, fw := app.needFrames(), ui.FrameWork()
+			if frameDbg < 25 {
+				frameDbg++
+				println("TEMP wake", wake, "last", lastWake, "nf", nf, "fw", fw)
+			}
+			if wake == lastWake && !nf && !fw {
+				return false
+			}
+			lastWake = wake
+		}
 		// 每帧重建的元素会丢掉上一帧的悬停链：帧前按指针位置重算一次，
 		// 悬停/按下信号在 body 构建前就是新的。
 		ui.RefreshHover()
 		// fork 的「孤儿按压」补丁已能跨重建收养按下的元素（含滑块拖拽），
 		// 不必再暂停重建：每帧照建，拖动中的实时预览才跟得上。
 		tick.Update(func(v uint64) uint64 { return v + 1 })
-		// 立即模式视图每帧重建：帧循环本身就是语义的一部分（悬停链、
-		// 动画推进都靠它），所以一直续帧。动画是否落定由各动画值自己
-		// 保证（见 needFrames 的注释与卡片落定测试的采样方式）。
 		return true
 	})
 	ui.Dynamic(func() {
