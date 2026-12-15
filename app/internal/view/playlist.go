@@ -178,7 +178,7 @@ func (a *App) playlistBody() {
 	a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items)
 	a.holdListScroll(&a.playlistHold, st, l.RowsScroll, true)
 	st.observe(list)
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).TrackScroll(l.RowsScroll).
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).Key(scrollKey("playlist", st)).TrackScroll(l.RowsScroll).
 		// 播放列表常常上百条（用户报过「历史添加的作品左侧图标不显示」的那个
 		// 长列表场景），而框架的滚动条默认只在悬停时出现 —— 一眼看不出自己在
 		// 这一百多条里的哪个位置，也就没法判断「滚到底了没有」。

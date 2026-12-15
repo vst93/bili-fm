@@ -101,6 +101,29 @@ asset 的 duration 读——前者已被压缩且未 ready 时是 indefinite，�
 
 **切回条件**是正式版同时覆盖上述三条在用补丁的行为。届时移除 `replace`，用现有应用接力 / 画面测试和 Windows 缓冲场景核验官方实现。框架内部测试来自 fork，切回时须确认相应场景确实被执行，`go test -run` 零匹配也会成功。
 
+## 2026-12-15 原生实测：抽屉列表滚轮只能往下滚（框架两处）
+
+用户在 1.0 版实机报「各个抽屉列表只能往下滚无法往上滚」。根因全在框架的
+`ui/wheel.go` / `ui/virtual.go`，**应用侧只能靠给滚动容器加稳定 Key 缓解**：
+
+| 缺陷 | 位置 | 表现 |
+| --- | --- | --- |
+| 滚轮滑行按 Key 找容器时，找的是这一帧**刚建、还没布局**的元素（`w/h == 0`），滑行发现它没有尺寸就等下一帧，而视图每帧又重建一次 —— 永远等不到 | `ui/wheel.go` 的 `wheelContainerKeyed` | 容器带 Key 时，滚轮一档都滚不动 |
+| 没有 Key 时按指针位置找容器，但重建那一帧的容器还没布局、指针下面是窗口自己的树（不滚动），`scrollContainerAt` 返回 0 | 同文件的 `scrollContainerAt`（`deepHit` 返回 0） | 滚轮往下滚一档就停，往上滚完全不动 |
+| `virtual.setRowPlace` 把 `off` 夹到 `>= 0`，而 `scrollBy` 特意留下负的 `off`（「滚过锚点」时由下一帧 layout 去量上方各行）。触摸板逐帧直接滚，一上滚就被夹回去 | `ui/virtual.go` 的 `setRowPlace` | 触摸板往上滚 1~2 档就卡在行首 |
+
+三处修复都在 `bili-fm-patches-1.0` 上（标签 **`v1.0.0-beta.12-bili.10`**，
+提交 `c130a720`，只动 `ui/wheel.go` 与 `ui/virtual.go` 加一个测试文件）。
+应用侧同时给**每一个** `TrackScroll` 容器加了稳定 Key（`view.scrollKey`：
+抽屉里可能有多个滚动容器，Key 带用途 + 所属列表地址）。框架侧回归是
+`ui/wheel_rebuilt_test.go`（三条：带 Key 的滚轮、不带 Key 的滚轮、触摸板），
+未打补丁时前两条与触摸板那条都红。
+
+回归：`app/internal/view/wheelscroll_test.go`
+（`TestDrawerGridScrollsBothWays` 滚轮 / 触摸板两条路都必须能上滚；
+`TestDrawerScrollContainersAreKeyed` 五个卡片网格抽屉逐个上下滚一遍）。
+框架侧未打补丁时这两条都红。
+
 ## 2026-11-24 上游核对
 
 已将 fork / upstream 的 `main`（两者相同）

@@ -32,6 +32,7 @@ tool github.com/egoist/mygo/cmd/mygo
 
 // 补丁分支 vst93/mygo:bili-fm-patches-1.0：三条视频补丁（Windows seek 缓冲、
 // macOS fast-rate、macOS fast-start）按 1.0 架构重建，提交 1af2f91d。
-// 补丁分支 vst93/mygo:bili-fm-patches-1.0 的版本标签：三条视频补丁
-// （Windows seek 缓冲、macOS fast-rate、macOS fast-start）已按 1.0 架构重建。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.9
+// bili.10 另加两处滚轮补丁：滚轮滑行按 Key 找回的容器必须已布局、指针下面
+// 什么都还没布局时滑行等下一趟；virtual.setRowPlace 不再夹掉负偏移（触摸板
+// 上滚）。见 MYGO_PATCHES.md 的 2026-12-15 一节。
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.10

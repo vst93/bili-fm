@@ -496,7 +496,7 @@ func (a *App) drawerTabs() {
 		// 直接换成一行「暂无收藏内容」，既和正文的空态重复，也把两个滚动键藏掉了。
 		a.collectScrollBtn("collect-left", "向左滚动", -200)
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Height(32)).
-			TrackScroll(a.CollectScroll).Children(func() {
+			Key("scroll:collect").TrackScroll(a.CollectScroll).Children(func() {
 			// 收藏夹胶囊一排也是 HeroUI 的 <Tabs aria-label="收藏夹切换">：
 			// 整排是 role=tablist + FocusGroup，每颗胶囊是 role=tab + aria-selected。
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).
@@ -1277,7 +1277,7 @@ func (a *App) drawerBody() {
 	// 所以必须传**稳定地址**（List 常驻在 map 里），不能按值拷进出 ——
 	// 拷贝会让容器每帧被旧位置拽回去，表现为触摸板/滚轮滚不动。
 	a.holdScrollBody(l)
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(l.Scroll).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).Key(scrollKey("plain", l)).TrackScroll(l.Scroll).Children(func() {
 		switch a.Drawer {
 		case DrawerUp:
 			// UP 空间有两个 tab：视频是卡片列表（上面已处理），合集是一排胶囊。
@@ -1427,7 +1427,7 @@ func (a *App) listBody() bool {
 // scrollBody 把短小的内容（骨架屏 / 空态）套一层 ui.Scroll。
 func (a *App) scrollBody(l *List, body func()) {
 	a.holdScrollBody(l)
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(l.Scroll).
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).Key(scrollKey("body", l)).TrackScroll(l.Scroll).
 		Children(body)
 }
 
@@ -1566,7 +1566,7 @@ func (a *App) cardGrid(l *List) {
 			}
 		})
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(l.GridScroll)
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).Key(scrollKey("grid", l)).TrackScroll(l.GridScroll)
 	a.anchorAfterHeadTrim(st, list, l, cols)
 	a.prefetchCardCovers(st, &l.prefetch, cards, cols)
 	a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
@@ -3028,7 +3028,7 @@ func (a *App) partsGrid() {
 			}
 		})
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).TrackScroll(l.GridScroll)
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).Key(scrollKey("grid", l)).TrackScroll(l.GridScroll)
 	st.apply(list)
 	st.observe(list)
 
@@ -3349,7 +3349,7 @@ func (a *App) chaptersBody() {
 	l := a.ListFor(a.Drawer)
 	a.holdScrollBody(l)
 	cur := chapterAt(a.Chapters, a.Pos)
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).TrackScroll(l.Scroll).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).Key(scrollKey("chapters", l)).TrackScroll(l.Scroll).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i, ch := range a.Chapters {
@@ -3523,7 +3523,7 @@ func (a *App) subtitlesBody() {
 
 		})
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(2), style.Padding(8, 24)).TrackScroll(l.GridScroll)
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(2), style.Padding(8, 24)).Key(scrollKey("grid", l)).TrackScroll(l.GridScroll)
 	st.apply(list)
 	st.observe(list)
 	// 第一帧 List 还没布局，Visible() 不代表用户滚动；下一帧起才启用
@@ -3799,7 +3799,7 @@ func (a *App) danmakuBody() {
 	list := listRows(a.danmakuList, len(groups), func(i int) {
 		a.danmakuGroupRow(groups[i], i == cur, theme, row, linux, viewportH)
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(a.danmakuScroll)
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).Key(scrollKey("danmaku", a.danmakuList)).TrackScroll(a.danmakuScroll)
 	a.danmakuList.bind(a.danmakuScroll)
 	a.danmakuList.apply(list)
 	a.danmakuList.observe(list)
@@ -3881,7 +3881,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 		// `max-height: calc(80dvh - 20px); overflow-y: auto`：同一秒弹幕很多时
 		// 在分组内滚动，而不是把整行无限拉长（此前原生版就是后者）。
 		// TODO(mygo 1.0): .MaxHeight(danmakuMessageListMaxHeight(viewportH)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.ScrollView().TrackScroll(a.dmChipScroll(g.Second)).Style(style.Grow(1), style.MinWidth(0), style.MaxHeight(danmakuMessageListMaxHeight(viewportH))).Children(func() {
+		ui.ScrollView().Key(fmt.Sprintf("scroll:dmchip:%d", g.Second)).TrackScroll(a.dmChipScroll(g.Second)).Style(style.Grow(1), style.MinWidth(0), style.MaxHeight(danmakuMessageListMaxHeight(viewportH))).Children(func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.AlignContent(style.Center)).Children(func() {
 				for _, e := range g.Entries {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
@@ -4109,7 +4109,7 @@ func (a *App) repliesBody() {
 		a.holdScrollBody(l)
 		// 原版 .danmaku-scroll-area 的 padding 是 8px 10px 16px 10px
 		// （上下不对称，底部多留 16 给最后一行）。
-		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(l.Scroll).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).Key(scrollKey("replies-body", l)).TrackScroll(l.Scroll).Children(func() {
 			switch {
 			case a.RepliesLoading:
 				a.emptyNote("评论加载中…")
@@ -4195,7 +4195,7 @@ func (a *App) repliesBody() {
 		}
 		a.commentRow(comments[r])
 	})
-	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).TrackScroll(a.repliesScroll)
+	list.Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 10, 16, 10)).Key(scrollKey("replies", st)).TrackScroll(a.repliesScroll)
 	st.bind(a.repliesScroll)
 	st.apply(list)
 	st.observe(list)
