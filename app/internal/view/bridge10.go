@@ -12,20 +12,26 @@ package view
 
 import (
 	"fmt"
-	"sync"
-
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// interactionMu 保护 hovers / presses：事件回调与视图体都在主线程，
-// 但测试偶有跨 goroutine 读，锁一下更稳妥。
-var _ = sync.Mutex{}
+// Update 在主线程应用变化。1.0 的 Window.Update 只请求绘制，Context.Post
+// 还会推进 WakeEpoch，恢复已经暂停的 OnFrameIdle。
+func (a *App) Update(fn func()) {
+	if c := a.mainContext.Load(); c != nil {
+		c.Post(fn)
+	} else if a.Win != nil {
+		a.Win.Update(fn)
+	}
+}
 
-// interactionSig 返回按 key 跨帧存活的 bool 信号。
-func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Signal[bool] {
+// interactionSig 返回按 key 跨帧存活的 bool 信号与写入它的处理器。
+// 处理器按 key 缓存复用：视图每帧重建，每帧新造闭包会让几十颗按钮每帧
+// 各多分配两三个闭包（实测视频窗一帧 600+ 次分配）。
+func (a *App) interactionSig(m *map[string]*ui.Signal[bool], fm *map[string]func(bool), key string) (*ui.Signal[bool], func(bool)) {
 	a.bridgeMu.Lock()
 	defer a.bridgeMu.Unlock()
 	if *m == nil {
@@ -36,7 +42,16 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Sig
 		s = ui.NewSignal(false)
 		(*m)[key] = s
 	}
-	return s
+	if *fm == nil {
+		*fm = map[string]func(bool){}
+	}
+	fn := (*fm)[key]
+	if fn == nil {
+		sig := s
+		fn = func(in bool) { sig.Set(in) }
+		(*fm)[key] = fn
+	}
+	return s, fn
 }
 
 // beginFrame 清掉本帧的元素→key 注册（元素每帧重建）。
@@ -47,8 +62,18 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], key string) *ui.Sig
 // App 一份都没清过。
 func (a *App) beginFrame() {
 	a.bridgeMu.Lock()
-	a.hoverKeys = nil
-	a.pressKeys = nil
+	clear(a.hoverKeys)
+	clear(a.pressKeys)
+	clear(a.animKeys)
+	a.framePending = false
+	// 虚拟行在布局阶段才构建，等上一帧完成后再收掉离场的循环。
+	for k, v := range a.loops {
+		if !a.loopUsed[k] {
+			v.Stop()
+			delete(a.loops, k)
+		}
+	}
+	clear(a.loopUsed)
 	a.bridgeMu.Unlock()
 }
 
@@ -63,23 +88,50 @@ func (a *App) keyFor(m *map[ui.Element]string, el ui.Element, key string) (strin
 	if k, ok := (*m)[el]; ok {
 		return k, false
 	}
-	if k := el.AnimKey(); k != "" {
+	ak, ok := a.animKeys[el]
+	if !ok {
+		if a.animKeys == nil {
+			a.animKeys = map[ui.Element]string{}
+		}
+		ak = el.AnimKey()
+		a.animKeys[el] = ak
+	}
+	if ak != "" {
 		// 元素自己的 Key 优先：一排按钮在同一调用点用同一个字符串时，
 		// 信号若只按字符串存会共用，悬停一个就全亮。
-		key = k
+		key = ak
 	}
 	(*m)[el] = key
 	return key, true
+}
+
+// animKeyOf 读元素自己的 Key（el.AnimKey），每帧每个元素只问一次：
+// 框架的 AnimKey 内部走 fmt.Sprint，重复调用会在每帧分配。
+func (a *App) animKeyOf(el ui.Element) string {
+	a.bridgeMu.Lock()
+	if a.animKeys == nil {
+		a.animKeys = map[ui.Element]string{}
+	}
+	if k, ok := a.animKeys[el]; ok {
+		a.bridgeMu.Unlock()
+		return k
+	}
+	a.bridgeMu.Unlock()
+	k := el.AnimKey()
+	a.bridgeMu.Lock()
+	a.animKeys[el] = k
+	a.bridgeMu.Unlock()
+	return k
 }
 
 // hovered 读元素 el 的悬停态（原 el.Hovered()）。首次调用时把 OnHover
 // 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
 func (a *App) hovered(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.hoverKeys, el, key)
-	s := a.interactionSig(&a.hovers, "h:"+key)
+	s, fn := a.interactionSig(&a.hovers, &a.hoverFns, "h:"+key)
 	// 每次构建都挂：同帧多次构建时活下来的是最后一次，只挂第一次那个
 	// 元素的 handler 会随它一起被丢掉。
-	el.OnHover(func(in bool) { s.Set(in) })
+	el.OnHover(fn)
 	// Peek：每帧重建体不做订阅（订阅会让重建体随悬停信号自我唤醒）。
 	return s.Peek()
 }
@@ -87,9 +139,9 @@ func (a *App) hovered(el ui.Element, key string) bool {
 // pressed 读元素 el 的按下态（原 el.Pressed()）。
 func (a *App) pressed(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.pressKeys, el, key)
-	s := a.interactionSig(&a.presses, "p:"+key)
+	s, fn := a.interactionSig(&a.presses, &a.pressFns, "p:"+key)
 	// 同 hovered：按下/松开的 handler 每次构建都挂到这一帧的元素上。
-	el.OnPress(func(down bool) { s.Set(down) })
+	el.OnPress(fn)
 	return s.Peek()
 }
 
@@ -98,6 +150,12 @@ func (a *App) pressed(el ui.Element, key string) bool {
 // 同样的桥（因为它还要传 App），视频窗 / 歌词窗用这个包装。
 func PerFrameView(body func()) *ui.Content {
 	return ui.View(func() { PerFrameBody(body) })
+}
+
+// PerFrameViewFor 是带 owner 的 PerFrameView：真实窗口的 App 由闭包传进去，
+// 停帧判断与每帧注册清理都作用在同一个 App 上（歌词窗也走这条）。
+func PerFrameViewFor(owner *App, body func()) *ui.Content {
+	return ui.View(func() { PerFrameBodyOwner(owner, body) })
 }
 
 // PerFrameBody 是 PerFrameView 的裸形态：给 ui.NewTester 直接驱动某个 0.11
@@ -122,7 +180,7 @@ func (a *App) anyHeld() bool {
 func (a *App) needFrames() bool {
 	a.bridgeMu.Lock()
 	defer a.bridgeMu.Unlock()
-	if len(a.loops) > 0 {
+	if a.framePending || len(a.loops) > 0 {
 		return true
 	}
 	for _, v := range a.anims {
@@ -185,10 +243,18 @@ func PerFrameBodyOwner(owner *App, body func()) {
 			frameApp = app10()
 		}
 		frameApp.beginFrame()
+		frameAppActive = frameApp
+		reduceMotionFrame++
 		untrack(body)
+		frameAppActive = nil
 		return
 	}
 	tick := ui.NewSignal(uint64(0))
+	if owner != nil {
+		c := ui.Current()
+		owner.mainContext.Store(c)
+		ui.OnCleanup(func() { owner.mainContext.CompareAndSwap(c, nil) })
+	}
 	// lastWake 是上次重建时的「帧外唤醒」计数：输入事件、窗口更新都会加
 	// 一（ui.WakeEpoch）。初值取反，第一帧必建。
 	lastWake := ^uint64(0)
@@ -205,7 +271,7 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		// 只对**真实窗口**这么做：无头测试（a.Win == nil）靠每帧重建推进
 		// 断言中的状态，停下会让 167 个测试文件的「改字段 → 下一帧可见」
 		// 语义失效。真窗口有 Win，输入与 Win.Update 会经 e.wake() 拉起。
-		if app.Win != nil {
+		if owner != nil && app.Win != nil {
 			wake := ui.WakeEpoch()
 			nf, fw := app.needFrames(), ui.FrameWork()
 			if wake == lastWake && !nf && !fw {
@@ -223,6 +289,12 @@ func PerFrameBodyOwner(owner *App, body func()) {
 	})
 	ui.Dynamic(func() {
 		tick.Get()
+		if owner != nil {
+			c := ui.Current()
+			c.Size().Get()
+			c.WindowHidden().Get()
+			c.Preferences()
+		}
 		perFrameDepth++
 		defer func() { perFrameDepth-- }()
 		// untrack：body 里读到的引擎状态（FocusVisible、Size 等）不订阅到
@@ -240,9 +312,22 @@ func PerFrameBodyOwner(owner *App, body func()) {
 			frameApp = app10()
 		}
 		frameApp.beginFrame()
+		frameAppActive = frameApp
+		reduceMotionFrame++
 		untrack(body)
+		frameAppActive = nil
 	})
 }
+
+// frameAppActive 是本帧已经 beginFrame 的 App（body 开始前设好、结束清掉）。
+// 视频窗的 View 在 body 里才把自己那个桥设成 bridgeApp：若它不是 PerFrameBody
+// 清过的那个（无头测试走回退 App），View 要补一次 beginFrame，否则悬停 / 按下
+// 注册每帧只涨不落，泄漏几十 MB。
+var frameAppActive *App
+
+// reduceMotionFrame 是当前每帧构建体的代号：reduceMotion 在一个构建体里只读
+// 一次桌面偏好（1.0 的窗口值在 body 里本来就是「读一次」的语义）。
+var reduceMotionFrame uint64
 
 // bridgeApp 是正在构建主窗视图的 App：给没有 App 接收者的 Theme 辅助
 // （headeraction.go 的 var 函数）取动画通道用。视图都在主线程构建，
@@ -469,6 +554,10 @@ type pointerPos struct {
 	x, y *ui.Signal[float32]
 	over *ui.Signal[bool]
 	down *ui.Signal[bool]
+	// 事件处理器跨帧复用（每帧新造闭包是纯浪费）。
+	move  func(float32, float32)
+	hover func(bool)
+	press func(bool)
 }
 
 func (a *App) pointer(key string) *pointerPos {
@@ -482,6 +571,10 @@ func (a *App) pointer(key string) *pointerPos {
 		// over 初始为真：根元素铺满窗口，指针 0,0 就在窗内（原 PointerPosition
 		// 的首帧结论）；之后的 OnHover 事件会纠正它。
 		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(true), down: ui.NewSignal(false)}
+		pp := p
+		p.move = func(x, y float32) { pp.x.Set(x); pp.y.Set(y) }
+		p.hover = func(in bool) { pp.over.Set(in) }
+		p.press = func(down bool) { pp.down.Set(down) }
 		a.pointers[key] = p
 	}
 	return p
@@ -490,14 +583,9 @@ func (a *App) pointer(key string) *pointerPos {
 // attachPointer 读元素 el 这一帧的指针位置（原 el.PointerPosition()）。
 func attachPointer(el ui.Element, key string) *pointerPos {
 	p := app10().pointer(key)
-	el.OnPointerMove(func(x, y float32) {
-		p.x.Set(x)
-		p.y.Set(y)
-	}).OnHover(func(in bool) { p.over.Set(in) }).OnPress(func(down bool) {
-		// OnPress 不捕获指针：OnPointer 会把按下捕获到根元素上，按钮收不到
-		// 释放，点击就永远不触发。
-		p.down.Set(down)
-	})
+	// OnPress 不捕获指针：OnPointer 会把按下捕获到根元素上，按钮收不到
+	// 释放，点击就永远不触发。
+	el.OnPointerMove(p.move).OnHover(p.hover).OnPress(p.press)
 	return p
 }
 
@@ -575,6 +663,11 @@ type sliderBridge struct {
 	canceled *ui.Signal[bool]
 	changed  *ui.Signal[bool]
 	px       *ui.Signal[float32]
+	// 事件处理器跨帧复用。
+	onPress   func(bool)
+	onPointer func(ui.PointerEvent)
+	onChange  func()
+	onMove    func(float32, float32)
 	// ptr 记录「上次消费以来有指针按/拖」：点击在同一个事件批里按下又
 	// 松开，held 已回落，靠它区分指针改动（要吸附）与键盘改动（不吸附）。
 	ptr bool
@@ -613,25 +706,32 @@ func (b *sliderBridge) takePtr() bool {
 }
 
 func (b *sliderBridge) attach(el ui.Element) {
+	if b.onPress == nil {
+		bb := b
+		b.onPress = func(pressed bool) {
+			if pressed {
+				bb.held.Set(true)
+				bb.ptr = true
+			} else {
+				bb.held.Set(false)
+			}
+		}
+		b.onPointer = func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerCancel {
+				bb.canceled.Set(true)
+				bb.held.Set(false)
+			}
+		}
+		b.onChange = func() { bb.changed.Set(true) }
+		b.onMove = func(x, y float32) { bb.px.Set(x) }
+	}
 	// 注意：1.0 的 OnPointer 是**单赋值**——挂它会把 SliderBase 自带的
 	// 「按下即按指针位置取值」处理整个覆盖掉（值永远不动）。按下/松开用
 	// OnPress（滑杆没有用它），指针坐标用 OnPointerMove（同样不冲突）。
-	el.OnPress(func(pressed bool) {
-		if pressed {
-			b.held.Set(true)
-			b.ptr = true
-		} else {
-			b.held.Set(false)
-		}
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerCancel {
-			b.canceled.Set(true)
-			b.held.Set(false)
-		}
-	})
-	el.OnChange(func() { b.changed.Set(true) })
-	el.OnPointerMove(func(x, y float32) { b.px.Set(x) })
+	el.OnPress(b.onPress)
+	el.OnPointer(b.onPointer)
+	el.OnChange(b.onChange)
+	el.OnPointerMove(b.onMove)
 }
 
 // valueSlider 是 1.0 原生 Slider（外观版）的迁移桥：值在 *float64（应用
@@ -666,20 +766,11 @@ func (a *App) animValue(key string, target float32, anim ui.Animation) float32 {
 	if a.anims == nil {
 		a.anims = map[string]*ui.Animated{}
 	}
-	if a.animTargets == nil {
-		a.animTargets = map[string]float32{}
-	}
 	v := a.anims[key]
 	if v == nil {
 		v = ui.NewAnimatedDetached(target, anim)
 		a.anims[key] = v
-		a.animTargets[key] = target
-	} else if a.animTargets[key] != target {
-		// 每帧重建都调 Set 会把动画每帧重头播一遍（渐隐永远走不完）：只在
-		// 目标真的变了才重新瞄准。
-		a.animTargets[key] = target
-		// 用调用方给的曲线重新瞄准：值可能最先由 jumpAnim 以默认弹簧建出，
-		// 只 Set 会一直按那条弹簧走（渐隐比 120ms 慢三倍）。
+	} else if v.Target() != target {
 		v.Animate(target, anim)
 	}
 	a.bridgeMu.Unlock()
@@ -691,7 +782,9 @@ func (a *App) loop(key string, period time.Duration, ease ui.Easing) *ui.Animate
 	a.bridgeMu.Lock()
 	if a.loops == nil {
 		a.loops = map[string]*ui.Animated{}
+		a.loopUsed = map[string]bool{}
 	}
+	a.loopUsed[key] = true
 	v := a.loops[key]
 	if v == nil {
 		v = ui.LoopDetached(period, ease)
@@ -708,12 +801,14 @@ func loop(key string, period time.Duration, ease ui.Easing) *ui.Animated {
 // jumpAnim 是原 el.Jump(key, v)：把 key 的动画值直接落到 v。
 func (a *App) jumpAnim(key string, v float32) {
 	a.bridgeMu.Lock()
+	if a.anims == nil {
+		a.anims = map[string]*ui.Animated{}
+	}
 	x := a.anims[key]
 	if x == nil {
 		x = ui.NewAnimatedDetached(v, ui.Animation{})
 		a.anims[key] = x
 	}
-	a.animTargets[key] = v
 	a.bridgeMu.Unlock()
 	x.Jump(v)
 }
@@ -739,43 +834,63 @@ func (a *App) animColorValue(key string, target style.Color, anim ui.Animation) 
 	return v.Peek()
 }
 
+// elAnimKey 是「调用点 + 元素自己的 Key + 字段」的动画通道键。
+// 用结构体而不是拼字符串：拼出来的 key 每帧每颗键都会分配新字符串
+// （视频窗一帧几十次），而结构体键的字符串都指向已有的常量 / 缓存。
+type elAnimKey struct {
+	base string
+	el   string
+	sub  string
+}
+
+// elAnimValue 是带元素 Key 的 animValue：同一调用点的一排按钮各走各的通道。
+func (a *App) elAnimValue(el ui.Element, base, sub string, target float32, anim ui.Animation) float32 {
+	k := elAnimKey{base: base, el: a.animKeyOf(el), sub: sub}
+	a.bridgeMu.Lock()
+	if a.elAnims == nil {
+		a.elAnims = map[elAnimKey]*ui.Animated{}
+	}
+	v := a.elAnims[k]
+	if v == nil {
+		v = ui.NewAnimatedDetached(target, anim)
+		a.elAnims[k] = v
+	} else if v.Target() != target {
+		v.Animate(target, anim)
+	}
+	a.bridgeMu.Unlock()
+	return v.Get()
+}
+
+// elAnimColor 是带元素 Key 的 animColorValue。
+func (a *App) elAnimColor(el ui.Element, base, sub string, target style.Color, anim ui.Animation) style.Color {
+	k := elAnimKey{base: base, el: a.animKeyOf(el), sub: sub}
+	a.bridgeMu.Lock()
+	if a.elAnimsColor == nil {
+		a.elAnimsColor = map[elAnimKey]*ui.AnimatedColor{}
+	}
+	v := a.elAnimsColor[k]
+	if v == nil {
+		v = ui.NewAnimatedColorDetached(target, anim)
+		a.elAnimsColor[k] = v
+	}
+	a.bridgeMu.Unlock()
+	if v.Target() != target {
+		v.Animate(target, anim)
+	}
+	return v.Peek()
+}
+
 // animatePose 是原 el.AnimatePose(pose, anim)：逐字段跨帧动画后作为
 // s.Pose 应用到元素上。
 func (a *App) animatePose(el ui.Element, key string, target style.Transform, anim ui.Animation) {
-	// 动画通道按元素分开：0.11 的元素动画本来就是按元素记的，共用一个键会
-	// 让「按下一个键」把同族所有键一起缩放/上浮（大量像素用例因此变红）。
-	key = animKeyFor(el, key)
-	// 1.0 的 Transform 里 Scale/ScaleX/ScaleY 的「未设置」是 0，渲染按 1（恒等）
-	// 处理。动画值必须从 1 出发：从 0 出发会让按钮先缩到 0 再长回来（按下
-	// 那一帧整颗键缩没、内压阴影量不到）。
-	scale := func(v float32) float32 {
-		if v == 0 {
-			return 1
-		}
-		return v
+	// 按钮只动画纵向位移和等比缩放。静止时不挂恒等变换，保留圆角裁剪快路径。
+	if target.Scale == 0 {
+		target.Scale = 1
 	}
-	t := style.Transform{
-		X:           animValue(key+"|x", target.X, anim),
-		Y:           animValue(key+"|y", target.Y, anim),
-		Scale:       animValue(key+"|scale", scale(target.Scale), anim),
-		Rotate:      animValue(key+"|rotate", target.Rotate, anim),
-		ScaleX:      animValue(key+"|sx", scale(target.ScaleX), anim),
-		ScaleY:      animValue(key+"|sy", scale(target.ScaleY), anim),
-		RotateX:     animValue(key+"|rx", target.RotateX, anim),
-		RotateY:     animValue(key+"|ry", target.RotateY, anim),
-		SkewX:       animValue(key+"|kx", target.SkewX, anim),
-		SkewY:       animValue(key+"|ky", target.SkewY, anim),
-		Z:           animValue(key+"|z", target.Z, anim),
-		OriginX:     target.OriginX,
-		OriginY:     target.OriginY,
-		Perspective: target.Perspective,
-	}
-	// 纯平移时用 s.Translate：Pose 的其他零值字段在 1.0 里不是「未设置」，
-	// 全量 Pose 会把纯位移吃掉（导航键悬停上浮实测不动）。
-	if t.X == 0 && t.Scale == 0 && t.Rotate == 0 && t.ScaleX == 0 && t.ScaleY == 0 &&
-		t.RotateX == 0 && t.RotateY == 0 && t.SkewX == 0 && t.SkewY == 0 && t.Z == 0 {
-		el.Style(style.Translate(0, t.Y))
+	target.Scale = a.elAnimValue(el, key, "|scale", target.Scale, anim)
+	target.Y = a.elAnimValue(el, key, "|y", target.Y, anim)
+	if target.Scale == 1 && target.Y == 0 && target.X == 0 && target.Rotate == 0 {
 		return
 	}
-	el.Style(style.Pose(t))
+	el.Style(style.Pose(target))
 }

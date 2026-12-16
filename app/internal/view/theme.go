@@ -876,9 +876,9 @@ var titleBarBtnFade = func(b ui.Element, bg, ink style.Color, opacity float32, r
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	// 通道按元素分开：标题栏/迷你窗里这些键共用一套通道会互相顶掉（置顶键的
 	// 蓝色图标会被旁边一颗键的常态墨色盖回去）。
-	return animColorValue(animKeyFor(b, "tb-btn-bg"), bg, navIconBgAnim),
-		animColorValue(animKeyFor(b, "tb-btn-ink"), ink, navIconBgAnim),
-		animValue(animKeyFor(b, "tb-btn-fade"), opacity, navIconFadeAnim)
+	return app10().elAnimColor(b, "tb-btn-bg", "", bg, navIconBgAnim),
+		app10().elAnimColor(b, "tb-btn-ink", "", ink, navIconBgAnim),
+		app10().elAnimValue(b, "tb-btn-fade", "", opacity, navIconFadeAnim)
 }
 
 // gradStop 是一条多停靠点线性渐变的停靠点（位置 0..1 + 颜色）。原版 CSS 里这类
@@ -1013,7 +1013,7 @@ func navIconBgColor(b ui.Element, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	// 通道按元素分开：一排 .nav-icon-btn 共用一个底色通道时，最后构建的
 	// 那颗键会把别的键的底色一起顶掉（按下态永远显示不出来）。
-	return animColorValue(animKeyFor(b, "nav-icon-bg"), target, navIconBgAnim)
+	return app10().elAnimColor(b, "nav-icon-bg", "", target, navIconBgAnim)
 }
 
 // navIconBgTo 把 `.nav-icon-btn` 的底色过渡落到按钮上。target 是本帧该走的
@@ -1028,7 +1028,7 @@ var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
 // 过渡），与底色同理拆出纯函数便于测试。
 func navIconFadeValue(b ui.Element, target float32) float32 {
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	return animValue(animKeyFor(b, "nav-icon-opacity"), target, navIconFadeAnim)
+	return app10().elAnimValue(b, "nav-icon-opacity", "", target, navIconFadeAnim)
 }
 
 // navIconFade 是 `.nav-icon-btn` 的不透明度过渡：目标由常态度与是否禁用决定

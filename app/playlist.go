@@ -110,7 +110,7 @@ func (c *controller) playPlaylist(list string, index int, keepDrawer bool) {
 		a.Drawer = view.DrawerPlaylist
 	}
 	if a.Win != nil { // 无头测试没有窗口
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 }
 
@@ -159,7 +159,7 @@ func (c *controller) addToPlaylist(part view.Part) {
 	})
 	c.savePlaylists()
 	a.NotifyType("success", "已添加到播放列表")
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // addAllToPlaylist 把当前视频的全部选集加入「我的列表」（自动去重）。
@@ -197,7 +197,7 @@ func (c *controller) addAllToPlaylist() {
 	}
 	c.savePlaylists()
 	a.NotifyType("success", fmt.Sprintf("已添加 %d 集到播放列表", added))
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // deletePlaylistItem 从「我的列表」删一条。
@@ -225,7 +225,7 @@ func (c *controller) deletePlaylistItem(list, id string) {
 		a.Index--
 	}
 	c.savePlaylists()
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // reorderIndex 复刻原版 handlePlaylistReorder 对 currentPlaylistIndex 的跟随
@@ -272,7 +272,7 @@ func (c *controller) reorderPlaylist(list string, from, to int) {
 		a.Index = reorderIndex(a.Index, from, to)
 	}
 	c.savePlaylists()
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // clearPlaylist 清空「我的列表」。
@@ -290,7 +290,7 @@ func (c *controller) clearPlaylist(list string) {
 		a.PlayingPlaylist = ""
 	}
 	c.savePlaylists()
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // cyclePlayMode 顺序 → 单曲循环 → 随机 → 顺序。
@@ -308,13 +308,13 @@ func (c *controller) cyclePlayMode() {
 	if c.media != nil {
 		c.syncMediaTrack()
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // switchPlaylistTab 切换播放列表抽屉的表头 tab。
 func (c *controller) switchPlaylistTab(list string) {
 	c.app.PlaylistTab = list
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // seriesPlayAllBlocked 报告这次「播放全部」是否该被忽略：已经有一次全量
@@ -342,14 +342,14 @@ func (c *controller) seriesPlayAll() {
 	a.SeriesPlayAllPending = true
 	// 原版是 info toast「正在加载合集...」（三个 ASCII 点，不是省略号）。
 	a.Notify("正在加载合集...")
-	a.Win.Update(func() {})
+	a.Update(func() {})
 
 	mid, seriesID := a.UpMid, a.SeriesID
 	name := a.SeriesName
 	go func() {
 		// 不管成败都要清 pending，否则失败时按钮会永远转圈。
 		defer func() {
-			a.Win.Update(func() { a.SeriesPlayAllPending = false })
+			a.Update(func() { a.SeriesPlayAllPending = false })
 		}()
 		// 1. 起点是合集抽屉里**已经加载**的那些视频（原版 handleSeriesPlayAll
 		//    的 loadedVideos 参数），只从「已加载到的下一页」往后翻——此前无条件
@@ -433,7 +433,7 @@ func (c *controller) seriesPlayAll() {
 			a.NotifyType("error", "合集中的视频暂时都无法播放")
 			return
 		}
-		a.Win.Update(func() {
+		a.Update(func() {
 			a.SeriesPlaylist = out
 			a.PlaylistTab = view.ListSeries
 			a.PlayMode = view.PlayModeSequence

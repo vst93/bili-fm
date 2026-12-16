@@ -282,10 +282,16 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 
 // invalidate 让窗口重画一帧（外壳每帧读 IsFullScreen 校正状态）。
 func (n *nativeWindow) invalidate() {
-	if n.win != nil {
-		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
-		n.win.Invalidate()
+	if n.win == nil {
+		return
 	}
+	// 1.0：Invalidate 只重画、不重建视图，也不会恢复暂停的每帧循环；
+	// 走外壳桥的 Update（Context.Post），视图才会按新状态重画。
+	if n.chrome != nil {
+		n.chrome.Bridge().Update(func() {})
+		return
+	}
+	n.win.Update(func() {})
 }
 
 // closeState 关窗收尾：取这一刻的播放状态，再关掉**当前**播放器。
@@ -488,7 +494,7 @@ func (n *nativeWindow) viewAll() {
 	// View 只画控件（ChromeOnly）。
 	ch.ChromeOnly = true
 	ch.PlaceVideo()
-	view.PerFrameBody(n.view)
+	view.PerFrameBodyOwner(ch.Bridge(), n.view)
 }
 
 func (n *nativeWindow) view() {
@@ -507,6 +513,7 @@ func (n *nativeWindow) view() {
 	}
 	if n.win != nil {
 		ch.Win = n.win
+		ch.Bridge().Win = n.win
 	}
 	// 设置是共享的（同一个指针），不需要每帧拷贝；弹幕状态以窗口为准同步
 	// 进外壳（外壳自己也会在点击时翻转它）。

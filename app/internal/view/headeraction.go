@@ -215,7 +215,7 @@ func (t Theme) headerPaintDark(st headerState) headerPaint {
 // animKeyFor 把动画通道的键补上元素自己的 Key：表头动作键共用一族通道时
 // 必须分开（0.11 的元素动画本来就是按元素记的）。
 func animKeyFor(b ui.Element, key string) string {
-	if k := b.AnimKey(); k != "" {
+	if k := app10().animKeyOf(b); k != "" {
 		return key + "@" + k
 	}
 	return key
@@ -232,27 +232,27 @@ var (
 		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 		// 键里带上元素自己的 Key：表头十来个动作键共用 "header-fill" 这类
 		// 通道会互相顶掉（选中态的颜色串到别的键上）。
-		return animColorValue(animKeyFor(b, key), target, a)
+		return app10().elAnimColor(b, key, "", target, a)
 	}
 	headerLift = func(b ui.Element, key string, s shadowSpec, a ui.Animation) shadowSpec {
 		if reduceMotion() {
 			return s
 		}
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		k := animKeyFor(b, key)
+		ap := app10()
 		return shadowSpec{
-			X:      animValue(k+"-x", s.X, a),
-			Y:      animValue(k+"-y", s.Y, a),
-			Blur:   animValue(k+"-blur", s.Blur, a),
-			Spread: animValue(k+"-spread", s.Spread, a),
-			C:      animColorValue(k+"-ink", s.C, a),
+			X:      ap.elAnimValue(b, key, "-x", s.X, a),
+			Y:      ap.elAnimValue(b, key, "-y", s.Y, a),
+			Blur:   ap.elAnimValue(b, key, "-blur", s.Blur, a),
+			Spread: ap.elAnimValue(b, key, "-spread", s.Spread, a),
+			C:      ap.elAnimColor(b, key, "-ink", s.C, a),
 		}
 	}
 	headerRimFade = func(b ui.Element, target float32, a ui.Animation) float32 {
 		if reduceMotion() {
 			return target
 		}
-		return animValue(animKeyFor(b, "header-rim"), target, a)
+		return app10().elAnimValue(b, "header-rim", "", target, a)
 	}
 )
 

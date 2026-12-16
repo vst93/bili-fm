@@ -104,10 +104,10 @@ func (c *controller) loadPlaybackExtras(aid, cid int64, bvid string) {
 	a.SubtitleError = ""
 	a.ResetSubtitleScroll()
 	a.ExtrasLoading = true
-	a.Win.Update(func() {})
+	a.Update(func() {})
 	go func() {
 		ex, err := c.bl.GetPlayerExtras(aid, cid, bvid)
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.extrasReqID != reqID {
 				return
 			}
@@ -355,7 +355,7 @@ func (c *controller) startSubtitleLoad(t *view.Track, track view.SubtitleTrack) 
 	a.SubtitlesLoading = true
 	a.SubtitleError = ""
 	a.ResetSubtitleScroll()
-	a.Win.Update(func() {})
+	a.Update(func() {})
 	go func() {
 		var chosen view.SubtitleTrack
 		var cues []bilibili.SubtitleCue
@@ -377,7 +377,7 @@ func (c *controller) startSubtitleLoad(t *view.Track, track view.SubtitleTrack) 
 			chosen, cues = cand, cs
 			break
 		}
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.subtitleReqID != reqID {
 				return
 			}
@@ -570,7 +570,7 @@ func (c *controller) startDanmakuHeat(cid int64) {
 			return
 		}
 		pts := buildDanmakuHeat(items)
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.heatReqID != reqID {
 				return
 			}
@@ -663,7 +663,7 @@ func (c *controller) toggleRadio() {
 		if a.Index+1 < len(a.Queue) {
 			a.Queue = a.Queue[:a.Index+1]
 		}
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	t := a.Current()
@@ -683,7 +683,7 @@ func (c *controller) toggleRadio() {
 			c.radioSeen[q.Bvid] = true
 		}
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 	c.maybeExtendRadio()
 }
 
@@ -715,7 +715,7 @@ func (c *controller) setHeatOn(on bool) {
 	if c.menuHeat != nil {
 		c.menuHeat.SetChecked(on)
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // maybeExtendRadio 在当前队列尾部补充相关推荐。已有 5 条以上余量时不请求。
@@ -734,11 +734,11 @@ func (c *controller) maybeExtendRadio() {
 	c.radioReqID++
 	reqID := c.radioReqID
 	a.RadioLoading = true
-	a.Win.Update(func() {})
+	a.Update(func() {})
 	seed := t.Bvid
 	go func() {
 		rel, err := c.bl.GetRelatedVideos(seed)
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.radioReqID != reqID {
 				return
 			}

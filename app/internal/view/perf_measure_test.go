@@ -224,7 +224,7 @@ func TestPerfScrollHold(t *testing.T) {
 		for i := 0; i < 10; i++ {
 			tst.Frame()
 		}
-		sc := &a.ListFor("feed").GridScroll
+		sc := a.ListFor("feed").GridScroll
 		sc.ScrollTo(0, 1200, ui.Smooth)
 		pass, held, lift = 0, 0, 0
 		start := time.Now()

@@ -933,3 +933,17 @@ rate）、`TestRetimedItemEnds`、`TestSeekSlackScalesWithTimeline`、
 新增回归测试 `TestRetimeBuildsACompositionFromTrackRanges` 钉住 ③。
 
 fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`。
+
+## 2026-12-16 性能收敛与最后一条豁免转绿
+
+- 播放列表行滑动（`TestPlaylistRowMoveGlides`）改为应用侧用 `LivePose` 接续
+  上一帧行高与滑动偏移，补了中段帧断言并恢复 CI（移除 `-skip`）；`view-failing.txt`
+  删除。
+- 视频窗 / 歌词窗的每帧桥改由真正的 App 持有（`PerFrameBodyOwner` + 补清
+  自己的桥），修掉视频窗悬停/按下注册每帧泄漏；真实窗口静止时可停帧，淡出与
+  缓冲迟滞用 `Context.After` 定时唤醒。
+- 每帧闭包、`AnimKey`/动画键字符串、`reduceMotion` 重复读取做缓存；抽屉下滑
+  恢复 main 的 `drawerSnap` 速度投影 + Smooth 弹簧；toast / 视频窗失效重画改走
+  `Context.Post`；回复分页与播放列表预取在需要下一帧时置 `framePending`。
+- 全量验证：`go vet ./...` 零错误；`go test -count=1 -timeout=30m ./...`
+  **1764 项全绿（14 包）**，无豁免用例。基准与剩余限制见 `.pending-bugs.md`。

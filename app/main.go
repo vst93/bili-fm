@@ -349,7 +349,7 @@ func main() {
 	var app *view.App
 	repaint := func() {
 		if app.Win != nil {
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 	}
 	app = view.NewApp(repaint)
@@ -494,7 +494,7 @@ func main() {
 				changed = true
 			}
 			if changed {
-				app.Win.Update(func() {})
+				app.Update(func() {})
 			}
 		})
 
@@ -566,7 +566,7 @@ func main() {
 			app.FolderID = list[0].ID
 			app.Section = sectionIndex("favorite")
 			app.Drawer = "favorite"
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 
 		// 调试用：注入假播放列表，检查拖拽排序的行布局。
@@ -589,7 +589,7 @@ func main() {
 				app.Index = *playOnStart
 				app.Playing = true
 			}
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 
 		// 调试用：注入假弹幕，检查虚拟化列表。
@@ -601,7 +601,7 @@ func main() {
 			app.Danmaku = dms
 			app.DanmakuTab = view.TabDanmaku
 			app.Drawer = view.DrawerDanmaku
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 
 		// 调试用：注入假广告段，检查进度条上的分段标记。
@@ -619,7 +619,7 @@ func main() {
 			// 无头环境里媒体不会真的加载，Dur 一直是 0 —— 标记按比例画，
 			// 所以给个假总时长才能看到效果。
 			app.Dur = 600
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 
 		// 调试用：注入假评论，检查评论 tab 的排版。
@@ -645,7 +645,7 @@ func main() {
 			app.RepliesHasMore = true
 			app.DanmakuTab = view.TabReply
 			app.Drawer = view.DrawerDanmaku
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 
 		// 调试用：把队列第一条的详情拉下来填主区右栏（不真的播放）。
@@ -659,7 +659,7 @@ func main() {
 				}
 				// 抽屉要在 Info 已经写进去之后再开（Win.Update 是排队到
 				// 主线程执行的，放在同一个回调里才有顺序保证）。
-				app.Win.Update(func() {
+				app.Update(func() {
 					app.Info = info
 					if *addAllOnStart {
 						c.addAllToPlaylist()
@@ -694,7 +694,7 @@ func main() {
 			app.ShowVolume = true
 		}
 		if *popOnStart != "" {
-			app.Win.Update(func() {})
+			app.Update(func() {})
 		}
 
 		// 调试用：列表加载后自动播放第 N 条（等列表就绪）。
@@ -705,7 +705,7 @@ func main() {
 				defer t.Stop()
 				for i := 0; i < 60; i++ {
 					<-t.C
-					app.Win.Update(func() {
+					app.Update(func() {
 						key := app.Drawer
 						if key == "" {
 							key = app.CurrentSection().Key
@@ -714,7 +714,7 @@ func main() {
 							c.playIndex(*playOnStart)
 							if *videoOnStart {
 								time.AfterFunc(6*time.Second, func() {
-									app.Win.Update(func() { c.openVideo() })
+									app.Update(func() { c.openVideo() })
 								})
 							}
 							select {
@@ -807,7 +807,7 @@ func main() {
 				time.Sleep(10 * time.Second)
 				// 检查流程读写界面状态，放回主线程跑（与用户点菜单同一条路径）。
 				// 每日一次的门禁在 runUpdateCheck 里（updateCheckedOn）。
-				app.Win.Update(func() { c.runUpdateCheck(false) })
+				app.Update(func() { c.runUpdateCheck(false) })
 			}()
 			// 自动检查命中新版本但当时有模态框 / 视频窗开着时，结果挂在
 			// updatePending；这个循环等回到主窗且没有模态框时再弹一次。
@@ -817,7 +817,7 @@ func main() {
 		// 时段变化时换主题（原版也按小时切背景）。
 		go func() {
 			for range time.Tick(time.Minute) {
-				app.Win.Update(func() { app.RefreshTheme() })
+				app.Update(func() { app.RefreshTheme() })
 			}
 		}()
 
@@ -880,7 +880,7 @@ func (c *controller) debugOpenDrawer(kind string, seriesID int64) {
 	default:
 		a.Drawer = kind
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // ---------------------------------------------------------------- 界面动作
@@ -968,10 +968,11 @@ func (c *controller) wireActions() {
 	}
 }
 
-// runOnUI 把 fn 丢到界面线程执行。visible 为真时走 `Win.Update`（顺带请求
-// 一帧重绘），否则走 `mygo.RunOnMain`：
+// runOnUI 把 fn 丢到界面线程执行。visible 为真时走 `App.Update`（1.0 的
+// Context.Post：顺带推进 WakeEpoch、恢复暂停的每帧循环并请求一帧），否则走
+// `mygo.RunOnMain`：
 //
-//   - `Win.Update` = 「改状态 + 请一帧」。窗口不可见时那一帧的**绘制**会被框架
+//   - `App.Update` = 「改状态 + 请一帧」。窗口不可见时那一帧的**绘制**会被框架
 //     按下去（ui/runtime.go 的 holdFrame），但**构建**照跑 —— 实测不可见时
 //     一帧 1.02ms，可见时 21.97ms，那 1ms 纯属白建。
 //   - `mygo.RunOnMain` 只跑回调，不请求帧。回到可见时框架会自己再构建一次
@@ -984,7 +985,7 @@ func runOnUI(a *view.App, visible bool, fn func()) {
 		return
 	}
 	if visible {
-		a.Win.Update(fn)
+		a.Update(fn)
 		return
 	}
 	mygo.RunOnMain(fn)
@@ -1028,7 +1029,7 @@ func (c *controller) wirePlayer() {
 	c.mp.OnEnded(func() {
 		// 播完这一笔必须让界面知道（要续播下一集 / 切歌），所以无条件走
 		// Win.Update：它每集只发生一次，不差这一帧。
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			// 播完不是缓冲：先收掉忙态，再决定续播（续播会重新置 Buffering）。
 			c.app.Waiting = false
 			// 自然播完：补一次「已看完」（progress = -1）并清掉本地断点，与
@@ -1041,7 +1042,7 @@ func (c *controller) wirePlayer() {
 	})
 	c.mp.OnError(func(err error) {
 		log.Printf("播放错误: %v", err)
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			c.app.Playing = false
 			c.app.Buffering = false
 			c.app.Waiting = false
@@ -1184,7 +1185,7 @@ func (c *controller) loadInteractionState(info *view.Info) {
 	// 原版在 bvid/aid 变化时先把收藏状态置为「请求中」（isFavoriteUpdating），
 	// 期间收藏键禁用 —— 否则会用上一条视频的收藏态去点，点到错的方向。
 	c.app.FavPending = aid != 0
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 	go func() {
 		liked, _ := c.bl.HasLiked(bvid)
 		coined := false
@@ -1199,7 +1200,7 @@ func (c *controller) loadInteractionState(info *view.Info) {
 				followed = fs.IsFollowing
 			}
 		}
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			if c.app.InteractionReqID != reqID {
 				return // 已经切到下一条了，旧结果丢掉
 			}
@@ -1370,7 +1371,7 @@ func (c *controller) switchDanmakuTab(tab string) {
 		c.ensureExtras()
 		c.retrySubtitles()
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // danmakuTarget 是弹幕 / 评论抽屉的数据来源：原版 loadDanmakuList /
@@ -1579,7 +1580,7 @@ func (c *controller) like() {
 			c.app.NotifyType("error", actionFailText("点赞", err))
 			return
 		}
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			c.app.Liked = !liked
 			c.app.NotifyType("success", likeToastText(liked))
 		})
@@ -1623,7 +1624,7 @@ func (c *controller) coin() {
 			c.app.NotifyType("error", actionFailText("投币", err))
 			return
 		}
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			c.app.Coined = true
 			c.app.NotifyType("success", toastCoinOK)
 		})
@@ -1638,13 +1639,13 @@ func (c *controller) favorite() {
 	}
 	reqID := c.app.InteractionReqID
 	c.app.FavPending = true
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 	// 记下点击前的状态，成功文案与失败动作名都按它定向。
 	wasFaved := c.app.Faved
 	want := !wasFaved
 	go func() {
 		err := c.bl.SetFavorite(aid, want)
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			// 提交期间切了歌：这次提交属于上一条，别把结果写过来。
 			if c.app.InteractionReqID != reqID {
 				return
@@ -1720,7 +1721,7 @@ func (c *controller) follow() {
 			_, err = c.bl.Unfollow(int(mid))
 		}
 		fail := eitherText(want, "关注", "取消关注")
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			if up {
 				c.app.UpFollowPending = false
 			}
@@ -2031,11 +2032,11 @@ func (c *controller) removeWatchLater(aid int64) {
 		c.app.WLRemovePending = map[int64]bool{}
 	}
 	c.app.WLRemovePending[aid] = true
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 
 	go func() {
 		err := c.bl.RemoveFromWatchLater(aid)
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			delete(c.app.WLRemovePending, aid)
 			if err != nil {
 				c.app.NotifyType("error", actionFailText("移除", err))
@@ -2052,7 +2053,7 @@ func (c *controller) removeWatchLater(aid int64) {
 func (c *controller) toggleIncognito() {
 	c.app.Incognito = !c.app.Incognito
 	_ = c.kv.SetString("incognito", map[bool]string{true: "true", false: "false"}[c.app.Incognito])
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // setMainWindowCentered 把主窗一次性设为 800×600 并在当前显示器工作区居中。
@@ -2395,7 +2396,7 @@ func (c *controller) finishWinControl() {
 		reset()
 		return
 	}
-	c.app.Win.Update(reset)
+	c.app.Update(reset)
 }
 
 // 播放队列的落盘与启动恢复已移除：用户明确要求去掉「启动时恢复上次
@@ -2514,7 +2515,7 @@ func dedupeCards(base, extra []view.Card) []view.Card {
 // 列表请求的代号必须在调用它之前、在界面线程上取好，异步结果回来时只做
 // 校验与落地，不在 goroutine 里读界面状态。
 func (c *controller) update(fn func()) {
-	c.app.Win.Update(fn)
+	c.app.Update(fn)
 }
 
 // acceptListResult 是列表异步结果的统一验收：账号代号 + 列表上下文 + 请求
@@ -2588,7 +2589,7 @@ func (c *controller) expireLogin() {
 	c.reloadBrowsingAfterAccountChange()
 	a.NotifyType("warning", "登录已过期，请重新扫码登录")
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 }
 
@@ -3039,7 +3040,7 @@ func (c *controller) urlJump(url string) {
 			a.NotifyType("error", "获取视频信息失败")
 			return
 		}
-		a.Win.Update(func() {
+		a.Update(func() {
 			// 只记「浏览中」的视频 + 开选集面板，**不动** a.Info：主区显示
 			// 跟正在播放的那条（原版 displayVideoInfo），浏览另一条视频不该
 			// 把主区信息改掉。互动状态也不在这里拉（原版 handleUrlJump
@@ -3307,7 +3308,7 @@ func (c *controller) openParts(t view.Track) {
 		if info == nil || len(info.Parts) == 0 {
 			return
 		}
-		a.Win.Update(func() {
+		a.Update(func() {
 			// 打开的是「这条视频的选集」，属于浏览：写 BrowseInfo，
 			// 主区显示（a.Info，正在播放的那条）保持不变。
 			a.BrowseInfo = info
@@ -3334,7 +3335,7 @@ func (c *controller) buildPartsQueue(info *view.Info, cid int64) {
 			a.Index = i
 		}
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // videoInfoOf 拉取视频详情（标题 / 简介 / UP 主 / 分集 / 互动数）。
@@ -3474,7 +3475,7 @@ func (c *controller) startCurrent() {
 	// seek 状态机复位（换歌后跟随新进度）；丢弃起播期间排队的 seek。
 	c.app.ResetSeek()
 	c.app.HasPendingSeek = false
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 
 	// 主区右栅要立刻换成这条视频的信息，所以先把列表卡片里的字段填上，
 	// 等 GetCList 回来再补简介、UP 主头像和分集。
@@ -3511,7 +3512,7 @@ func (c *controller) startCurrent() {
 			// 队列卡片里的 cid 可能来自旧视频/旧分 P；以 bvid 重新拉到的
 			// Info.Parts 为准。只有确实属于当前视频的分 P 才保留。
 			cid = resolvePlaybackCid(info, cid)
-			c.app.Win.Update(func() {
+			c.app.Update(func() {
 				if stale() {
 					return
 				}
@@ -3522,7 +3523,7 @@ func (c *controller) startCurrent() {
 			c.loadInteractionState(info)
 		}
 		if cid == 0 {
-			c.app.Win.Update(func() {
+			c.app.Update(func() {
 				if !c.finishPlaybackInit(stale) {
 					return
 				}
@@ -3560,7 +3561,7 @@ func (c *controller) startCurrent() {
 		play := func(url string) error {
 			if !announced {
 				announced = true
-				c.app.Win.Update(func() {
+				c.app.Update(func() {
 					if stale() {
 						return
 					}
@@ -3601,7 +3602,7 @@ func (c *controller) startCurrent() {
 				return
 			}
 			log.Printf("起播失败: %v", err)
-			c.app.Win.Update(func() {
+			c.app.Update(func() {
 				// 闭包里再查一次：取地址/Play 可能跑了几秒，期间用户已经切到
 				// 新的一集（新请求的 Buffering 不能被旧失败清掉）。
 				if !c.finishPlaybackInit(stale) {
@@ -3623,7 +3624,7 @@ func (c *controller) startCurrent() {
 		// 一直算在 Windows 私有工作集里。
 		trimMemory()
 
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			// 旧请求的成功收尾不能清掉新请求的「起播中」：Play 的代号只能
 			// 拦住更新的 Play，拦不住「新请求还在取地址」这一段。
 			if !c.finishPlaybackInit(stale) {
@@ -3665,7 +3666,7 @@ func (c *controller) startCurrent() {
 			if err := c.mp.Seek(target); err != nil {
 				log.Printf("续播跳转失败: %v", err)
 			} else {
-				c.app.Win.Update(func() {
+				c.app.Update(func() {
 					c.app.Pos, c.app.SeekValue = target, target
 				})
 			}
@@ -3685,7 +3686,7 @@ func (c *controller) startCurrent() {
 			c.startDanmakuFetch(pcid)
 		}
 		if c.sponsorOn {
-			c.app.Win.Update(func() {
+			c.app.Update(func() {
 				c.app.SponsorStatus = "loading"
 				c.app.SponsorCount = 0
 				c.app.SponsorReason = ""
@@ -3698,7 +3699,7 @@ func (c *controller) startCurrent() {
 			case len(segs) > 0:
 				status = "ok"
 			}
-			c.app.Win.Update(func() {
+			c.app.Update(func() {
 				c.sponsor = segs
 				c.app.SponsorSegments = toViewSegments(segs)
 				c.app.SponsorStatus = status
@@ -3759,7 +3760,7 @@ func (c *controller) togglePlay() {
 			c.rewindProgress()
 			c.app.Pos, c.app.SeekValue = 0, 0
 			c.app.Playing = true
-			c.app.Win.Update(func() {})
+			c.app.Update(func() {})
 			return
 		}
 		if st.Paused {
@@ -3787,14 +3788,14 @@ func (c *controller) togglePlay() {
 	if c.mp.Ended() || (c.app.Dur > 0 && c.app.Pos >= c.app.Dur-0.5 && !c.mp.Playing()) {
 		if err := c.mp.Replay(); err != nil {
 			c.app.NotifyType("error", audioErrorMessage(err))
-			c.app.Win.Update(func() {})
+			c.app.Update(func() {})
 			return
 		}
 		c.rewindProgress()
 		c.app.Pos, c.app.SeekValue = 0, 0
 		c.app.Playing = true
 		c.syncMediaTrack()
-		c.app.Win.Update(func() {})
+		c.app.Update(func() {})
 		return
 	}
 	if c.mp.Playing() {
@@ -3807,7 +3808,7 @@ func (c *controller) togglePlay() {
 		c.app.Playing = true
 	}
 	c.syncMediaTrack()
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 func (c *controller) step(delta int) {
@@ -3910,7 +3911,7 @@ func (c *controller) runSeek(seconds float64) {
 		c.app.Pos, c.app.SeekValue = seconds, seconds
 		c.app.SeekBusy = false
 		c.app.SeekStableAt = time.Now()
-		c.app.Win.Update(func() {})
+		c.app.Update(func() {})
 		return
 	}
 	if c.mp == nil {
@@ -3922,7 +3923,7 @@ func (c *controller) runSeek(seconds float64) {
 	}
 	go func() {
 		err := c.mp.Seek(seconds)
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			c.app.SeekBusy = false
 			c.app.SeekStableAt = time.Now() // seek 完成，可以恢复跟随
 			// seek 会清空就绪队列：在下一块真正的 PCM 被取走前显示等待。
@@ -3983,7 +3984,7 @@ func (c *controller) applyPlayerSetting(k view.PlayerSettingKind) {
 		if a.VideoOpen && !c.vid.NativeActive() {
 			c.vid.SetMuted(a.Muted)
 		}
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	case view.SettingSpeed:
 		dbgSlow("setSpeed", func() { c.mp.SetSpeed(a.Speed) })
 		if c.media != nil {
@@ -3993,11 +3994,11 @@ func (c *controller) applyPlayerSetting(k view.PlayerSettingKind) {
 			dbgSlow("vid.SetSpeed", func() { c.vid.SetSpeed(a.Speed) })
 		}
 		_ = c.kv.SetString(prefSpeed, strconv.FormatFloat(a.Speed, 'f', -1, 64))
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	case view.SettingEQ:
 		c.mp.SetEQ(a.EQ)
 		_ = c.kv.SetString(prefEQ, strconv.FormatBool(a.EQ))
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	case view.SettingSponsor:
 		c.sponsorChanged(a.Sponsor)
 	}
@@ -4030,7 +4031,7 @@ func (c *controller) sponsorChanged(on bool) {
 				case len(segs) > 0:
 					status = "ok"
 				}
-				a.Win.Update(func() {
+				a.Update(func() {
 					c.sponsor = segs
 					a.SponsorSegments = toViewSegments(segs)
 					a.SponsorStatus = status
@@ -4050,7 +4051,7 @@ func (c *controller) sponsorChanged(on bool) {
 		a.SponsorReason = ""
 		c.vid.SetSponsorSegments(nil)
 	}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 func (c *controller) toggleDanmaku() {
@@ -4102,13 +4103,13 @@ func (c *controller) startDanmakuFetch(cid int64) {
 	c.danmakuReqID++
 	reqID := c.danmakuReqID
 	c.danmakuInflightCid = cid
-	a.Win.Update(func() { a.DanmakuLoading = true })
+	a.Update(func() { a.DanmakuLoading = true })
 	go func() {
 		// 与热力条 / 视频覆盖层共用 Store：同一条 cid 并发只发一次请求，
 		// 切来切去命中缓存。
 		items, err := c.dm.Get(cid)
 		// 不管成败都要清 loading，否则表头刷新键会永远转圈。
-		c.app.Win.Update(func() {
+		c.app.Update(func() {
 			if c.danmakuReqID != reqID {
 				return // 已被更新的请求取代，别清也别写
 			}
@@ -4405,7 +4406,7 @@ func (c *controller) syncPlayingFromEngine() {
 	if p := c.audioPlaying(); p != c.app.Playing {
 		c.app.Playing = p
 		if c.app.Win != nil {
-			c.app.Win.Update(func() {})
+			c.app.Update(func() {})
 		}
 	}
 }
@@ -4450,19 +4451,19 @@ func (c *controller) wireVideo() {
 		//
 		// 这里的「关窗」是**退出视频播放**（关视频窗回主窗），不是退出应用：
 		// 视频窗里没有任何一颗按钮能走到 c.quit()（退出应用只能从主窗发起）。
-		c.app.Win.Update(func() { c.applyVideoClose(st) })
+		c.app.Update(func() { c.applyVideoClose(st) })
 	})
 	c.vid.OnEnded(func() {
 		// 看完：同主窗音频引擎，补一次「已看完」并清掉本地断点（见 finishProgress）。
 		// 弹窗是独立页面，它的 onEnded 只回调到这里，所以这里就是它唯一的上报点。
 		c.finishProgress()
-		c.app.Win.Update(func() { c.handleEnded() })
+		c.app.Update(func() { c.handleEnded() })
 	})
 	// 弹窗里按 Ctrl/Cmd+Q 退出整个应用。原版单窗下视频浮层与主窗共用同一个
 	// keydown listener，这条在视频模式下也生效；原生版弹窗是独立窗口，所以由
 	// 弹窗页面调 Video.Quit 回到这里。回调跑在窗口事件 goroutine 上，丢回主线程。
 	c.vid.OnQuit(func() {
-		c.app.Win.Update(func() { c.quit() })
+		c.app.Update(func() { c.quit() })
 	})
 	// 原生视频（ui/video）不可用：**不再自动回退**，而是弹一个应用内对话框
 	// 问用户要不要改用 WebView 播放（开关归用户，见 video_fallback.go）。
@@ -4503,7 +4504,7 @@ func (c *controller) openVideo() {
 	t := c.app.Current()
 	if t == nil || t.Cid == 0 {
 		c.app.NotifyType("warning", "请先选择一个视频")
-		c.app.Win.Update(func() {})
+		c.app.Update(func() {})
 		return
 	}
 	// 马上要多背一整套 WebView2：先把原生侧的闲页还给系统（见 memory.go）。
@@ -4522,7 +4523,7 @@ func (c *controller) openVideo() {
 	// 从这里到窗口真正开出来（videoOpened）是一段没有播放器的等待：取地址、
 	// 取 DASH 索引、建窗。播放键靠这个位转圈，否则用户看到的是「点了没反应」。
 	c.app.VideoOpening = true
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 	// 下面这几项都是**界面线程**写的字段（a.Theme / c.sponsor / 热力 /
 	// 播放位置与设置）：必须在起 goroutine 之前取好快照。以前 Pos / Speed /
 	// Muted / Volume / VideoPinned 是在 goroutine 里直接读的，那是数据竞争
@@ -4723,7 +4724,7 @@ func (c *controller) closeVideo() {
 	c.app.Waiting = false
 	c.finishVideoOpen()
 	c.closeHLSSession()
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 	trimMemory()
 }
 

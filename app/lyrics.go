@@ -60,19 +60,19 @@ func (c *controller) toggleDesktopLyrics() {
 	}
 	if !a.LyricsEnabled {
 		c.disableDesktopLyrics()
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	t := currentExtrasTrack(a)
 	if t == nil || t.Cid == 0 {
 		// 允许先打开开关；真正有播放内容/字幕后再自动显示。
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	c.ensureExtras()
 	c.retrySubtitles()
 	c.openDesktopLyricsIfReady()
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // lyricsIgnoreMouse 报告桌面字幕窗此刻是否要把指针事件穿透给下面的窗口。
@@ -419,7 +419,7 @@ func (c *controller) toggleLyricsClickThrough() {
 	c.syncLyricsClickThrough()
 	c.syncMenuToggles()
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 }
 
@@ -529,12 +529,12 @@ func (c *controller) openDesktopLyricsIfReady() {
 		// 叠在一起就是「每次开关位置被重置」。位置/尺寸统一由本文件的
 		// KV + SetBounds 管理。
 		Hidden:  true,
-		Content: view.PerFrameView(a.LyricsShell),
+		Content: view.PerFrameViewFor(a, a.LyricsShell),
 	}
 	win := mygo.NewWindow(opts)
 	if win == nil {
 		a.LyricsOn = false
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	c.lyricsWin = win
@@ -609,7 +609,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 			c.syncMenuToggles()
 		}
 		c.lyricsAutoHide = false
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	})
 	c.syncLyricsAt(a.Pos)
 }
@@ -859,7 +859,7 @@ func (c *controller) disableDesktopLyrics() {
 	a.LyricsConfigAbove = false
 	a.LyricCurrent, a.LyricNext = "", ""
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 	trimMemory()
 }
@@ -887,7 +887,7 @@ func (c *controller) hideDesktopLyrics() {
 		c.lyricsWin.Hide()
 	}
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 	trimMemory()
 }
@@ -993,7 +993,7 @@ func (c *controller) resetLyricsConfig() {
 	a.LyricsOffsetRemember = view.DefaultLyricsRememberOffset
 	c.updateLyricsConfig()
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 }
 

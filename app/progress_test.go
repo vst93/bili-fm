@@ -195,7 +195,7 @@ func TestOnEndedWiringIncludesFinishProgress(t *testing.T) {
 	if !srcContains(flat, "c.finishProgress()c.handleEnded()") {
 		t.Error("主窗音频 OnEnded 没有先 finishProgress 再 handleEnded")
 	}
-	if !srcContains(flat, "c.finishProgress()c.app.Win.Update(func(){c.handleEnded()})") {
+	if !srcContains(flat, "c.finishProgress()c.app.Update(func(){c.handleEnded()})") {
 		t.Error("视频弹窗 OnEnded 没有走 finishProgress")
 	}
 }

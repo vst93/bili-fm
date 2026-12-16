@@ -177,7 +177,7 @@ func (c *controller) menuToggleIncognito(it *mygo.MenuItem) {
 	}
 	c.app.Incognito = it != nil && it.IsChecked()
 	_ = c.kv.SetString("incognito", map[bool]string{true: "true", false: "false"}[c.app.Incognito])
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // 下面三个小包装把原生菜单动作接到 App 的 Actions 上（与窗口内「设置」下拉

@@ -287,6 +287,10 @@ type VideoChrome struct {
 
 	// dmFrame 是上一帧的时间点：弹幕本地时钟按它推进（暂停时不动）。
 	dmFrame time.Time
+	// wakeTimer / wakeDeadline 是静置淡出 / 缓冲迟滞的定时唤醒（真实窗口
+	// 静止时每帧循环会停，到点要把它叫回来）。
+	wakeTimer    func()
+	wakeDeadline time.Time
 	// danmakuDrawn 是上一帧真正建出的弹幕文字元素数（无头测试的渲染点
 	// 计数；开关关掉时应为 0）。
 	danmakuDrawn int
@@ -815,7 +819,13 @@ func videoChromeLayoutFor(w float32) videoChromeLayout {
 // View 画出整个视频窗：画面铺满，标题栏与控件条浮在画面上，按自动隐藏的
 // 状态淡入淡出，全屏切换时压一层黑幕做过渡。
 func (v *VideoChrome) View() {
-	bridgeApp = v.initBridge()
+	bridge := v.Bridge()
+	bridgeApp = bridge
+	if frameAppActive != bridge {
+		// 无头测试直接跑 View（PerFrameBody 清的是按窗口的回退 App）：这里
+		// 补清这个窗口自己的桥，否则悬停 / 按下注册每帧堆积。
+		bridge.beginFrame()
+	}
 	c := ui.Current()
 	now := c.Now()
 	v.init(now)
@@ -932,18 +942,47 @@ func (v *VideoChrome) View() {
 	v.bindKeys(full)
 
 	if frame.Animating || v.fs.fading(now) {
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
+		bridge.framePending = true
 	}
-	// After 取最早期限。缓冲开始 / 结束时画面可能不动，仍要按迟滞期限更新忙态。
+	if v.clicks.pending {
+		bridge.framePending = true
+	}
+	if v.seek.busy || v.seek.wasHeld || v.fs.inFlight {
+		bridge.framePending = true
+	}
+	// 弹幕在播放时是连续运动：播放本身每帧有新画面会带着重建，这里再兜一层。
+	if v.Danmaku && v.DanmakuOverlay != nil && v.DanmakuOverlay.HasItems() && v.Pl.Playing() {
+		bridge.framePending = true
+	}
+	// 按最早期限排一次唤醒（静置淡出 / 缓冲迟滞）。真实窗口静止时每帧重建
+	// 循环会停（OnFrameIdle），靠这个定时器把它叫回来；无头测试没有真窗口
+	// （bridge.Win == nil），照旧逐帧手动驱动。
 	wake := frame.Wake
+	if frame.Alpha == 0 && wake == videoChromeSample {
+		wake = 0 // 收起后由输入事件唤醒，不做 33ms 空转采样
+	}
+	if frame.Animating {
+		wake = 0 // 过渡中靠 framePending 逐帧走完
+	}
 	if b := v.busy.wake(now); b > 0 && (wake == 0 || b < wake) {
 		wake = b
 	}
-	_ = wake // 每帧重建桥已保证逐帧运行，无需按期限排帧
-	// 单击判定由 clicks.due(now) 每帧推进（每帧重建桥保证逐帧运行）。
-	// 弹幕在播放时是连续运动：不请求逐帧重绘的话，只有别的动画（控件条
-	// 过渡）带着画面刷新时弹幕才动一下。
-	if v.Danmaku && v.DanmakuOverlay != nil && v.DanmakuOverlay.HasItems() && v.Pl.Playing() {
+	if bridge.Win != nil {
+		if wake > 0 {
+			deadline := now.Add(wake)
+			if v.wakeTimer == nil || !deadline.Equal(v.wakeDeadline) {
+				if v.wakeTimer != nil {
+					v.wakeTimer()
+				}
+				v.wakeDeadline = deadline
+				bb := bridge
+				v.wakeTimer = c.After(wake, func() { bb.Update(func() {}) })
+			}
+		} else if v.wakeTimer != nil {
+			v.wakeTimer()
+			v.wakeTimer = nil
+			v.wakeDeadline = time.Time{}
+		}
 	}
 }
 
@@ -970,6 +1009,10 @@ func (v *VideoChrome) initBridge() *App {
 	}
 	return v.bridge
 }
+
+// Bridge 返回这个窗口自己的迁移桥（生产路径把它交给 PerFrameBodyOwner，
+// 让停帧判断与每帧清理作用在同一个 App 上）。
+func (v *VideoChrome) Bridge() *App { return v.initBridge() }
 
 // init 补齐零值：主题按当前时段取，倍速落在合法档位上，播放器缺失时换成
 // 一个空实现（无头测试只画布局，不碰媒体框架）。
@@ -1041,6 +1084,10 @@ func (v *VideoChrome) Detach() {
 	if v.detachSettings != nil {
 		v.detachSettings()
 		v.detachSettings = nil
+	}
+	if v.wakeTimer != nil {
+		v.wakeTimer()
+		v.wakeTimer = nil
 	}
 }
 

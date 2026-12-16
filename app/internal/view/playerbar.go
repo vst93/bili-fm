@@ -408,7 +408,7 @@ var playerFadeColor = func(b ui.Element, key string, target style.Color) style.C
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	// 通道按元素分开：播放栏一排按钮共用一套通道时，悬停一颗会让别的键
 	// 也跟着染，而目标变了又互相顶掉（按钮颜色动画永远不落定）。
-	return animColorValue(animKeyFor(b, key), target, playerFadeAnim)
+	return app10().elAnimColor(b, key, "", target, playerFadeAnim)
 }
 
 // 烟熏玻璃（深色）时段对播放栏按钮的调参，逐值取自原版 globals.css 的

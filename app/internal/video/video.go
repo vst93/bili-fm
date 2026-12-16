@@ -1014,7 +1014,11 @@ func (m *Manager) Invalidate() {
 	n := m.native
 	m.mu.Unlock()
 	if n != nil && n.win != nil {
-		n.win.Update(func() {})
+		if n.chrome != nil {
+			n.chrome.Bridge().Update(func() {})
+		} else {
+			n.win.Update(func() {})
+		}
 	}
 }
 

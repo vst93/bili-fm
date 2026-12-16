@@ -320,7 +320,6 @@ func (l *List) Invalidate() {
 // 并把上下文换成 ctx。失败后 Initialized 仍为 false，下次打开可重试。
 // 调用方保证在界面线程执行。
 func (l *List) BeginFirstPage(ctx string) int {
-	// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 	l.Invalidate()
 	l.Context = ctx
 	l.Loading = true
@@ -728,16 +727,25 @@ type App struct {
 	Theme Theme
 
 	// 1.0 迁移桥（见 bridge10.go）：交互信号与跨帧动画值，随 App 存活。
-	bridgeMu    sync.Mutex
-	hovers      map[string]*ui.Signal[bool]
-	presses     map[string]*ui.Signal[bool]
-	anims       map[string]*ui.Animated
-	animTargets map[string]float32
-	animsColor  map[string]*ui.AnimatedColor
-	sliders     map[string]*sliderBridge
-	loops       map[string]*ui.Animated
-	pointers    map[string]*pointerPos
-	hoverKeys   map[ui.Element]string
+	bridgeMu        sync.Mutex
+	mainContext     atomic.Pointer[ui.Context]
+	framePending    bool
+	loopUsed        map[string]bool
+	playlistMoves   map[string]playlistMove
+	playlistMoveTab string
+	hovers          map[string]*ui.Signal[bool]
+	presses         map[string]*ui.Signal[bool]
+	hoverFns        map[string]func(bool)
+	pressFns        map[string]func(bool)
+	animKeys        map[ui.Element]string
+	anims           map[string]*ui.Animated
+	animsColor      map[string]*ui.AnimatedColor
+	elAnims         map[elAnimKey]*ui.Animated
+	elAnimsColor    map[elAnimKey]*ui.AnimatedColor
+	sliders         map[string]*sliderBridge
+	loops           map[string]*ui.Animated
+	pointers        map[string]*pointerPos
+	hoverKeys       map[ui.Element]string
 	// keySeq 给同一 key 字符串建出的多个元素编号（一排按钮共用一句
 	// elHovered 时，悬停信号不能共用）。
 	keySeq    map[string]int
@@ -1267,9 +1275,15 @@ type App struct {
 	drawerOffset *ui.Signal[ui.Point]
 	// drawerDragFrom/Base/Dragging 是面板头部拖拽的起始指针、起始偏移与
 	// 「正在拖」标记（视图每帧重建，状态必须放在 App 上）。
-	drawerDragFrom float32
-	drawerDragBase float32
-	drawerDragging bool
+	drawerDragFrom   float32
+	drawerDragBase   float32
+	drawerDragging   bool
+	drawerDragLastY  float32
+	drawerDragLastAt time.Time
+	drawerDragVel    float32
+	// drawerSlide 是松手后的回弹 / 甩下动画（1.0 的 ui.Smooth 弹簧）。
+	drawerSlide     *ui.Animated
+	drawerSlideBusy bool
 	// modalOpenedAt 同理，给模态框的缩放入场用。
 	modalOpenedAt time.Time
 
@@ -1491,10 +1505,9 @@ func (a *App) notifyToast(t ui.Toast) {
 	a.toastMu.Lock()
 	a.toasts = append(a.toasts, t)
 	a.toastMu.Unlock()
-	if a.Win != nil {
-		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
-		a.Win.Invalidate()
-	}
+	// 1.0：Invalidate 只请求重画，不会重建视图；这里必须走 Update / Post，
+	// 既推进 WakeEpoch 也恢复暂停的每帧重建循环，toast 才能立刻出现。
+	a.Update(func() {})
 }
 
 // drainToasts 在构建帧时把排队的 toast 交给框架显示。
@@ -1543,7 +1556,6 @@ func (a *App) InvalidateBrowsing() {
 	a.BrowseGeneration++
 	a.listsMu.Lock()
 	for _, l := range a.Lists {
-		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		l.Invalidate()
 	}
 	a.listsMu.Unlock()

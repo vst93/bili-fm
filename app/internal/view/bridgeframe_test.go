@@ -2,6 +2,7 @@ package view
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -29,5 +30,30 @@ func TestBeginFrameClearsTheViewApp(t *testing.T) {
 	a.bridgeMu.Unlock()
 	if after > first*2 {
 		t.Errorf("每帧注册没有清掉：首帧 %d 个悬停键，20 帧后 %d 个（只应保持一帧的量）", first, after)
+	}
+}
+
+// 视频窗的桥（VideoChrome.bridge）同样每帧清掉悬停 / 按下注册：无头测试走
+// PerFrameBody(ch.View)，清的是按窗口的回退 App，View 必须补清自己的桥；
+// 否则视频窗每帧泄漏几十个 ui.Element 键。
+func TestVideoChromeBridgeClearsPerFrameKeys(t *testing.T) {
+	pl := &videoStubPlayer{playing: true, ready: true, dur: time.Hour, pos: time.Minute, rate: 3}
+	ch := &VideoChrome{Pl: pl, Theme: ThemeFor(PeriodAt(12))}
+	tt := perFrameTester(ch.View, 960, 600)
+	tt.Frame()
+	ch.Bridge().bridgeMu.Lock()
+	first := len(ch.Bridge().hoverKeys)
+	ch.Bridge().bridgeMu.Unlock()
+	if first == 0 {
+		t.Fatal("首帧没登记任何悬停键，测试前提不成立")
+	}
+	for i := 0; i < 20; i++ {
+		tt.Frame()
+	}
+	ch.Bridge().bridgeMu.Lock()
+	after := len(ch.Bridge().hoverKeys)
+	ch.Bridge().bridgeMu.Unlock()
+	if after > first*2 {
+		t.Errorf("视频窗每帧注册没有清掉：首帧 %d 个，20 帧后 %d 个", first, after)
 	}
 }

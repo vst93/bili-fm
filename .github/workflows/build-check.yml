@@ -125,8 +125,4 @@ jobs:
 
       - name: Test (host)
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
-        # TestPlaylistRowMoveGlides 是 1.0 迁移的已知框架限制，经用户授权
-        # 豁免（见 app/migration-1.0/PROGRESS.md）：ui.List.MoveAnimation
-        # 按「节点在旧位置」算滑移，而每帧重建让节点总在新位置，第一帧就到位；
-        # 应用侧无法绕过（List 绝对定位摆行，测试量布局矩形，transform 不改它）。
-        run: go test -count=1 -timeout=30m -skip '^TestPlaylistRowMoveGlides$' ./...
+        run: go test -count=1 -timeout=30m ./...

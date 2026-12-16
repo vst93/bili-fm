@@ -492,16 +492,21 @@ func (a *App) coverDisc(side float32) {
 						// 0°；这里停步进并复位角度（见 discTargetAngle / resetDisc）。
 						if a.coverBitmap() != nil || coverLogoFor(a.Theme) != nil {
 							reduce := reduceMotion()
-							now := time.Now()
+							now := ui.Current().Now()
 							if reduce {
 								a.resetDisc(now)
 							} else {
 								a.advanceDisc(now)
 							}
 							img := a.coverImage()
-							// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-							animatePose(img, "home.go:471", style.Transform{Rotate: discTargetAngle(reduce, a.Playing, a.discAngle)},
-								ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
+							angle := discTargetAngle(reduce, a.Playing && a.playerBusy() == PlayerIdle, a.discAngle)
+							if angle != a.discAngle {
+								rotation := ui.NewAnimated(a.discAngle, ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
+								rotation.Set(angle)
+								img.Style(ui.LivePose(ui.AnimatedPose{Rotate: rotation}))
+							} else if angle != 0 {
+								img.Style(style.Rotate(angle))
+							}
 						}
 					})
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })

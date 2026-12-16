@@ -93,13 +93,13 @@ func (c *controller) setUpdatePref(key, value string) {
 // onUI 把 fn 送回界面线程。生产走 app.Win.Update；无窗口的单测同步执行。
 func (c *controller) onUI(fn func()) {
 	if c.app != nil && c.app.Win != nil {
-		c.app.Win.Update(fn)
+		c.app.Update(fn)
 		return
 	}
 	fn()
 }
 
-// repaint 请求界面重画一帧（与 app.Win.Update(func(){}) 同义，集中一处便于
+// repaint 请求界面重画一帧（与 app.Update(func(){}) 同义，集中一处便于
 // 无窗口单测）。
 func (c *controller) repaint() { c.onUI(func() {}) }
 

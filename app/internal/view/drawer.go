@@ -236,10 +236,21 @@ func (a *App) drawer() {
 	if a.drawerClosing {
 		startAt = a.drawerExitAt
 	}
+	if a.drawerSlide == nil {
+		a.drawerSlide = ui.NewAnimatedDetached(0, ui.Smooth)
+	}
 	moving := !startAt.IsZero() && c.Now().Sub(startAt) < drawerIn
 	offset, animating := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
-	if animating {
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
+	a.framePending = a.framePending || animating
+	var slideY float32
+	if a.drawerSlideBusy && a.drawerSlide != nil {
+		slideY = a.drawerSlide.Peek()
+		if !a.drawerSlide.Settled() {
+			a.framePending = true
+		}
+		offset += slideY
+	} else if a.drawerOffset != nil {
+		offset += a.drawerOffset.Peek().Y
 	}
 	overlay := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -308,20 +319,31 @@ func (a *App) drawer() {
 		// drawerOffset 由 openDrawer 建立；直接摆状态跑抽屉（测试）时可能还
 		// 没有它。
 		var dragOff float32
-		if a.drawerOffset != nil {
+		if a.drawerSlideBusy && a.drawerSlide != nil {
+			dragOff = slideY
+		} else if a.drawerOffset != nil {
 			dragOff = a.drawerOffset.Peek().Y
 		}
-		dragY = offset + dragOff
+		dragY = offset
 		// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
 		trans := panel.Transitioning()
 		// 不在任何过渡里的元素（例如手动摆好状态、直接跑抽屉的测试）拿到的
 		// reader 是 nil：当作没有过渡。
 		transitioning := trans != nil && trans.Get()
-		if !a.drawerClosing && drawerDismissed(dragOff, h, transitioning) {
+		if !a.drawerClosing && !a.drawerSlideBusy && drawerDismissed(dragOff, h, transitioning) {
 			// 拖拽已经把它滑出去了，下一帧走退场收尾（offset 保持，别弹回）。
 			a.closeDrawer()
 		}
 	})
+	if a.drawerSlideBusy && a.drawerSlide != nil && a.drawerSlide.Settled() {
+		a.drawerSlideBusy = false
+		if a.drawerOffset != nil {
+			a.drawerOffset.Set(ui.Point{X: 0, Y: slideY})
+		}
+		if slideY >= h-0.5 && !a.drawerClosing {
+			a.closeDrawer()
+		}
+	}
 	// 遮罩跟着面板位置直接改不透明度（不再用 AnimatePose 的 Fade：那会把遮罩
 	// 也打上 transform 的慢路径）：贴底 12%、滑到底 0%。
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
@@ -343,10 +365,25 @@ const drawerHeaderFillAlpha = 0.20
 func (a *App) drawerDragPanel(panel ui.Element, h float32) {
 	panel.Key("drawer-panel")
 	panel.OnPointer(func(ev ui.PointerEvent) {
+		now := ui.Current().Now()
 		switch ev.Kind {
 		case ui.PointerPress:
+			if a.drawerSlideBusy && a.drawerSlide != nil {
+				y := a.drawerSlide.Peek()
+				a.drawerSlide.Stop()
+				a.drawerSlideBusy = false
+				if a.drawerOffset != nil {
+					a.drawerOffset.Set(ui.Point{X: 0, Y: y})
+				}
+			}
 			a.drawerDragFrom = ev.Window.Y
-			a.drawerDragBase = a.drawerOffset.Peek().Y
+			if a.drawerOffset != nil {
+				a.drawerDragBase = a.drawerOffset.Peek().Y
+			} else {
+				a.drawerDragBase = 0
+			}
+			a.drawerDragLastY, a.drawerDragLastAt = ev.Window.Y, now
+			a.drawerDragVel = 0
 			a.drawerDragging = true
 		case ui.PointerMove:
 			if !a.drawerDragging || ev.Button != 0 {
@@ -354,16 +391,57 @@ func (a *App) drawerDragPanel(panel ui.Element, h float32) {
 			}
 			y := a.drawerDragBase + (ev.Window.Y - a.drawerDragFrom)
 			y = min(max(y, 0), h)
+			if dt := now.Sub(a.drawerDragLastAt).Seconds(); dt > 0 {
+				a.drawerDragVel = (ev.Window.Y - a.drawerDragLastY) / float32(dt)
+			}
+			a.drawerDragLastY, a.drawerDragLastAt = ev.Window.Y, now
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{})
+			}
 			a.drawerOffset.Set(ui.Point{X: 0, Y: y})
 		case ui.PointerRelease, ui.PointerCancel:
 			if !a.drawerDragging {
 				return
 			}
 			a.drawerDragging = false
-			if a.drawerOffset.Peek().Y > h*0.35 && ev.Kind == ui.PointerRelease {
-				a.closeDrawer()
+			cur := a.drawerDragBase
+			if a.drawerOffset != nil {
+				cur = a.drawerOffset.Peek().Y
+			}
+			// 与 main 的 ui.Draggable{Snap: drawerSnap(h)} 同一条：松手位置按
+			// 甩出的速度投影后再取最近落点（0 弹回 / h 甩下去），走 Smooth 弹簧。
+			// 与 ui.Draggable 同一条速度判定：松手前静止超过 50ms 视为没甩；
+			// 甩出速度封顶 8000 DIP/s。
+			vel := a.drawerDragVel
+			if now.Sub(a.drawerDragLastAt) > 50*time.Millisecond {
+				vel = 0
+			}
+			if vel > 8000 {
+				vel = 8000
+			} else if vel < -8000 {
+				vel = -8000
+			}
+			target := a.drawerDragBase
+			if ev.Kind == ui.PointerRelease {
+				projected := ui.Project(cur, vel)
+				target = drawerSnap(h)(ui.Point{X: 0, Y: projected}).Y
+			}
+			if a.drawerSlide != nil {
+				a.drawerSlide.Stop()
+				a.drawerSlide.Jump(cur)
+				a.drawerSlide.Animate(target, ui.Animation{Spring: ui.SpringOptions{
+					Duration: 500 * time.Millisecond,
+					Velocity: vel,
+				}})
+				a.drawerSlideBusy = true
 			} else {
-				a.drawerOffset.Set(ui.Point{})
+				if a.drawerOffset == nil {
+					a.drawerOffset = ui.NewSignal(ui.Point{})
+				}
+				a.drawerOffset.Set(ui.Point{X: 0, Y: target})
+				if target >= h-0.5 && !a.drawerClosing {
+					a.closeDrawer()
+				}
 			}
 		}
 	})
@@ -1441,9 +1519,7 @@ func (a *App) holdScrollBody(l *List) {
 	if l.Scroll.Scrolling() {
 		locked, needFrame = true, true
 	}
-	if needFrame {
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-	}
+	a.framePending = a.framePending || needFrame
 	a.scrollHoldHeld = a.scrollHoldHeld || locked
 }
 
@@ -1471,9 +1547,7 @@ func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState
 	if sc.Scrolling() {
 		locked, needFrame = true, true
 	}
-	if needFrame {
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-	}
+	a.framePending = a.framePending || needFrame
 	a.scrollHoldHeld = a.scrollHoldHeld || locked
 }
 
@@ -1682,6 +1756,7 @@ func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols in
 		a.Images.Touch(cover(i), imagecache.WidthCard)
 	}
 	stable := gate == nil || gate.stable(first, last)
+	a.framePending = a.framePending || !stable
 	if stable {
 		for i := first; i < last; i++ {
 			a.Images.Bitmap(cover(i), imagecache.WidthCard)
@@ -2294,7 +2369,7 @@ func (a *App) renderCard(spec cardSpec) {
 				anim = cardSettleAnim
 			}
 			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-			k = animValue("card-hover", pick(hovered, float32(1), float32(0)), anim)
+			k = animValue("card-hover:"+spec.Key, pick(hovered, float32(1), float32(0)), anim)
 		}
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -4164,7 +4239,9 @@ func (a *App) repliesBody() {
 	// 不能据此立即再翻页；同一帧的额外 build pass 也要等下一帧。
 	layoutPending := a.repliesChangedAt.Equal(c.Now())
 	if layoutPending {
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
+		// 数据这一帧刚换：要再走一帧，等 List 布局完把新的可见范围写回来，
+		// 才能判断要不要继续加载下一页 / 保住锚点。
+		a.framePending = true
 	}
 	st := a.repliesList
 	st.key = func(r int) any {
@@ -4493,7 +4570,7 @@ func (a *App) locatePart(keyword string) {
 			a.PartSearchCursor = (idx + 1) % n
 			a.locatePartIndex = idx
 			a.locateNow = true
-			a.Win.Update(func() {})
+			a.Update(func() {})
 			return
 		}
 	}

@@ -247,7 +247,7 @@ func (c *controller) setBackground(on bool) {
 	if c.app.Win != nil {
 		// 隐藏时用空界面重建一次，释放上一帧留下的位图/纹理引用；显示时也
 		// 补一帧，避免第一帧是空白。
-		c.app.Win.Update(func() {})
+		c.app.Update(func() {})
 	}
 	if on {
 		// 隐藏到托盘 / 最小化：位置轮询停掉。窗口在后台时读到的坐标可能是

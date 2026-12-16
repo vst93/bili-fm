@@ -384,10 +384,10 @@ func (a *App) settingsButton() {
 		// 不再「啪」地跳出来（设置键自己不设 opacity，它跟着品牌那层 0.24s 走）。
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-		b.Style(style.Background(animColorValue(animKeyFor(b, "tb-btn-bg"), t.GlassHover, navIconBgAnim)))
+		b.Style(style.Background(app10().elAnimColor(b, "tb-btn-bg", "", t.GlassHover, navIconBgAnim)))
 	} else {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(animColorValue(animKeyFor(b, "tb-btn-bg"), style.Transparent, navIconBgAnim)))
+		b.Style(style.Background(app10().elAnimColor(b, "tb-btn-bg", "", style.Transparent, navIconBgAnim)))
 	}
 	// #settings-entry 也是 `.app-title-bar button`，同样有 ::after 那层三条
 	// 阴影（悬停 0.18s 淡入 / 移开淡出）。此前原生版只换了底色、漏了这层高光。

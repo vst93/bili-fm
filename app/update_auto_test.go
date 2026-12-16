@@ -425,7 +425,7 @@ func TestStartupAutoUpdateTiming(t *testing.T) {
 	for _, want := range []string{
 		`time.Sleep(10*time.Second)`,
 		`mygo.Updater.Enabled()&&!isStoreInstall()`,
-		`app.Win.Update(func(){c.runUpdateCheck(false)})`,
+		`app.Update(func(){c.runUpdateCheck(false)})`,
 		`goc.watchPendingUpdate()`,
 	} {
 		if !strings.Contains(flat, want) {

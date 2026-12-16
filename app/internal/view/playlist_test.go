@@ -768,6 +768,12 @@ func TestPlaylistRowMoveGlides(t *testing.T) {
 		t.Fatalf("删除当帧行就跳了：%v → %v（应从旧位置开始滑，200ms 后才落位）", before.Y, y)
 	}
 
+	tt.Advance(80 * time.Millisecond) // 200ms 曲线的中段
+	tt.Frame()
+	if mid := rowOf("T3").Y; mid >= before.Y-1 || mid <= slot.Y+1 {
+		t.Fatalf("动画中途应在旧位置与新位置之间：%v（旧 %v，新 %v）", mid, before.Y, slot.Y)
+	}
+
 	tt.Advance(300 * time.Millisecond) // 推过 200ms 行移动
 	tt.Frame()
 	after := rowOf("T3")

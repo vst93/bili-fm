@@ -2302,7 +2302,7 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 	}
 	for _, want := range []string{
 		// 门本身：可见时 Update（要一帧），不可见时 RunOnMain（不要帧）。
-		"ifvisible{a.Win.Update(fn)return}",
+		"ifvisible{a.Update(fn)return}",
 		"mygo.RunOnMain(fn)",
 	} {
 		if !strings.Contains(flat, want) {
@@ -2327,8 +2327,8 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 			t.Errorf("%s 没有把 WindowHidden 写进原子镜像", file)
 		}
 	}
-	// 反证：进度回调内部不能再出现裸的 `c.app.Win.Update(func(){`（那是老写法）。
-	if strings.Contains(flat, "c.mp.OnProgress(func(pos,durfloat64){c.app.Win.Update(") {
+	// 反证：进度回调内部不能再出现裸的 `c.app.Update(func(){`（那是老写法）。
+	if strings.Contains(flat, "c.mp.OnProgress(func(pos,durfloat64){c.app.Update(") {
 		t.Error("音频进度回调仍在无条件请求重绘")
 	}
 }

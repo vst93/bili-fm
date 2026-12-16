@@ -121,6 +121,10 @@ func (a *App) playModeButton() {
 func (a *App) playlistBody() {
 	t := a.Theme
 	items := a.playlistActive(a.PlaylistTab)
+	if a.playlistMoveTab != a.PlaylistTab || len(items) == 0 || a.locateNow {
+		a.playlistMoves = nil
+		a.playlistMoveTab = a.PlaylistTab
+	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(items) == 0 {
 		// 原版 playlist.tsx 的空态（两个 tab 共用同一块）：
@@ -166,11 +170,13 @@ func (a *App) playlistBody() {
 	st := l.Rows
 	// 行键取记录 ID：拖拽排序 / 删除后，行状态跟着记录走。
 	st.key = func(i int) any { return items[i].ID }
-	// 删除一条、或拖着一条换位置之后，其余行滑到新位置而不是一帧跳过去
-	// （要求行键稳定 —— 上面那行就是）。
-	// 滚动与系统「减少动态效果」由框架处理成瞬移，这里不做判断。
-	list := listRows(st, len(items), func(i int) { a.playlistRow(i, items[i]) })
-	list.MoveAnimation(playlistRowMoveAnim)
+	// 行在布局时才构建，只保留相邻两帧均可见的记录，不给滚入的行补动画。
+	prev := a.playlistMoves
+	a.playlistMoves = make(map[string]playlistMove, len(prev))
+	list := ui.List(items, func(it PlayItem) string { return it.ID }, func(it PlayItem, r ui.ListRow) {
+		a.movePlaylistRow(r, it.ID, prev)
+		a.playlistRow(r.Index(), it)
+	})
 	// 定位当前：屏外的行不构建，把目标行交给列表让它布局时滚过去。
 	if a.locateNow && a.Index >= 0 && a.Index < len(items) {
 		list.ScrollTo(a.Index, style.Start)
@@ -213,7 +219,6 @@ const playlistInitialRows = 8
 // 行补了位图卸载）。Cancel 只退还在排队的请求，在途的照常入库，滚回来
 // 仍能直接命中。
 func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []PlayItem) {
-	c := ui.Current()
 	n := len(items)
 	first, last := st.Visible()
 	if last < first {
@@ -234,8 +239,9 @@ func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []
 		for i := first; i < last; i++ {
 			a.Images.Bitmap(playlistCoverURL(items[i]), imagecache.WidthPlaylist)
 		}
-	} else if c != nil {
-		// 每帧重建桥保证下一帧一定到来（同 prefetchWindowCovers）。
+	} else {
+		// 窗口还在变：请求下一帧，等它稳定后再发（同 prefetchWindowCovers）。
+		a.framePending = true
 	}
 	// 窗口为空（n==0）时视为「没有请求过」，不取消 —— 与 cancelOffscreen
 	// 同一条约定，避免空列表把上一帧的请求全退掉。
@@ -490,6 +496,41 @@ func playlistRowPaintAt(rest, hover playlistPaint, k float32) playlistPaint {
 // 原版列表的过渡。
 var playlistRowMoveAnim = ui.Animation{Duration: 200 * time.Millisecond}
 
+// 迁移桥每次重挂列表，MoveAnimation 看不到旧节点。保存行高与索引，
+// 将上一帧仍在滑动的偏移一起交给 LivePose，连续删除也从当前画面接续。
+type playlistMove struct {
+	index int
+	step  float32
+	y     *ui.Animated
+}
+
+func (a *App) movePlaylistRow(r ui.ListRow, id string, prev map[string]playlistMove) {
+	row, index := r.Element(), r.Index()
+	m, existed := prev[id]
+	if a.scrollHoldHeld || reduceMotion() {
+		m.y = nil
+	} else if existed && index != m.index && m.step > 0 {
+		delta := float32(m.index-index) * m.step
+		if m.y != nil {
+			delta += m.y.Peek()
+			m.y.Stop()
+		}
+		m.y = ui.NewAnimatedDetached(delta, playlistRowMoveAnim)
+		m.y.Set(0)
+	}
+	if m.y != nil && m.y.Peek() != 0 {
+		row.Style(ui.LivePose(ui.AnimatedPose{Y: m.y}))
+	} else {
+		m.y = nil
+	}
+	m.index = index
+	a.playlistMoves[id] = m
+	row.DrawOver(func(_ *ui.Painter, b ui.Rect) {
+		m.step = b.H + 4 // 列表的行间距
+		a.playlistMoves[id] = m
+	})
+}
+
 // playlistDeleteFadeAnim 是记录行删除键的淡入淡出：原版那颗键是
 // `opacity-0 group-hover:opacity-100 transition-opacity`，Tailwind 的
 // `transition-opacity` 默认 150ms + cubic-bezier(.4, 0, .2, 1)。声明成 var
@@ -601,9 +642,9 @@ func (a *App) playlistRow(index int, item PlayItem) {
 		target = 1
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	k := animValue("pl-row-hover", target, playlistRowHoverAnim)
+	k := animValue("pl-row-hover:"+item.ID, target, playlistRowHoverAnim)
 	if target == 0 && k < 0.01 {
-		jumpAnim("pl-row-hover", 0)
+		jumpAnim("pl-row-hover:"+item.ID, 0)
 		k = 0
 	}
 	p := playlistRowPaintAt(rest, hover, k)

@@ -474,8 +474,12 @@ func TestPartsGridLazyLoadsVisibleCovers(t *testing.T) {
 	}
 
 	tst.Scroll(ui.Point{X: 700, Y: 700}, 0, 100000)
-	for i := 0; i < 5; i++ {
+	// 封面抓取在后台 goroutine 里发请求：单核（GOMAXPROCS=1）跑测试时
+	// 紧跟着的几帧不给它调度机会，这里像卡片网格那条用例一样等它落地。
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !cs.requested("/part299.png") {
 		tst.Frame()
+		time.Sleep(5 * time.Millisecond)
 	}
 	if !cs.requested("/part299.png") {
 		t.Fatal("滚到底后最后一集的封面应被请求")
@@ -1266,5 +1270,34 @@ func TestFavoriteGridLoadsSuccessivePages(t *testing.T) {
 	}
 	if calls != 2 || len(l.Cards) != 43 {
 		t.Fatalf("末页后状态异常：calls=%d cards=%d", calls, len(l.Cards))
+	}
+}
+
+// TestDrawerDragSnapsBackWithSpring 钉住抽屉下滑手势松手后的回弹 / 甩下动画
+// （main 里由 ui.Draggable{Snap: drawerSnap(h)} 提供的弹簧）：没拖过中点且
+// 没甩出速度时松手要回弹到 0，而不是当场硬切。
+func TestDrawerDragSnapsBackWithSpring(t *testing.T) {
+	a := feedApp(30)
+	tt := shellTester(t, a)
+	// 表头右侧空白处按下，慢慢往下拖 60px（远不到 h 的一半），停一下再松手。
+	tt.Press(ui.Point{X: 600, Y: 70}, 0)
+	for i := 1; i <= 6; i++ {
+		tt.Advance(20 * time.Millisecond)
+		tt.MoveTo(ui.Point{X: 600, Y: 70 + float32(i)*10})
+	}
+	tt.Advance(80 * time.Millisecond) // 静止超过 50ms：没有甩出速度
+	tt.Release(ui.Point{X: 600, Y: 130})
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	if y := a.drawerOffset.Peek().Y; y <= 0.5 {
+		t.Fatalf("回弹第一帧就硬切到 0 了：offset=%v", y)
+	}
+	tt.Advance(1500 * time.Millisecond)
+	tt.Frame()
+	if y := a.drawerOffset.Peek().Y; y > 0.5 {
+		t.Fatalf("回弹没有落回 0：offset=%v", y)
+	}
+	if a.Drawer != "feed" {
+		t.Fatalf("小幅下滑不应关闭抽屉：Drawer=%q", a.Drawer)
 	}
 }
