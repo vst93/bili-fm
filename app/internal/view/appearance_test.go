@@ -784,3 +784,32 @@ func TestThemeChangeNotifiesVideoHook(t *testing.T) {
 		t.Errorf("无障碍偏好变化没有推给视频窗：%+v", got)
 	}
 }
+
+// TestAppearanceSliderStopsAfterRelease 钉住「松手后滑块不再跟鼠标」：
+// 1.0 每帧重建下，按下身份必须跨帧保持、松手当帧清掉，否则松手后再移动
+// 鼠标会重新按下滑块（用户 Linux 实测「松开后依然跟着移动」）。
+func TestAppearanceSliderStopsAfterRelease(t *testing.T) {
+	a := NewApp(func() {})
+	a.ShowAppearance = true
+	tt := shellTester(t, a)
+	r, ok := tt.Find("调整背景透明度")
+	if !ok {
+		t.Fatal("missing slider")
+	}
+	x := func(value float32) float32 { return r.X + 8 + (r.W-16)*value/.4 }
+	y := r.Y + r.H/2
+	tt.Press(ui.Point{X: x(.1), Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x(.2), Y: y})
+	tt.Frame()
+	if math.Abs(a.Theme.Transparency-.2) > .001 {
+		t.Fatalf("drag value = %v, want .2", a.Theme.Transparency)
+	}
+	tt.Release(ui.Point{X: x(.2), Y: y})
+	tt.Frame()
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: x(.35), Y: y})
+	tt.Frame()
+	if math.Abs(a.Theme.Transparency-.2) > .001 {
+		t.Fatalf("slider followed pointer after release: %v (want .2)", a.Theme.Transparency)
+	}
+}

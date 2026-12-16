@@ -500,12 +500,18 @@ func (a *App) coverDisc(side float32) {
 							}
 							img := a.coverImage()
 							angle := discTargetAngle(reduce, a.Playing && a.playerBusy() == PlayerIdle, a.discAngle)
-							if angle != a.discAngle {
-								rotation := ui.NewAnimated(a.discAngle, ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
-								rotation.Set(angle)
-								img.Style(ui.LivePose(ui.AnimatedPose{Rotate: rotation}))
-							} else if angle != 0 {
-								img.Style(style.Rotate(angle))
+							if a.discRot == nil {
+								a.discRot = ui.NewAnimatedDetached(angle, ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
+							}
+							if a.discRot.Target() != angle {
+								if reduce {
+									a.discRot.Jump(angle)
+								} else {
+									a.discRot.Animate(angle, ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
+								}
+							}
+							if angle != 0 || a.discRot.Peek() != 0 {
+								img.Style(ui.LivePose(ui.AnimatedPose{Rotate: a.discRot}))
 							}
 						}
 					})
@@ -763,7 +769,8 @@ func discAdvance(dt, posDelta, speed float64) float32 {
 	if dt <= 0 {
 		return 0
 	}
-	deg := dt / discSpinPeriod.Seconds() * 360
+	rate := max(speed, 0.0)
+	deg := dt * rate / discSpinPeriod.Seconds() * 360
 	excess := posDelta - dt*speed
 	if excess > discSeekThreshold || excess < -discSeekThreshold {
 		bump := excess / discSpinPeriod.Seconds() * 360
@@ -795,6 +802,9 @@ func (a *App) advanceDisc(now time.Time) {
 func (a *App) resetDisc(now time.Time) {
 	a.discAngle = 0
 	a.discLast, a.discLastPos = now, a.Pos
+	if a.discRot != nil {
+		a.discRot.Jump(0)
+	}
 }
 
 // discTargetAngle 给出唱片下一帧该转到的角度：减少动态效果时恒为 0（不转、

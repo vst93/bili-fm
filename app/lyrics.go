@@ -278,6 +278,9 @@ func (c *controller) beginLyricsDrag() {
 	// 先试原生拖动：交给合成器之后指针与窗口的关系由它维护。
 	if lyricsBeginWindowDrag(c.lyricsWin) {
 		c.lyricsDragging = true
+		// 合成器拖动期间 OnMove 会连续触发；先压住逐帧落盘，松手时
+		// endLyricsDrag 统一存一次（每帧写 KV 会让拖动发涩/抽搐）。
+		c.lyricsDragSuspended = true
 		return
 	}
 	// 兜底：记下指针在窗口里的位置，后续每帧让窗口跟着指针。

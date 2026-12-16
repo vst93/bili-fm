@@ -947,3 +947,11 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   `Context.Post`；回复分页与播放列表预取在需要下一帧时置 `framePending`。
 - 全量验证：`go vet ./...` 零错误；`go test -count=1 -timeout=30m ./...`
   **1764 项全绿（14 包）**，无豁免用例。基准与剩余限制见 `.pending-bugs.md`。
+
+## 2026-12-16 实机回归修复（fork bili.11）
+
+- 框架 `v1.0.0-beta.12-bili.11`：每帧重建下的按压身份保持（滑轨/拖动松手后
+  不再被幽灵按下接管）；无障碍节点 `Match` 稳定身份，Linux 复用
+  GtkAccessible 对象、修 GTK tab list critical 刷屏与每帧无障碍抖动。
+- 应用：唱片持久 `ui.Animated` + 倍速转动；桌面字幕原生拖动期间不逐帧落盘；
+  滑轨松手回归测试。全量测试通过。

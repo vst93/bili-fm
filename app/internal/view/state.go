@@ -1252,6 +1252,10 @@ type App struct {
 	discAngle   float32
 	discLast    time.Time
 	discLastPos float64
+	// discRot 是唱片的持久旋转值（1.0 的 ui.Animated）：跨帧重建复用同一个
+	// 动画值，中间帧只重绘不重建整棵树；每帧新建 Animated 会把它变成
+	// 一步一步的跳动。
+	discRot *ui.Animated
 	// drawerOpenKey 记住当前抽屉，drawerEnterAt 是入场起始帧的时间戳：
 	// 同一帧里框架可能把视图重建多趟（点击的 build pass），只有最后一趟会
 	// 被采样；用时间戳把入场钉在「这一刻」，避免第二趟把起始 pose 覆盖成 0

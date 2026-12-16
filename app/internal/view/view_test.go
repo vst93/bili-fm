@@ -415,9 +415,9 @@ func TestDiscAdvance(t *testing.T) {
 	if got := discAdvance(0.5, 0.5, 1); got != wantNormal {
 		t.Errorf("正常播放 = %v, want %v（匀速）", got, wantNormal)
 	}
-	// 倍速：位置涨得跟挂钟 × speed 一致，仍是匀速、不算 seek。
-	if got := discAdvance(0.5, 1.0, 2); got != wantNormal {
-		t.Errorf("2x 正常播放 = %v, want %v", got, wantNormal)
+	// 倍速：位置涨得跟挂钟 × speed 一致，仍是匀速、不算 seek；唱片按倍速转。
+	if got := discAdvance(0.5, 1.0, 2); got != wantNormal*2 {
+		t.Errorf("2x 正常播放 = %v, want %v", got, wantNormal*2)
 	}
 	// 快进：明显的正增量（比正常多）。
 	fwd := discAdvance(0.016, 30, 1)

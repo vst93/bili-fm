@@ -34,5 +34,7 @@ tool github.com/egoist/mygo/cmd/mygo
 // macOS fast-rate、macOS fast-start）按 1.0 架构重建，提交 1af2f91d。
 // bili.10 另加两处滚轮补丁：滚轮滑行按 Key 找回的容器必须已布局、指针下面
 // 什么都还没布局时滑行等下一趟；virtual.setRowPlace 不再夹掉负偏移（触摸板
-// 上滚）。见 MYGO_PATCHES.md 的 2026-12-15 一节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.10
+// 上滚）。bili.11 补每帧重建下的按压身份保持（滑轨松手后不再跟鼠标）与
+// 无障碍元素按 Match 复用（Linux 不再每帧重建 GtkAccessible / 刷 GTK
+// tab list critical）。见 MYGO_PATCHES.md 的 2026-12-15 / 2026-12-16 两节。
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.11

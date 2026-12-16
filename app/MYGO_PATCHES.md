@@ -195,3 +195,24 @@ fork 另有与上游同名同提交的历史功能分支，以及 `benchmarks` /
    squash 合并后提交哈希不同，不能只用 `git cherry` / 祖先关系判断。
 4. 跑应用完整门禁、平台原生视频测试，更新应用的伪版本和本表。
 5. 不再创建按平台拆分的长期补丁分支。
+
+## 2026-12-16 bili.11：每帧重建下的按压身份与无障碍复用
+
+标签 `v1.0.0-beta.12-bili.11`（分支 `bili-fm-patches-1.0`，提交 `764fde36`）。
+
+1. **按压身份跨帧保持**（`ui/node.go`、`ui/input.go`）：0.11 即时式视图每帧
+   重建元素，原来的 compat 只在被按节点退休时记一次 Key/Label，且移动时
+   只清 `orphanPress`、不清身份；松手后下一帧又被重建出来的同 Label 元素
+   「认领」成按下态，导致滑轨松手后继续跟鼠标、按钮/抽屉拖动抽搐。现在按下
+   时记录 Key/Label，重建元素在 `setNodeKey` / `restoresPressLabel` 时每帧
+   接回按压（拖出元素外仍保持指针捕获），松手/新按下时统一清掉身份。无
+   Key/Label 的元素仍退回按指针命中接管。回归：应用侧
+   `TestAppearanceSliderStopsAfterRelease`，框架侧原有 press/rebuild 测试。
+2. **无障碍元素按 Match 复用**（`internal/platform/access.go`、`ui/access.go`、
+   `internal/linux/surface_access.go`）：每帧重建的节点 ID 每帧都变，Linux
+   原来每帧重建整棵 GtkAccessible 对象树；带 `RoleTabList` 的抽屉表头每帧
+   触发 GTK 的 `gtk_widget_get_parent` critical（打开列表时刷屏），同时造成
+   明显卡顿。`AccessNode.Match` 由父节点 Match + role + Key/Label + 同身份
+   兄弟序号哈希出稳定身份；Linux 端按 Match 复用元素，只在下一位兄弟变化时
+   才调 `gtk_accessible_set_accessible_parent`，焦点对象未变时不重复上报。
+   回归：`ui/access_retained_test.go` 的 `TestAccessMatchStableAcrossRebuilds`。
