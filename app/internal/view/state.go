@@ -736,22 +736,21 @@ type App struct {
 	loopSweepArmed  bool
 	playlistMoves   map[string]playlistMove
 	playlistMoveTab string
-	hovers          map[string]*ui.Signal[bool]
-	presses         map[string]*ui.Signal[bool]
-	hoverFns        map[string]func(bool)
-	pressFns        map[string]func(bool)
-	animKeys        map[ui.Element]string
-	anims           map[string]*ui.Animated
-	animsColor      map[string]*ui.AnimatedColor
-	elAnims         map[elAnimKey]*ui.Animated
-	elAnimsColor    map[elAnimKey]*ui.AnimatedColor
-	elPoses         map[elAnimKey]*ui.Animated
-	paintAnims      map[elAnimKey]*ui.Animated
-	paintColors     map[elAnimKey]*ui.AnimatedColor
-	sliders         map[string]*sliderBridge
-	loops           map[string]*ui.Animated
-	pointers        map[string]*pointerPos
-	hoverKeys       map[ui.Element]string
+	// interactions 是悬停 / 按下信号与它们的写入处理器（按 key 跨帧复用，
+	// 见 App.interactionSig）。
+	interactions map[interactionKey]*interactionEntry
+	animKeys     map[ui.Element]string
+	anims        map[string]*ui.Animated
+	animsColor   map[string]*ui.AnimatedColor
+	elAnims      map[elAnimKey]*ui.Animated
+	elAnimsColor map[elAnimKey]*ui.AnimatedColor
+	elPoses      map[elAnimKey]*ui.Animated
+	paintAnims   map[elAnimKey]*ui.Animated
+	paintColors  map[elAnimKey]*ui.AnimatedColor
+	sliders      map[string]*sliderBridge
+	loops        map[string]*ui.Animated
+	pointers     map[string]*pointerPos
+	hoverKeys    map[ui.Element]string
 	// keySeq 给同一 key 字符串建出的多个元素编号（一排按钮共用一句
 	// elHovered 时，悬停信号不能共用）。
 	keySeq    map[string]int

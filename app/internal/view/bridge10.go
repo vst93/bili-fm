@@ -74,33 +74,39 @@ func (a *App) Update(fn func()) {
 // interactionSig 返回按 key 跨帧存活的 bool 信号与写入它的处理器。
 // 处理器按 key 缓存复用：视图每帧重建，每帧新造闭包会让几十颗按钮每帧
 // 各多分配两三个闭包（实测视频窗一帧 600+ 次分配）。
-func (a *App) interactionSig(m *map[string]*ui.Signal[bool], fm *map[string]func(bool), key string) (*ui.Signal[bool], func(bool)) {
+func (a *App) interactionSig(kind byte, key string) (*ui.Signal[bool], func(bool)) {
+	k := interactionKey{kind: kind, key: key}
 	a.bridgeMu.Lock()
 	defer a.bridgeMu.Unlock()
-	if *m == nil {
-		*m = map[string]*ui.Signal[bool]{}
+	if a.interactions == nil {
+		a.interactions = map[interactionKey]*interactionEntry{}
 	}
-	s := (*m)[key]
-	if s == nil {
-		s = ui.NewSignal(false)
-		(*m)[key] = s
-	}
-	if *fm == nil {
-		*fm = map[string]func(bool){}
-	}
-	fn := (*fm)[key]
-	if fn == nil {
-		sig := s
+	e := a.interactions[k]
+	if e == nil {
+		s := ui.NewSignal(false)
 		app := a
-		fn = func(in bool) {
-			if sig.Peek() != in {
-				sig.Set(in)
+		e = &interactionEntry{sig: s, fn: func(in bool) {
+			if s.Peek() != in {
+				s.Set(in)
 				app.requestRebuild()
 			}
-		}
-		(*fm)[key] = fn
+		}}
+		a.interactions[k] = e
 	}
-	return s, fn
+	return e.sig, e.fn
+}
+
+// interactionKey 是悬停 / 按下信号表的键：kind 区分悬停（'h'）与按下（'p'）。
+// 用结构体而不是 "h:"+key 拼接 —— 后者每次调用都新建一个字符串，一帧里上百
+// 次 hovered/pressed 就是上百个分配。
+type interactionKey struct {
+	kind byte
+	key  string
+}
+
+type interactionEntry struct {
+	sig *ui.Signal[bool]
+	fn  func(bool)
 }
 
 // beginFrame 清掉本帧的元素→key 注册（元素每帧重建）。
@@ -192,7 +198,7 @@ func (a *App) animKeyOf(el ui.Element) string {
 // 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
 func (a *App) hovered(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.hoverKeys, el, key)
-	s, fn := a.interactionSig(&a.hovers, &a.hoverFns, "h:"+key)
+	s, fn := a.interactionSig('h', key)
 	// 每次构建都挂：同帧多次构建时活下来的是最后一次，只挂第一次那个
 	// 元素的 handler 会随它一起被丢掉。
 	el.OnHover(fn)
@@ -203,7 +209,7 @@ func (a *App) hovered(el ui.Element, key string) bool {
 // pressed 读元素 el 的按下态（原 el.Pressed()）。
 func (a *App) pressed(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.pressKeys, el, key)
-	s, fn := a.interactionSig(&a.presses, &a.pressFns, "p:"+key)
+	s, fn := a.interactionSig('p', key)
 	// 同 hovered：按下/松开的 handler 每次构建都挂到这一帧的元素上。
 	el.OnPress(fn)
 	return s.Peek()
