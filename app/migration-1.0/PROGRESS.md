@@ -962,3 +962,9 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   弹窗入场、转圈指示器/骨架屏/均衡器都改为 paint-only（LivePose/LiveOpacity/
   Dynamic/Effect+Repaint），不再触发整棵主窗重建；视频窗控件收起后播放中
   也不再重建。
+
+## 2026-12-16 组件化第二轮
+
+- `animatePose` 用持久姿势动画 + `style.Dynamic`，姿势动画不再重建整窗；补
+  `needFrames` 对 `elAnims`/`elAnimsColor` 的检查；多窗口 `App.contexts`；
+  组件化约定写入 `AGENT.md`。全量测试通过。

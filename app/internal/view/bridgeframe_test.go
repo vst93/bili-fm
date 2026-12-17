@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -90,5 +91,48 @@ func TestPaintOnlyAnimationDoesNotRebuildShell(t *testing.T) {
 	}
 	if builds != first {
 		t.Errorf("paint-only 动画期间整棵视图被重建了：%d -> %d 次", first, builds)
+	}
+}
+
+// TestAnimatePoseDoesNotRebuildShell 钉住姿势动画（按钮按压/悬停上浮）走
+// style.Dynamic 跟随动画值：动画期间只重绘，不重建整棵视图。
+func TestAnimatePoseDoesNotRebuildShell(t *testing.T) {
+	owner := NewApp(func() {})
+	owner.Win = &mygo.Window{}
+	target := float32(1)
+	builds := 0
+	tt := ui.NewTester(func() {
+		PerFrameBodyOwner(owner, func() {
+			builds++
+			b := ui.Box().Style(style.Width(10), style.Height(10))
+			owner.animatePose(b, "test-pose", style.Transform{Scale: target}, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear})
+		})
+	}, 100, 100)
+	tt.Frame()
+	before := builds
+	owner.contexts[0].Post(func() { target = 0.5 })
+	tt.Frame()
+	started := builds
+	if started == before {
+		t.Fatal("Post 之后没有重建")
+	}
+	owner.bridgeMu.Lock()
+	var pose *ui.Animated
+	for k, v := range owner.elPoses {
+		if k.sub == "|scale" {
+			pose = v
+		}
+	}
+	owner.bridgeMu.Unlock()
+	if pose == nil {
+		t.Fatal("没有创建姿势动画值")
+	}
+	start := pose.Peek()
+	tt.Advance(60 * time.Millisecond)
+	if pose.Peek() >= start {
+		t.Fatalf("姿势动画没有推进：%v -> %v", start, pose.Peek())
+	}
+	if builds != started {
+		t.Errorf("姿势动画期间整棵视图被重建：%d -> %d 次", started, builds)
 	}
 }

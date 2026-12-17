@@ -462,3 +462,47 @@
 - 修复 3 项差异：① 禁用态 opacity 从 0.5 对齐到 0.42（`disabledDim` 抵消框架减半）；② 滑块 scale 从瞬时改为 100ms ease 过渡（`AnimateTo`）；③ 滑块高光 alpha 亮色 0.86→0.98、深色 0.78→0.90。
 - 已知未对齐：Seek bubble 在触摸设备（`@media (hover:none), (pointer:coarse)`）原版 `display:none`，mygo 无法检测指针类型。
 - volume thumb 圆心 1px 偏移（原版 `margin-top:-5px`）在 mygo 中已修正为居中，不回退。
+
+## mygo 1.0 组件化 / 迁移桥约定（2026-12 沉淀）
+
+1.0 是保留式信号引擎；本应用状态仍大量存在 `App` 的普通字段里，所以主窗 /
+视频窗 / 字幕窗通过 `internal/view/bridge10.go` 的每帧重建桥兼容 0.11 的
+「改字段 → 下一帧可见」语义。组件化优化的目标不是一次重写全部业务状态，而是
+把**高频动画 / 指示器 / 弹窗**从整树重建改成 1.0 的局部更新，并把这条边界
+固定下来：
+
+- **持久动画值挂在 `App` 上**：`anims` / `animsColor`（body 里读值的动画，
+  会进 `needFrames`）、`elAnims` / `elAnimsColor`（带元素 Key 的颜色/数值）、
+  `elPoses`（`animatePose` 的缩放/位移，用 `style.Dynamic` 跟随，不进
+  `needFrames`）。**绝不在 body 里每帧 `ui.NewAnimated`**——那会每帧从当前
+  目标重启动画（唱片曾因此一格一格跳）。
+- **只改绘制值的动画走 paint-only**：用 `ui.LivePose(ui.AnimatedPose{…})`、
+  `ui.LiveOpacity(anim 或 func() float32)`、`style.Dynamic(func() style.Attr)`、
+  `style.ScaleY(func() float32)`，或 `Draw(Peek)` + `ui.Effect(phase.Get;
+  el.Repaint())`。它们不进 `needFrames`，框架的 `ui.FrameBuildWork()` 也不
+  把它们算作重建理由——中间帧只重绘，不重建整棵树。稳态要撤掉恒等变换
+  （`style.Dynamic` 返回 `style.Of()`），否则圆角裁剪会升级成 GPU 遮罩。
+- **循环动画（转圈 / 骨架屏 / 均衡器）不再触发整窗重建**：`loop()` 返回
+  App 级循环值，消费者用 Live/Dynamic/Effect+Repaint；`needFrames` 不因存在
+  loop 而返回 true；不再使用的 loop 由 `scheduleLoopSweep` 在帧后停掉。
+- **body 里读值的动画必须能被 `needFrames` 看见**：新增动画值如果是在 body
+  里读成普通 float/color 再拼 style，必须存进 `anims` / `elAnims` 等被
+  `needFrames` 检查的 map，否则真实窗口（owner.Win != nil）会在第一帧后停住
+  不更新（无头测试 owner.Win == nil 每帧重建，测不出来）。用 dummy
+  `owner.Win = &mygo.Window{}` 的测试验证「paint-only 动画期间 builds 不涨」。
+- **共用 App 的多窗口**：主窗与桌面字幕窗共用同一个 `*view.App`，上下文记在
+  `App.contexts`；`App.Update(fn)` 只在第一个（主窗）上下文跑 `fn`，其余
+  窗口只 `Post(func(){})` 唤醒，别再用单个 `mainContext`。
+- **输入/交互桥**：悬停/按下信号按调用点 key + 元素 `Key`（`AnimKey`）缓存，
+  事件处理器闭包按 key 复用；元素重建时由 fork 的 rebuildCompat 按 Key/Label
+  接回按压（松手清除，拖出元素外保持捕获）。
+- **无障碍**：每帧重建的节点靠 `AccessNode.Match`（父 Match + role +
+  Key/Label + 同身份兄弟序号）稳定身份，Linux 端按 Match 复用 GtkAccessible，
+  不再每帧重建（也避免 GTK tab list 的 `gtk_widget_get_parent` critical 刷屏）。
+- **视频窗**：控件条收起（alpha==0）播放中不重建；控件可见时才续帧更新进度；
+  弹幕/全屏淡入/点击仲裁/seek 用 `framePending` 或 `Context.After` 定时唤醒。
+- **尚未组件化的高频重建点**（继续推进时的入口）：悬停/按下的 Go 侧配色与
+  阴影计算（`elHovered`/`elPressed` + `headerFade`/`playerFadeColor`，指针
+  事件仍会重建主窗一次并伴随 ~140ms 过渡重建）、播放进度心跳（500ms 整窗
+  重建，进度条/时间文本尚未信号化）、抽屉入退场布局位移（220ms）、视频窗
+  控件可见时的进度重建、滚动/虚拟列表布局（这部分按语义需要重建）。

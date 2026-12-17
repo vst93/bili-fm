@@ -18,13 +18,51 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// addContext 记下属于这个 App 的窗口上下文（主窗、桌面字幕窗共用同一个
+// App）：Update 要在其中一个跑 fn，并唤醒其余窗口，否则字幕窗开着时主窗
+// 的更新会被投到错误窗口或漏唤醒。
+func (a *App) addContext(c *ui.Context) {
+	a.bridgeMu.Lock()
+	for _, old := range a.contexts {
+		if old == c {
+			a.bridgeMu.Unlock()
+			return
+		}
+	}
+	a.contexts = append(a.contexts, c)
+	a.bridgeMu.Unlock()
+}
+
+func (a *App) removeContext(c *ui.Context) {
+	a.bridgeMu.Lock()
+	for i, old := range a.contexts {
+		if old == c {
+			a.contexts = append(a.contexts[:i], a.contexts[i+1:]...)
+			break
+		}
+	}
+	a.bridgeMu.Unlock()
+}
+
 // Update 在主线程应用变化。1.0 的 Window.Update 只请求绘制，Context.Post
-// 还会推进 WakeEpoch，恢复已经暂停的 OnFrameIdle。
+// 还会推进 WakeEpoch，恢复已经暂停的 OnFrameIdle。共用 App 的多个窗口：
+// fn 只在第一个（主窗）跑一次，其余窗口只被唤醒重建。
 func (a *App) Update(fn func()) {
-	if c := a.mainContext.Load(); c != nil {
-		c.Post(fn)
-	} else if a.Win != nil {
-		a.Win.Update(fn)
+	a.bridgeMu.Lock()
+	var cs []*ui.Context
+	if len(a.contexts) > 0 {
+		cs = append(cs, a.contexts...)
+	}
+	a.bridgeMu.Unlock()
+	if len(cs) == 0 {
+		if a.Win != nil {
+			a.Win.Update(fn)
+		}
+		return
+	}
+	cs[0].Post(fn)
+	for _, c := range cs[1:] {
+		c.Post(func() {})
 	}
 }
 
@@ -195,6 +233,16 @@ func (a *App) needFrames() bool {
 			return true
 		}
 	}
+	for _, v := range a.elAnims {
+		if !v.Settled() || v.Target() != v.Peek() {
+			return true
+		}
+	}
+	for _, v := range a.elAnimsColor {
+		if !v.Settled() {
+			return true
+		}
+	}
 	return false
 }
 
@@ -279,8 +327,8 @@ func PerFrameBodyOwner(owner *App, body func()) {
 	tick := ui.NewSignal(uint64(0))
 	if owner != nil {
 		c := ui.Current()
-		owner.mainContext.Store(c)
-		ui.OnCleanup(func() { owner.mainContext.CompareAndSwap(c, nil) })
+		owner.addContext(c)
+		ui.OnCleanup(func() { owner.removeContext(c) })
 	}
 	// lastWake 是上次重建时的「帧外唤醒」计数：输入事件、窗口更新都会加
 	// 一（ui.WakeEpoch）。初值取反，第一帧必建。
@@ -930,17 +978,41 @@ func (a *App) elAnimColor(el ui.Element, base, sub string, target style.Color, a
 	return v.Peek()
 }
 
+// elPoseAnim 返回某个元素姿势分量的持久 *ui.Animated（不进 needFrames：
+// 姿势由 style.Dynamic 直接跟动画值更新，纯绘制，不重建整窗）。
+func (a *App) elPoseAnim(el ui.Element, base, sub string, target float32, anim ui.Animation) *ui.Animated {
+	k := elAnimKey{base: base, el: a.animKeyOf(el), sub: sub}
+	a.bridgeMu.Lock()
+	if a.elPoses == nil {
+		a.elPoses = map[elAnimKey]*ui.Animated{}
+	}
+	v := a.elPoses[k]
+	if v == nil {
+		v = ui.NewAnimatedDetached(target, anim)
+		a.elPoses[k] = v
+	} else if v.Target() != target {
+		v.Animate(target, anim)
+	}
+	a.bridgeMu.Unlock()
+	return v
+}
+
 // animatePose 是原 el.AnimatePose(pose, anim)：逐字段跨帧动画后作为
-// s.Pose 应用到元素上。
+// s.Pose 应用到元素上。姿势动画用 style.Dynamic 直接跟随动画值——只重绘，
+// 不把整棵主窗卷进每帧重建。
 func (a *App) animatePose(el ui.Element, key string, target style.Transform, anim ui.Animation) {
 	// 按钮只动画纵向位移和等比缩放。静止时不挂恒等变换，保留圆角裁剪快路径。
 	if target.Scale == 0 {
 		target.Scale = 1
 	}
-	target.Scale = a.elAnimValue(el, key, "|scale", target.Scale, anim)
-	target.Y = a.elAnimValue(el, key, "|y", target.Y, anim)
-	if target.Scale == 1 && target.Y == 0 && target.X == 0 && target.Rotate == 0 {
-		return
-	}
-	el.Style(style.Pose(target))
+	sc := a.elPoseAnim(el, key, "|scale", target.Scale, anim)
+	yy := a.elPoseAnim(el, key, "|y", target.Y, anim)
+	x, rot := target.X, target.Rotate
+	el.Style(style.Dynamic(func() style.Attr {
+		s, y := sc.Get(), yy.Get()
+		if s == 1 && y == 0 && x == 0 && rot == 0 {
+			return style.Of()
+		}
+		return style.Pose(style.Transform{Scale: s, Y: y, X: x, Rotate: rot})
+	}))
 }
