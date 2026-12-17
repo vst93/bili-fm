@@ -1,7 +1,6 @@
 package view
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -10,11 +9,7 @@ import (
 // 与 a11ystate_test.go 相同的 flatten 手法：读源码去掉空白后逐字匹配。
 func flattenCover(t *testing.T) string {
 	t.Helper()
-	src, err := os.ReadFile("home.go")
-	if err != nil {
-		t.Fatalf("读 home.go 失败：%v", err)
-	}
-	return strings.Join(strings.Fields(string(src)), "")
+	return strings.Join(strings.Fields(viewSource(t, "home.go")), "")
 }
 
 // TestCoverToggleBackgroundTransition 钉住封面小开关的背景色过渡接线。

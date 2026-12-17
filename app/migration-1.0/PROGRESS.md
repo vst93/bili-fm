@@ -1031,3 +1031,5 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 - `drawer.go` / `playerbar.go` 按分区拆成 `drawer_{list,parts,danmaku}.go` 与
   `playerbar_{rim,timeline,text,popover}.go`，源码级测试走 `viewSource` 拼回。
   全量测试通过。
+- 2026-12-16：`home.go` → `home{,_nowplaying,_text}.go`；`videochrome.go` →
+  `videochrome{,_view,_helpers}.go`；测试走 `viewSource`。全量通过。

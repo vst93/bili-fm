@@ -198,11 +198,7 @@ func videoBarYFor(w int) float32 {
 // 反证：在 videochrome.go 里再写一枚自绘 SVG / 把控件条图标尺寸改回统一 16，
 // 这里变红。
 func TestVideoBarIconsFromMainSet(t *testing.T) {
-	chrome, err := os.ReadFile("videochrome.go")
-	if err != nil {
-		t.Fatalf("读 videochrome.go 失败：%v", err)
-	}
-	body := string(chrome)
+	body := viewSource(t, "videochrome.go")
 	for _, bad := range []string{"iconPark(", "<path d=", "videoIconSize", "videoPlayIconSize"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("videochrome.go 里还有控件条图标的第二套定义（%q）—— 图标应只来自主窗那套", bad)
