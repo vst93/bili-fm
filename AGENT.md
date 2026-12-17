@@ -516,6 +516,10 @@
   → 115µs / 1.1KB / 32 allocs（`BenchmarkProgressHeartbeat` vs
   `BenchmarkFullRebuildFrame`）。**注意**：心跳里所有会改变视图的写入都必须放进
   `ProgressTick` 的闭包（它前后比较这些字段），否则该重建时不会重建。
+- **全局快捷键每窗口只注册一次**（`Shell()` 里、每帧重建体之外）：`ui.Shortcut`
+  每挂一次都要新建 shortcut + 清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在
+  热点上）。回调捕获 `*App`、读调用时的字段，不需要随重建重挂；`MiniShell` 共用
+  同一组（别在 `shellBody`/`MiniShell` 里再调 `a.shortcuts`）。
 - **尚未组件化的高频重建点**（继续推进时的入口）：滚动 / 虚拟列表布局（按语义
   需要重建）。滑块悬停时间气泡（`sliderBridge.px` + `style.Dynamic` +
   `numericTextFunc`）、抽屉入退场/拖拽回弹（`drawerAnim` + `style.Dynamic` +
