@@ -72,7 +72,6 @@ func (a *App) MiniShell() {
 	t := a.Theme
 	c.SetTheme(t.uiTheme())
 	a.drainToasts()
-	a.shortcuts(c.Root())
 	c.Root().Style(s.Background(s.Transparent))
 
 	// 背景：145° 线性渐变 + 左上偏蓝 / 右下偏绿两条径向光晕

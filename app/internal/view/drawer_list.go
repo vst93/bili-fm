@@ -2,6 +2,7 @@ package view
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -862,7 +863,6 @@ func (a *App) renderCard(spec cardSpec) {
 	box.Ref(&ref)
 	a.cardRects[spec.Key] = ref
 	box = box.Style(style.Grow(1), style.Basis(0), style.Radius(12), style.Overflow(style.Clip))
-	t := a.Theme
 	// 原版抽屉卡片（globals.css 的 [role=button][class*=bg-content]）：
 	// 圆角 12、半透明填充（近似玻璃底）、封面通栏（.img-container 高 100）、
 	// 页脚另有一层浅底。
@@ -899,10 +899,10 @@ func (a *App) renderCard(spec cardSpec) {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	pressed := elPressed(box, "drawer.go:2139") && !locked
 	switch {
-	case t.Mode == "dark" && pressed:
+	case a.Theme.Mode == "dark" && pressed:
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Style(style.Background(t.GlassActive), style.BorderWidth(pick[float32](spec.Active, 2, 1)), style.BorderColor(t.Blue))
+		box.Style(style.Background(a.Theme.GlassActive), style.BorderWidth(pick[float32](spec.Active, 2, 1)), style.BorderColor(a.Theme.Blue))
 	case pressed:
 		pp := cardPressPaintFor()
 		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
@@ -922,7 +922,7 @@ func (a *App) renderCard(spec cardSpec) {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Style(style.Background(t.Blue.Alpha(0.22)), style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")), style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}))
+		box.Style(style.Background(a.Theme.Blue.Alpha(0.22)), style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")), style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}))
 	default:
 		// 常态与悬停态用**同一条**规则按 hoverK 插值：原版
 		// `transition: border-color .16s ease, box-shadow .16s ease`
@@ -942,11 +942,13 @@ func (a *App) renderCard(spec cardSpec) {
 			// 悬停底色/描边/投影的过渡用 style.Dynamic 跟持久动画值：只重绘，
 			// 不重建整窗。
 			kAnim := a.paintAnim(box, "card-hover", "", pick(hovered, float32(1), float32(0)), anim)
+			// 闭包里读 a.Theme（不捕获 t 那份 400 字节的值拷贝）：捕获 t 会让
+			// 每张卡每帧把它复制到堆上（Theme 400 字节 × 一屏十几张）。
 			box.Style(style.Dynamic(func() style.Attr {
-				return cardHoverAttrs(t, kAnim.Get())
+				return cardHoverAttrs(a.Theme, kAnim.Get())
 			}))
 		} else {
-			box.Style(cardHoverAttrs(t, 0))
+			box.Style(cardHoverAttrs(a.Theme, 0))
 		}
 	}
 	// 悬停「抬起」：原版是 transform: translateY(-3px)，时长收到 30ms。
@@ -992,8 +994,8 @@ func (a *App) renderCard(spec cardSpec) {
 		// 卡片的圆角 clip 不再走遮罩路径，若这里仍是方 clip，封面四角就会溢出
 		// 卡片圆边（用户 2026-10 报的回归）。改成圆角 clip 后，封面由自己的
 		// （最内层）clip 圆掉，与卡片 12px 圆角逐像素重合。
-		// TODO(mygo 1.0): .Background(t.CoverPlaceholder()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(style.Width(style.Fill), style.Height(100), style.NoShrink(true), style.Background(t.CoverPlaceholder()), style.Overflow(style.Clip), style.Radius(12, 12, 0, 0)).Children(func() {
+		// TODO(mygo 1.0): .Background(a.Theme.CoverPlaceholder()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(style.Fill), style.Height(100), style.NoShrink(true), style.Background(a.Theme.CoverPlaceholder()), style.Overflow(style.Clip), style.Radius(12, 12, 0, 0)).Children(func() {
 			bmp := a.Images.Get(spec.Cover, imagecache.WidthCard)
 			if !spec.Lazy {
 				bmp = a.Images.Bitmap(spec.Cover, imagecache.WidthCard)
@@ -1001,7 +1003,7 @@ func (a *App) renderCard(spec cardSpec) {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if bmp != nil {
 				ui.Image(bmp).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
-			} else if ph := placeholderCoverFor(t); ph != nil {
+			} else if ph := placeholderCoverFor(a.Theme); ph != nil {
 				// 原版 ListCard 的 RetryImg 是 `src={src || fallbackSrc}`：空封面
 				// 也画 /cover.png（原版数据结构里 cover 可以是 ""，首帧未填充的
 				// 卡片就是这种）。所以这里不再按 `spec.Cover != ""` 分岔，一律铺
@@ -1028,9 +1030,9 @@ func (a *App) renderCard(spec cardSpec) {
 		// 页脚（原版 [data-slot=footer]）：px-2 py-1，白 .22 洗色 + 顶部一线
 		// 分隔（白 .18），悬停时洗色涨到 .36。标题与 meta 行都按原版的行盒
 		// （text-small 14/20、text-xs 12/16）压回原版高度。
-		// TODO(mygo 1.0): .Background(t.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Background(a.Theme.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .InsetShadow(style.Hex("#ffffff").Alpha(0.18)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(4, 8), style.Background(t.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.18), Inset: true})).
+		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(4, 8), style.Background(a.Theme.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.18), Inset: true})).
 			Children(func() {
 				th, tsh := textLineBox(14, textSmLH)
 				// 原版标题：text-small（14）/ bold / 单行截断。
@@ -1062,16 +1064,16 @@ func (a *App) renderCard(spec cardSpec) {
 						// TODO(mygo 1.0): .Height(th) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Padding(badgeShift) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(spec.Badge).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")), style.Height(th), style.SingleLine(true), style.Padding(badgeShift, 4, 0, 4), style.Radius(cardTitleBadgeRadius), style.Background(style.Hex("#f87171")), style.Margin(0, 4, 0, 0), style.NoShrink(true))
-						// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): .TextColor(a.Theme.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Height(th) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Padding(tsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(spec.Title).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(t.Ink), style.SingleLine(true), style.Height(th), style.Padding(tsh, 0, 0, 0), style.Grow(1), style.MinWidth(0)).Tooltip(spec.Title)
+						ui.Text(spec.Title).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(a.Theme.Ink), style.SingleLine(true), style.Height(th), style.Padding(tsh, 0, 0, 0), style.Grow(1), style.MinWidth(0)).Tooltip(spec.Title)
 					})
 				} else {
-					// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .TextColor(a.Theme.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					// TODO(mygo 1.0): .Height(th) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					// TODO(mygo 1.0): .Padding(tsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(spec.Title).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(t.Ink), style.SingleLine(true), style.Height(th), style.Padding(tsh, 0, 0, 0)).Tooltip(spec.Title)
+					ui.Text(spec.Title).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(a.Theme.Ink), style.SingleLine(true), style.Height(th), style.Padding(tsh, 0, 0, 0)).Tooltip(spec.Title)
 				}
 				ui.Box().Style(style.Width(style.Fill), style.Margin(4, 0, 0, 0)).Children(func() {
 					a.cardMeta(spec.Key, spec.Fields[:spec.NFields])
@@ -1185,6 +1187,15 @@ func (a *App) cardMeta(key string, fields []cardField) {
 // pubdateFit 在发布时间形态阶梯里挑第一个**实测宽度**放得下的形态
 // （原版 PubDateField 的降级）。avail 是该列的可用文本宽。
 func pubdateFit(value string, avail float32, now time.Time) string {
+	// 快路径：绝大多数卡片里是短形态（09-11 / 昨天 / 3天前），没有阶梯可挑。
+	// 直接判形态，省掉 pubdateCandidates 的切片分配与解析（每张卡每帧一次）。
+	// 判据与 pubdateCandidates 的快路径一致，外加「没有首尾空白」（那里会
+	// TrimSpace，带空白的值要走常规路径才对得上）。
+	if len(value) != 10 || value[4] != '-' || value[7] != '-' {
+		if strings.TrimSpace(value) == value {
+			return value
+		}
+	}
 	cands := pubdateCandidates(value, now)
 	if len(cands) <= 1 {
 		return value

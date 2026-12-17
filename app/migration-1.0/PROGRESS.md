@@ -1039,3 +1039,4 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   115µs/1.1KB/32 allocs。全量 1774 项通过。
 - 2026-12-16：交互信号表改结构体键（`App.interactions`），drawer 稳态帧 2692 → 2518 allocs。全量通过。
 - 2026-12-16：`state.go` → `state{,_methods,_util}.go`；`flattenCode` / 源码级测试按前缀拼回。
+- 2026-12-17：抽屉稳态帧分配：`shortcuts` 移到每帧重建之外、`renderCard` 不捕获 Theme 值、`pubdateFit` 加快路径。2518 → 2457 allocs。

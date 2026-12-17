@@ -31,6 +31,10 @@ func (a *App) Shell() {
 	// 唱片跟着进度版本信号转：引擎心跳不再整窗重建（见 progresslive.go），
 	// 目标角改由这个 Watch 往前推（视图构建体之外注册一次）。
 	a.watchProgressForDisc()
+	// 全局快捷键在每帧重建体**之外**注册一次：每帧重挂要新建十来个 shortcut
+	// 与清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在热点上）。回调闭包捕获
+	// 的是 *App、读的是调用时的字段，注册一次即可（迷你模式共用同一组）。
+	a.shortcuts(ui.Current().Root())
 	PerFrameBodyFor(a, a.shellBody)
 }
 
@@ -106,7 +110,6 @@ func (a *App) shellBody() {
 	t := a.Theme
 	c.SetTheme(t.uiTheme())
 	a.drainToasts()
-	a.shortcuts(c.Root())
 	c.Root().Style(style.Background(style.Transparent))
 
 	// 背景：时段渐变 + 方向光晕 / 时段光罩（#root::before/::after 一块烘图）
