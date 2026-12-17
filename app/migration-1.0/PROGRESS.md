@@ -1013,3 +1013,7 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 - 抽屉入退场与拖拽回弹改为 paint-only（`drawerAnim` + `style.Dynamic` +
   Effect 镜像），不再逐帧重建整窗。全量测试通过（`TestPlayerRimPathConicCost`
   为单核计时噪声，单跑通过）。
+
+## 2026-12-16 组件化第十一轮
+
+- 视频窗控件条可见时播放进度按 250ms 节拍唤醒重建，不再逐帧重建。全量测试通过。
