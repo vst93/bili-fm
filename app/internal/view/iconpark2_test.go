@@ -281,10 +281,7 @@ func TestIconParkSecondBatchWiring(t *testing.T) {
 		{"modal.go", "ui.Icon(iconCloseSmall)", "登录面板关闭用 CloseSmall"},
 	}
 	for _, c := range cases {
-		src, err := os.ReadFile(c.file)
-		if err != nil {
-			t.Fatalf("读 %s 失败：%v", c.file, err)
-		}
+		src := []byte(viewSource(t, c.file))
 		if !bytes.Contains(src, []byte(c.want)) {
 			t.Errorf("%s 没接上 %q（%s）", c.file, c.want, c.why)
 		}

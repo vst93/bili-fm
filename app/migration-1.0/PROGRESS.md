@@ -1025,3 +1025,9 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 ## 2026-12-16 组件化第十三轮
 
 - `cardRects` 帧后清扫旧卡片键。全量测试通过。
+
+## 2026-12-16 拆分大文件
+
+- `drawer.go` / `playerbar.go` 按分区拆成 `drawer_{list,parts,danmaku}.go` 与
+  `playerbar_{rim,timeline,text,popover}.go`，源码级测试走 `viewSource` 拼回。
+  全量测试通过。

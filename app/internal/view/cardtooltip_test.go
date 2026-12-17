@@ -2,7 +2,6 @@ package view
 
 import (
 	"bytes"
-	"os"
 	"testing"
 )
 
@@ -15,10 +14,7 @@ import (
 // 时钟，所以这里退一步：在源码里确认 .Tooltip() 真的接在标题和 meta 行的
 // 作者/发布时间上——写了常量没接等于没写。
 func TestCardTooltips(t *testing.T) {
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 
 	// 卡片标题：原版 <b title={title}>，截断时悬浮显示完整标题。
 	// renderCard 里两处 ui.Text(c, spec.Title) 都要接 Tooltip。

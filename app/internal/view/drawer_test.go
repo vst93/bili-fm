@@ -3,7 +3,6 @@ package view
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -516,10 +515,7 @@ func TestCardTitleBadge(t *testing.T) {
 	// （用户 2026-11-11 报「标签文字没有上下居中」）。现在按**这段文字自己的**
 	// 自然行盒算 half-leading（见 cardfooter_test.go 的
 	// TestCardTitleBadgeTextCentered，逐像素量上/下留白相等）。
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	if !bytes.Contains(src, []byte("Padding(badgeShift, 4, 0, 4)")) {
 		t.Error("标题前胶囊没按文字自身的行盒做垂直居中（找不到 Padding(badgeShift, 4, 0, 4)）")
 	}

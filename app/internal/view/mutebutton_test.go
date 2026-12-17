@@ -3,7 +3,6 @@ package view
 import (
 	"bytes"
 	"image"
-	"os"
 	"strings"
 	"testing"
 
@@ -144,10 +143,7 @@ func TestPlayerMuteSurfaceWired(t *testing.T) {
 // 真接在静音键那一串上（写了常量没接等于没写），并断言主窗音量键**没有**被误接
 // （它是弹出层开关，原版是 `aria-expanded` 语义而非 `aria-pressed`）。
 func TestPlayerMuteCheckedWired(t *testing.T) {
-	src, err := os.ReadFile("playerbar.go")
-	if err != nil {
-		t.Fatalf("读 playerbar.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "playerbar.go"))
 
 	// 静音键：Label/Tooltip 后面紧跟 Checked(muted)。把源码里的空白全部去掉后逐字
 	// 匹配整条链，避免只搜到别处的 Checked(...)。RoleToggleButton 是原版隐式

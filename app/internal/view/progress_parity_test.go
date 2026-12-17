@@ -63,11 +63,7 @@ func TestProgressUsesThumbScaleAnimationAndDisabledOpacity(t *testing.T) {
 		t.Error("progress 函数中缺少禁用态 opacity 设置")
 	}
 
-	miniBodySrc, err := os.ReadFile("playerbar.go")
-	if err != nil {
-		t.Fatalf("读取 playerbar.go 失败: %v", err)
-	}
-	src = string(miniBodySrc)
+	src = viewSource(t, "playerbar.go")
 	miniStart := strings.Index(src, "func (a *App) miniProgress(")
 	if miniStart < 0 {
 		t.Fatal("找不到 miniProgress 函数")
@@ -101,11 +97,7 @@ func TestRangePaintHasThumbScaleField(t *testing.T) {
 }
 
 func TestTimelinePassesThumbScale(t *testing.T) {
-	body, err := os.ReadFile("playerbar.go")
-	if err != nil {
-		t.Fatalf("读取 playerbar.go 失败: %v", err)
-	}
-	src := string(body)
+	src := viewSource(t, "playerbar.go")
 	idx := strings.Index(src, "func paintTimeline(")
 	if idx < 0 {
 		t.Fatal("找不到 paintTimeline 函数")

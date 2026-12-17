@@ -929,7 +929,7 @@ func TestPlayerChromaticFringe(t *testing.T) {
 		t.Errorf("色散边 alpha 被钳成 255（满不透明）：这正是「按钮上下边实色线条」的根因")
 	}
 	// 源码链：ui.RGBA 的 alpha 是 0..1，用 Hex(...).Alpha(小数) 才不会踩坑。
-	flat := flattenNoComments(t, "playerbar.go")
+	flat := flattenNoComments(t, "playerbar_rim.go")
 	if strings.Contains(flat, "ui.RGBA(255,250,240,128)") || strings.Contains(flat, "ui.RGBA(200,220,240,51)") {
 		t.Error("色散边仍在用 ui.RGBA 传字节 alpha（会被 alphaByte 钳成 255）")
 	}

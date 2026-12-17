@@ -3,7 +3,6 @@ package view
 import (
 	"bytes"
 	"image"
-	"os"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
@@ -152,10 +151,7 @@ func TestSkeletonTriggerScope(t *testing.T) {
 // 骨架屏（写了纯函数没接上等于没写），并确认骨架容器标了装饰态（原版
 // .list-skeleton-grid 的 aria-hidden="true"，mygo 用等价的 RoleNone）。
 func TestSkeletonTriggerWiredInSource(t *testing.T) {
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	flat := bytes.Join(bytes.Fields(src), []byte(" "))
 	for _, want := range [][]byte{
 		[]byte("if skeletonFor(a.Drawer) { a.skeletonGrid() }"),

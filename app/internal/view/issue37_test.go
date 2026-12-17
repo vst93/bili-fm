@@ -280,10 +280,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 // 悬停时闪一下，用户看不出自己在哪个位置、也判断不了「到底了没有」。
 // 只对这两种长列表开；短列表（合集胶囊、UP 空间）保持原版的悬停行为。
 func TestLongListsKeepScrollbars(t *testing.T) {
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败: %v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	code := string(src)
 	// 卡片网格的列表链上必须有 KeepScrollbars(true)（1.0 里列表经 listRows
 	// 桥构建，直接对返回的列表元素调用）。

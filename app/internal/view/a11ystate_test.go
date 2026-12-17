@@ -2,6 +2,7 @@ package view
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,11 +13,31 @@ import (
 // 断言只能落在源码链上。
 func flatten(t *testing.T, path string) string {
 	t.Helper()
+	return strings.Join(strings.Fields(viewSource(t, path)), "")
+}
+
+// viewSource 读视图源文件。拆分后的大文件（drawer*.go 等）按前缀拼回整份，
+// 源码级契约测试继续按原文件名读。
+func viewSource(t *testing.T, path string) string {
+	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("读 %s 失败：%v", path, err)
 	}
-	return strings.Join(strings.Fields(string(src)), "")
+	if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+		stem := strings.TrimSuffix(path, ".go")
+		parts, _ := filepath.Glob(stem + "_*.go")
+		for _, part := range parts {
+			if strings.HasSuffix(part, "_test.go") || part == "playerbar_shared.go" {
+				continue
+			}
+			b, err := os.ReadFile(part)
+			if err == nil {
+				src = append(src, b...)
+			}
+		}
+	}
+	return string(src)
 }
 
 // TestPlayerBarA11yStatesWired 钉住播放栏各键的无障碍状态接线，逐条对齐原版
@@ -221,7 +242,7 @@ func TestSettingsMenuA11yWired(t *testing.T) {
 // 若注释里恰好出现待匹配的代码片段就会误判，所以跨行的契约断言用它。
 func flattenNoComments(t *testing.T, path string) string {
 	t.Helper()
-	return strings.Join(strings.Fields(stripGoComments(flattenRaw(t, path))), "")
+	return strings.Join(strings.Fields(stripGoComments(viewSource(t, path))), "")
 }
 
 func flattenRaw(t *testing.T, path string) string {

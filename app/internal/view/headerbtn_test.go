@@ -2,7 +2,6 @@ package view
 
 import (
 	"bytes"
-	"os"
 	"testing"
 	"time"
 
@@ -94,10 +93,7 @@ func TestPartsAddAllTooltip(t *testing.T) {
 	if partsAddAllTip != "将全部选集添加到播放列表" {
 		t.Errorf("partsAddAllTip = %q", partsAddAllTip)
 	}
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	if !bytes.Contains(src, []byte(".Tooltip(partsAddAllTip)")) {
 		t.Error("「全部添加」键没接上 partsAddAllTip")
 	}
