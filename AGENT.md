@@ -506,10 +506,10 @@
   （`localWake`，`OnFrameIdle` 一起比较）。卡片光晕等跟随指针的绘制用
   `Draw(Peek)` + `Effect(Repaint)`，不要靠整窗重建。
 - **尚未组件化的高频重建点**（继续推进时的入口）：播放进度心跳（500ms 整窗
-  重建，进度条/时间文本尚未信号化）、抽屉入退场布局位移（220ms）、视频窗
-  控件可见时的进度重建、滚动/虚拟列表布局（按语义需要重建）。滑块悬停时间
-  气泡已改为信号驱动（`sliderBridge.px` + `style.Dynamic` + `numericTextFunc`，
-  指针移动只重绘气泡）。
+  重建，进度条/时间文本尚未信号化）、视频窗控件可见时的进度重建、滚动/
+  虚拟列表布局（按语义需要重建）。滑块悬停时间气泡（`sliderBridge.px` +
+  `style.Dynamic` + `numericTextFunc`）与抽屉入退场/拖拽回弹（`drawerAnim` +
+  `style.Dynamic` + Effect 镜像）已改为信号/paint-only，只布局重绘不重建。
   其余 body 内读值的动画（标题栏/迷你窗/导航/顶部工具/表头/tab/视频键/
   播放栏/卡片/播放列表行/封面投影/分区搜索框/头像玻璃罩/时间气泡/删除键/
   toast/音量弹层/滑块缩放/环境光/时段光场）均已改为 `paintColors`/`elPoses` +

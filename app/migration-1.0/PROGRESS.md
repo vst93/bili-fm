@@ -1007,3 +1007,9 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 
 - 进度条悬停时间气泡改为信号驱动（指针移动只重绘）；滑块桥指针移动不再触发
   整窗重建。全量测试通过。
+
+## 2026-12-16 组件化第十轮
+
+- 抽屉入退场与拖拽回弹改为 paint-only（`drawerAnim` + `style.Dynamic` +
+  Effect 镜像），不再逐帧重建整窗。全量测试通过（`TestPlayerRimPathConicCost`
+  为单核计时噪声，单跑通过）。

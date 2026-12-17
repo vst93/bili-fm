@@ -209,6 +209,10 @@ func (a *App) drawer() {
 			// 之前，省掉最后一帧的整窗重绘。
 			a.drawerShown, a.drawerClosing = "", false
 			a.drawerOpenKey = ""
+			if a.drawerExitTimer != nil {
+				a.drawerExitTimer()
+				a.drawerExitTimer = nil
+			}
 			if a.drawerOffset == nil {
 				a.drawerOffset = ui.NewSignal(ui.Point{})
 			}
@@ -249,22 +253,49 @@ func (a *App) drawer() {
 		a.drawerSlide = ui.NewAnimatedDetached(0, ui.Smooth)
 	}
 	moving := !startAt.IsZero() && c.Now().Sub(startAt) < drawerIn
-	offset, animating := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
-	a.framePending = a.framePending || animating
-	var slideY float32
-	if a.drawerSlideBusy && a.drawerSlide != nil {
-		slideY = a.drawerSlide.Peek()
-		if !a.drawerSlide.Settled() {
-			a.framePending = true
-		}
-		offset += slideY
-	} else if a.drawerOffset != nil {
-		offset += a.drawerOffset.Peek().Y
+	// 入退场位移：持久动画值按时间戳起跳（easeOutCubic = ui.EaseOut），
+	// 面板 Bottom 与遮罩不透明度用 style.Dynamic 跟随它和拖拽信号，
+	// 220ms 过渡期间只布局/重绘，不再逐帧重建整窗。
+	if a.drawerAnim == nil {
+		a.drawerAnim = ui.NewAnimatedDetached(0, ui.Animation{})
 	}
+	if a.drawerAnimStart != startAt || a.drawerAnimClosing != a.drawerClosing || a.drawerAnimH != h {
+		a.drawerAnimStart, a.drawerAnimClosing, a.drawerAnimH = startAt, a.drawerClosing, h
+		cur, _ := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
+		target := float32(0)
+		if a.drawerClosing {
+			target = h
+		}
+		if moving {
+			remaining := startAt.Add(drawerIn).Sub(c.Now())
+			if remaining <= 0 {
+				a.drawerAnim.Jump(target)
+			} else {
+				a.drawerAnim.Jump(cur)
+				a.drawerAnim.Animate(target, ui.Animation{Duration: remaining, Ease: ui.EaseOut})
+			}
+		} else {
+			a.drawerAnim.Jump(target)
+		}
+		if a.drawerClosing && a.drawerExitTimer == nil {
+			a.drawerExitTimer = c.After(drawerIn+time.Millisecond, func() { a.Update(func() {}) })
+		}
+	}
+	if !a.drawerClosing && a.drawerExitTimer != nil {
+		a.drawerExitTimer()
+		a.drawerExitTimer = nil
+	}
+	offset, _ := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
+	_ = offset
 	overlay := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	overlay.Style(style.Background(style.Hex("#0f172a").Alpha(0.12)))
-	var dragY float32
+	// 遮罩跟着面板位置直接改不透明度：贴底 12%、滑到底 0%。
+	overlay.Style(style.Dynamic(func() style.Attr {
+		off := a.drawerAnim.Get()
+		if a.drawerOffset != nil {
+			off += a.drawerOffset.Get().Y
+		}
+		return style.Background(style.Hex("#0f172a").Alpha(0.12 * drawerFade(off, h)))
+	}))
 	overlay.Children(func() {
 		// One shared blur sits behind the entire drawer. A thin tinted veil,
 		// directional sheen and rim provide depth without stacking opaque fills.
@@ -285,7 +316,7 @@ func (a *App) drawer() {
 		// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .BorderColor(a.Theme.GlassBorder) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .InsetShadow(a.Theme.Highlight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		panel := ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(-offset), style.Height(h), style.Overflow(style.Clip), style.BorderColor(a.Theme.GlassBorder), style.Shadow(style.BoxShadow{X:
+		panel := ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(h), style.Overflow(style.Clip), style.BorderColor(a.Theme.GlassBorder), style.Shadow(style.BoxShadow{X:
 
 		// `::after`：整圈 1px 聚光描边（原版 inset:0 + padding 1px + mask
 		// exclude，不占布局）。::after 没有 opacity 覆写 ⇒ 整圈 1；面板面积大，
@@ -307,6 +338,13 @@ func (a *App) drawer() {
 		// 元素上，重建后手势就断了（按下与第一次移动之间就换了一棵树）。
 		// 面板带 Key：按压按 Key 跨重建收养（fork 的 pressOrphanKey），移动事件
 		// 会继续送到新元素上的同一个 handler。
+		panel.Style(style.Dynamic(func() style.Attr {
+			off := a.drawerAnim.Get()
+			if a.drawerOffset != nil {
+				off += a.drawerOffset.Get().Y
+			}
+			return style.Bottom(-off)
+		}))
 		a.drawerDragPanel(panel, h)
 		// 正文按 key 渲染（退场时 a.Drawer 已空，临时摆回最后显示的 key）。
 		real := a.Drawer
@@ -329,11 +367,10 @@ func (a *App) drawer() {
 		// 没有它。
 		var dragOff float32
 		if a.drawerSlideBusy && a.drawerSlide != nil {
-			dragOff = slideY
+			dragOff = a.drawerSlide.Peek()
 		} else if a.drawerOffset != nil {
 			dragOff = a.drawerOffset.Peek().Y
 		}
-		dragY = offset
 		// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
 		trans := panel.Transitioning()
 		// 不在任何过渡里的元素（例如手动摆好状态、直接跑抽屉的测试）拿到的
@@ -346,6 +383,7 @@ func (a *App) drawer() {
 	})
 	if a.drawerSlideBusy && a.drawerSlide != nil && a.drawerSlide.Settled() {
 		a.drawerSlideBusy = false
+		slideY := a.drawerSlide.Peek()
 		if a.drawerOffset != nil {
 			a.drawerOffset.Set(ui.Point{X: 0, Y: slideY})
 		}
@@ -353,10 +391,26 @@ func (a *App) drawer() {
 			a.closeDrawer()
 		}
 	}
-	// 遮罩跟着面板位置直接改不透明度（不再用 AnimatePose 的 Fade：那会把遮罩
-	// 也打上 transform 的慢路径）：贴底 12%、滑到底 0%。
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	overlay.Style(style.Background(style.Hex("#0f172a").Alpha(0.12 * drawerFade(dragY, h))))
+	// 松手后的弹簧把位置镜像回 drawerOffset（面板/遮罩都绑它）：Effect 跟着
+	// drawerSlide 信号逐帧写回，落定后清 busy 并在需要时走退场——全程不重建
+	// 整窗，也不依赖下一帧重建才收尾。
+	ui.Effect(func() {
+		y := a.drawerSlide.Get()
+		if !a.drawerSlideBusy {
+			return
+		}
+		if a.drawerOffset == nil {
+			a.drawerOffset = ui.NewSignal(ui.Point{})
+		}
+		a.drawerOffset.Set(ui.Point{X: 0, Y: y})
+		if a.drawerSlide.Settled() {
+			a.drawerSlideBusy = false
+			if y >= h-0.5 && !a.drawerClosing {
+				a.closeDrawer()
+			}
+			a.Update(func() {})
+		}
+	})
 	// 点覆盖层空白处关闭（面板在它上面，点面板不会关）。退场中不再响应。
 	if !a.drawerClosing {
 		overlay.OnClick(func() { a.closeDrawer() })
