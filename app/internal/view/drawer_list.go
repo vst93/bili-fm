@@ -672,6 +672,14 @@ func fieldStyle(kind cardFieldKind) (basis, grow, minW float32, align style.Alig
 // 实际列宽，供发布时间的「按实测宽度降级」使用。被隐藏的字段宽度为 0。
 func resolveFieldWidths(fields []cardField, rowW float32) []float32 {
 	widths := make([]float32, len(fields))
+	resolveFieldWidthsInto(fields, rowW, widths)
+	return widths
+}
+
+// resolveFieldWidthsInto 是 resolveFieldWidths 的零分配版本：把结果写进调用方
+// 的缓冲（每张卡每帧一次，一屏十几张卡就是十几个切片）。
+func resolveFieldWidthsInto(fields []cardField, rowW float32, widths []float32) {
+	clear(widths)
 	var basisSum, growSum float32
 	for i, f := range fields {
 		if f.Text == "" {
@@ -695,7 +703,7 @@ func resolveFieldWidths(fields []cardField, rowW float32) []float32 {
 			_, grow, _, _ := fieldStyle(f.Kind)
 			widths[i] += free * grow / growSum
 		}
-		return widths
+		return
 	}
 	if free < 0 {
 		// 四列时 basis 之和 130% > 行宽：CSS flex-shrink 按 basis 比例收缩（
@@ -710,7 +718,6 @@ func resolveFieldWidths(fields []cardField, rowW float32) []float32 {
 			}
 		}
 	}
-	return widths
 }
 
 // cardFieldsMax 是卡片 meta 行的字段上限（作者 / 播放量 / 发布时间 / 附加）。
@@ -1106,7 +1113,9 @@ func (a *App) cardMeta(key string, fields []cardField) {
 	if w <= 0 {
 		w = estimateCardWidth()
 	}
-	widths := resolveFieldWidths(fields, w)
+	var widthBuf [cardFieldsMax]float32
+	widths := widthBuf[:len(fields)]
+	resolveFieldWidthsInto(fields, w, widths)
 	now := time.Now()
 	ink := style.Hex("#71717a") // 原版 text-default-500（zinc-500）
 	// meta 行是 Tailwind 的 text-xs（12px / 16px 行高）：框架自然行盒 18，
