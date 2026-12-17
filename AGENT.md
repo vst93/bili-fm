@@ -507,9 +507,9 @@
   `Draw(Peek)` + `Effect(Repaint)`，不要靠整窗重建。
 - **尚未组件化的高频重建点**（继续推进时的入口）：播放进度心跳（500ms 整窗
   重建，进度条/时间文本尚未信号化）、抽屉入退场布局位移（220ms）、视频窗
-  控件可见时的进度重建、滑块悬停时的时间气泡（`sliderBridge.onMove` 直接
-  `requestRebuild`）、滚动/虚拟列表布局（按语义需要重建）、评论行/弹幕胶囊
-  悬停时 `drawerFadeColorLive` 的 `style.Dynamic` 每次仍会读动画值但已只重绘。
+  控件可见时的进度重建、滚动/虚拟列表布局（按语义需要重建）。滑块悬停时间
+  气泡已改为信号驱动（`sliderBridge.px` + `style.Dynamic` + `numericTextFunc`，
+  指针移动只重绘气泡）。
   其余 body 内读值的动画（标题栏/迷你窗/导航/顶部工具/表头/tab/视频键/
   播放栏/卡片/播放列表行/封面投影/分区搜索框/头像玻璃罩/时间气泡/删除键/
   toast/音量弹层/滑块缩放/环境光/时段光场）均已改为 `paintColors`/`elPoses` +

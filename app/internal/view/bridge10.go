@@ -866,7 +866,6 @@ func (b *sliderBridge) attach(el ui.Element) {
 		b.onMove = func(x, y float32) {
 			if bb.px.Peek() != x {
 				bb.px.Set(x)
-				bb.app.requestRebuild()
 			}
 		}
 	}

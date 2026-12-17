@@ -3135,7 +3135,7 @@ func (a *App) miniProgress() {
 		thumbAnim.Get()
 		s.Repaint()
 	})
-	a.seekBubble(s, sb.px.Peek(), a.Dur, sb.w)
+	a.seekBubble(s, sb.px, a.Dur, sb.w)
 }
 
 // seekBubbleFadeAnim 是悬停时间气泡的淡入淡出过渡：原版 .player-seek-bubble 的
@@ -3195,73 +3195,8 @@ func seekBubbleMeasure() func(string) float32 {
 // 文案与位置只在**悬停时**更新（原版 handleTimelineHover 才写 textContent /
 // style.left，hideTimelineHover 只翻 data-visible）：移开指针后气泡停在最后
 // 悬停的点上原样淡出，不会跟着指针滑走、也不会因为文案清空而缩窄。
-func (a *App) seekBubble(s ui.Element, px float32, dur float64, w float32) {
-	// 「指针在不在进度条上」以命中链为准（s.Hovered()），而不是
-	// PointerPosition 的矩形包含（它的 over 只看矩形）。音量 / 倍速弹层挂在
-	// 播放栏右侧、与进度条处在同一水平带，矩形跟进度条重叠：矩形判定会让
-	// 在弹层上做选择时也点亮时间胶囊（用户报的「弹窗交互触发下一层进度条的
-	// 悬浮逻辑」——正是事件穿透/命中链问题）。Hovered() 读本帧命中链的最上层
-	// 元素及其祖先，弹层在上时进度条不在链里，胶囊不会出现；气泡自己是
-	// PassThrough，不会把进度条从链里挤掉。
-	//
-	// PointerPosition 仍要调：它置 flagTrackPointer，框架才会在指针移动时
-	// 重画（胶囊要跟着指针走）。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	over := elHovered(s, "playerbar.go:3152")
-	show := over && dur > 0
-	span := w - 2*timelineInset
-	measure := seekBubbleMeasure()
-	if show && span > 0 {
-		ratio := clampF(float64((px-timelineInset)/span), 0, 1)
-		a.seekBubbleLabel = fmtTime(dur * ratio)
-		a.seekBubbleWidth = seekBubbleWidth(measure, a.seekBubbleLabel)
-		left := px - a.seekBubbleWidth/2
-		if left < 0 {
-			left = 0
-		}
-		if maxLeft := w - a.seekBubbleWidth; left > maxLeft {
-			left = maxLeft
-		}
-		a.seekBubbleLeft = left
-	}
-	// 气泡宽度按**实测文字宽**算（原版 CSS 是 auto 宽度，靠字体排版决定）。
-	label := a.seekBubbleLabel
-	bw := a.seekBubbleWidth
-	left := a.seekBubbleLeft
-	// 文本按原版行盒（line-height 1.4 × 10 = 14）压回并做负 half-leading 位移：
-	// 框架的自然行盒是 15（10px 的 ascent+descent），不给显式盒高时文字会溢出
-	// 14 的内容盒（气泡盒高 20 − padding 4 − border 2 = 14）。
-	th, tsh := textLineBox(seekBubbleFont, seekBubbleLH)
-	// 作为进度条的**子元素**挂上去：Absolute 的定位基准是父级的 padding box，
-	// 直接建在这里会以「播放栏那一行」为父级，整块位置会偏掉。
-	// PassThrough：气泡只是显示，不能把进度条的指针事件吃掉。
-	s.Children(func() {
-		// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Width(bw) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Background(style.Hex("#ffffff").Alpha(0.86)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .InsetShadow(seekBubbleTopHighlight()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Shadow(style.Hex("#0f172a").Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		box := ui.Box().Key("seek-bubble").
-			Style(style.Position(style.Absolute), style.Left(left), style.Bottom(timelineH+6), style.Width(bw), style.Height(seekBubbleH), style.Align(style.Center), style.Justify(style.Center), style.Padding(seekBubblePadY, seekBubblePadX), style.Radius(seekBubbleRadius), style.Background(style.Hex("#ffffff").Alpha(0.86)), style.BorderWidth(seekBubbleBorder), style.BorderColor(style.Hex("#ffffff").Alpha(0.72)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: seekBubbleTopHighlight(), Inset: true}, style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.14)})).PassThrough(true)
-
-		target := float32(0)
-		if show {
-			target = 1
-		}
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		fade := app10().elPoseAnim(box, "seek-bubble-fade", "", target, seekBubbleFadeAnim)
-		if reduceMotion() {
-			fade.Jump(target)
-		}
-		box.Style(ui.LiveOpacity(fade))
-		if label != "" {
-			box.Children(func() {
-				numericText(label).Style(style.FontSize(seekBubbleFont), style.FontWeight(650), style.Height(th), style.Translate(0, tsh), style.TextColor(style.Hex("#0f172a")))
-			})
-		}
-	})
+func (a *App) seekBubble(s ui.Element, px *ui.Signal[float32], dur float64, w float32) {
+	a.seekBubbleState.draw(s, px, dur, w)
 }
 
 // clampF 把 v 夹到 [lo, hi]。

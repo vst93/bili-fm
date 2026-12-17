@@ -154,7 +154,7 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		s.Repaint()
 	})
 	if b.Bubble != nil {
-		b.Bubble.draw(s, sb.px.Peek(), b.Dur)
+		b.Bubble.draw(s, sb.px, b.Dur, 0)
 	}
 	return s
 }
@@ -168,44 +168,62 @@ type seekBubbleState struct {
 	seekBubbleLeft   float32
 }
 
+// bubbleGeom 由指针 x、轨道宽 w 与总时长算出时间气泡的文案、盒宽与左边界。
+func bubbleGeom(measure func(string) float32, dur float64, w, px float32) (label string, bw, left float32) {
+	span := w - 2*timelineInset
+	if span <= 0 {
+		return "", 0, 0
+	}
+	ratio := clampF(float64((px-timelineInset)/span), 0, 1)
+	label = fmtTime(dur * ratio)
+	bw = seekBubbleWidth(measure, label)
+	left = px - bw/2
+	if left < 0 {
+		left = 0
+	}
+	if maxLeft := w - bw; left > maxLeft {
+		left = maxLeft
+	}
+	return label, bw, left
+}
+
 // draw 在进度条上方画 / 淡出时间气泡。语义见原 seekBubble：
 // 文案与位置只在悬停时更新，移开后停在最后位置淡出。
-func (st *seekBubbleState) draw(s ui.Element, px float32, dur float64) {
+//
+// 悬停时位置/文案跟随滑块桥的指针信号 px（style.Dynamic + 响应式文本），
+// 指针在进度条上移动只重绘气泡，不重建整窗；移开后 show 变假，冻结在最后
+// 一次的取值上淡出。
+func (st *seekBubbleState) draw(s ui.Element, px *ui.Signal[float32], dur float64, w float32) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	over := elHovered(s, "playerbar_shared.go:153")
 
 	show := over && dur > 0
-	w := st.seekBubbleTrackW
+	if w <= 0 {
+		w = st.seekBubbleTrackW
+	}
 	if w <= 0 {
 		w = s.Bounds().W
 	}
-	span := w - 2*timelineInset
 	measure := seekBubbleMeasure()
-	if show && span > 0 {
-		ratio := clampF(float64((px-timelineInset)/span), 0, 1)
-		st.seekBubbleLabel = fmtTime(dur * ratio)
-		st.seekBubbleWidth = seekBubbleWidth(measure, st.seekBubbleLabel)
-		left := px - st.seekBubbleWidth/2
-		if left < 0 {
-			left = 0
-		}
-		if maxLeft := w - st.seekBubbleWidth; left > maxLeft {
-			left = maxLeft
-		}
-		st.seekBubbleLeft = left
+	live := show && w-2*timelineInset > 0
+	if live {
+		// 先用当前指针值初始化一次（测试在构建后直接读这些字段）。
+		st.seekBubbleLabel, st.seekBubbleWidth, st.seekBubbleLeft = bubbleGeom(measure, dur, w, px.Peek())
 	}
 	label := st.seekBubbleLabel
 	bw := st.seekBubbleWidth
 	left := st.seekBubbleLeft
 	th, tsh := textLineBox(seekBubbleFont, seekBubbleLH)
 	s.Children(func() {
-		// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Width(bw) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Background(style.Hex("#ffffff").Alpha(0.86)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Border(style.Hex("#ffffff").Alpha(0.72)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(func() … {…}), s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Shadow(style.Hex("#0f172a").Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		box := ui.Box().Key("seek-bubble").
 			Style(style.Position(style.Absolute), style.Left(left), style.Bottom(timelineH+6), style.Width(bw), style.Height(seekBubbleH), style.Align(style.Center), style.Justify(style.Center), style.Padding(seekBubblePadY, seekBubblePadX), style.Radius(seekBubbleRadius), style.Background(style.Hex("#ffffff").Alpha(0.86)), style.BorderWidth(seekBubbleBorder), style.BorderColor(style.Hex("#ffffff").Alpha(0.72)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: seekBubbleTopHighlight(), Inset: true}, style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.14)})).PassThrough(true)
+		if live {
+			box.Style(style.Dynamic(func() style.Attr {
+				l, bw2, left2 := bubbleGeom(measure, dur, w, px.Get())
+				st.seekBubbleLabel, st.seekBubbleWidth, st.seekBubbleLeft = l, bw2, left2
+				return style.Of(style.Left(left2), style.Width(bw2))
+			}))
+		}
 
 		target := float32(0)
 		if show {
@@ -218,9 +236,14 @@ func (st *seekBubbleState) draw(s ui.Element, px float32, dur float64) {
 			fade.Jump(target)
 		}
 		box.Style(ui.LiveOpacity(fade))
-		if label != "" {
-		}
-		if label != "" {
+		if live {
+			box.Children(func() {
+				numericTextFunc(func() string {
+					st.seekBubbleLabel, st.seekBubbleWidth, st.seekBubbleLeft = bubbleGeom(measure, dur, w, px.Get())
+					return st.seekBubbleLabel
+				}).Style(style.FontSize(seekBubbleFont), style.FontWeight(650), style.Height(th), style.Translate(0, tsh), style.TextColor(style.Hex("#0f172a")))
+			})
+		} else if label != "" {
 			box.Children(func() {
 				numericText(label).Style(style.FontSize(seekBubbleFont), style.FontWeight(650), style.Height(th), style.Translate(0, tsh), style.TextColor(style.Hex("#0f172a")))
 			})

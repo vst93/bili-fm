@@ -30,3 +30,9 @@ var tabularNums = []string{"tnum"}
 var numericText = func(s string) ui.Element {
 	return ui.Text(s).Style(style.FontFeatures(tabularNums[0]))
 }
+
+// numericTextFunc 是 numericText 的响应式版本：文案由 fn 给出（读信号），
+// 信号变化时框架只更新文字，不重建整窗。供悬停时间气泡跟随指针用。
+func numericTextFunc(fn func() string) ui.Element {
+	return ui.Text(fn).Style(style.FontFeatures(tabularNums[0]))
+}
