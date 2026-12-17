@@ -505,9 +505,14 @@
   （悬停信号翻转、滑块指针位置、视频窗指针移动）调用 `App.requestRebuild()`
   （`localWake`，`OnFrameIdle` 一起比较）。卡片光晕等跟随指针的绘制用
   `Draw(Peek)` + `Effect(Repaint)`，不要靠整窗重建。
-- **尚未组件化的高频重建点**（继续推进时的入口）：标题栏 / 迷你窗 / 导航键 /
-  顶部工具键的色值与不透明度过渡（`titleBarBtnFade`、`navIconBgColor`、
-  `topToolBgColor` 等仍走 `elAnims`/`elAnimsColor`）、播放进度心跳（500ms
-  整窗重建，进度条/时间文本尚未信号化）、抽屉入退场布局位移（220ms）、视频窗
-  控件可见时的进度重建、滑块悬停时的时间气泡（`sliderBridge.onMove` 目前
-  直接 `requestRebuild`）、滚动/虚拟列表布局（按语义需要重建）。
+- **尚未组件化的高频重建点**（继续推进时的入口）：剩余组件里仍在 body 读值的
+  `animValue`/`animColorValue` 路径（封面小开关与阴影、分区搜索框、播放列表
+  行悬停、唱片/头像/环境光淡入、toast、音量弹层入场、进度条滑块缩放、时间气泡
+  淡入淡出等，见 `grep -n 'animValue\|animColorValue' internal/view`）、
+  播放进度心跳（500ms 整窗重建，进度条/时间文本尚未信号化）、抽屉入退场布局
+  位移（220ms）、视频窗控件可见时的进度重建、滑块悬停时的时间气泡
+  （`sliderBridge.onMove` 直接 `requestRebuild`）、滚动/虚拟列表布局（按语义
+  需要重建）。标题栏 / 迷你窗 / 导航键 / 顶部工具键的色值过渡已改为
+  paint-only（`titleBarFadeLive`、`titleBarBtnFadeLive`、`navIconBgTo`/
+  `navIconFade`、`topToolBgTo`/`topToolFade`/`topToolInk` 内部走
+  `elAnimColorLive`/`elPoseAnim`）。

@@ -608,10 +608,10 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	}
 	// `.mini-window-controls button` 的 color/background 0.18s、opacity 0.16s；
 	// 桌面要求减少动态效果时原版对它写了 `transition: none`，色值当帧到位。
-	bg, ink, opacity = titleBarBtnFade(b, bg, ink, opacity, reduceMotion())
+	bgFn, inkFn, opAnim := titleBarBtnFadeLive(b, bg, ink, opacity, reduceMotion())
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Style(s.Background(bg), ui.LiveOpacity(opacity))
+	b.Style(s.Background(bgFn), ui.LiveOpacity(opAnim))
 	if focus {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		b.Style(s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
@@ -630,7 +630,7 @@ func (a *App) miniControl(key, label string, ic *ui.SVG, active, toggle, pending
 	pressScale(b)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(a.Theme.text(ink)))
+		ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color { return a.Theme.text(inkFn()) }))
 	})
 	focusOutline(b, RadiusSmall, focusGlow)
 	b.OnClick(func() {

@@ -331,6 +331,7 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		frameAppActive = frameApp
 		reduceMotionFrame++
 		untrack(body)
+		bridgeApp = nil
 		frameAppActive = nil
 		scheduleLoopSweep(frameApp)
 		return
@@ -402,6 +403,7 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		frameAppActive = frameApp
 		reduceMotionFrame++
 		untrack(body)
+		bridgeApp = nil
 		frameAppActive = nil
 		scheduleLoopSweep(frameApp)
 	})
@@ -1043,6 +1045,9 @@ func (a *App) elAnimColorLive(el ui.Element, base, sub string, target style.Colo
 	a.bridgeMu.Unlock()
 	if v.Target() != target {
 		v.Animate(target, anim)
+	}
+	if reduceMotion() {
+		v.Jump(target)
 	}
 	return v
 }

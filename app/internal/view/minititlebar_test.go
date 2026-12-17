@@ -49,13 +49,13 @@ func miniTitleBarRevealProbe(t *testing.T, hover bool) *ui.Tester {
 // 重排）在无头测试里已经把指针当成压在窗内了，所以这里分开拍两次快照。
 func miniTitleBarLayerTargets(t *testing.T) (map[string]float32, map[string]float32) {
 	t.Helper()
-	orig := titleBarFade
-	t.Cleanup(func() { titleBarFade = orig })
+	orig := titleBarFadeLive
+	t.Cleanup(func() { titleBarFadeLive = orig })
 	var rest, hover map[string]float32
 	rec := map[string]float32{}
-	titleBarFade = func(_ ui.Element, key string, target float32) float32 {
+	titleBarFadeLive = func(_ ui.Element, key string, target float32) *ui.Animated {
 		rec[key] = target
-		return target
+		return ui.NewAnimatedDetached(target, ui.Animation{})
 	}
 	a := NewApp(func() {})
 	a.Mini = true

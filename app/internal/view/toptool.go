@@ -117,16 +117,25 @@ func topToolInkColor(b ui.Element, target style.Color) style.Color {
 
 var (
 	topToolBgTo = func(b ui.Element, target style.Color) ui.Element {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		return b.Style(style.Background(topToolBgColor(b, target)))
+		if reduceMotion() {
+			return b.Style(style.Background(target))
+		}
+		v := app10().elAnimColorLive(b, "top-tool-bg", "", target, navIconBgAnim)
+		return b.Style(style.Background(func() style.Color { return v.Get() }))
 	}
 	topToolFade = func(b ui.Element, target float32) ui.Element {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		return b.Style(ui.LiveOpacity(topToolFadeValue(b, target)))
+		v := app10().elPoseAnim(b, "top-tool-fade", "", target, navIconFadeAnim)
+		if reduceMotion() {
+			v.Jump(target)
+		}
+		return b.Style(ui.LiveOpacity(v))
 	}
 	topToolInk = func(b ui.Element, target style.Color) ui.Element {
-		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		return b.Style(style.TextColor(topToolInkColor(b, target)))
+		if reduceMotion() {
+			return b.Style(style.TextColor(target))
+		}
+		v := app10().elAnimColorLive(b, "top-tool-ink", "", target, navIconBgAnim)
+		return b.Style(style.TextColor(func() style.Color { return v.Get() }))
 	}
 )
 

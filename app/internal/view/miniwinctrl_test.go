@@ -41,17 +41,17 @@ func miniPendingProbe(t *testing.T, pending bool) *ui.Tester {
 // 不透明度**就是**原版那条 `opacity: 0.34`。这里换桩 titleBarBtnFade 把三值
 // 截下来逐项断言。
 func TestMiniControlDisabledStyleTarget(t *testing.T) {
-	orig := titleBarBtnFade
-	t.Cleanup(func() { titleBarBtnFade = orig })
+	orig := titleBarBtnFadeLive
+	t.Cleanup(func() { titleBarBtnFadeLive = orig })
 
 	type call struct {
 		bg, ink s.Color
 		op      float32
 	}
 	var calls []call
-	titleBarBtnFade = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (s.Color, s.Color, float32) {
+	titleBarBtnFadeLive = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (func() s.Color, func() s.Color, *ui.Animated) {
 		calls = append(calls, call{bg, ink, opacity})
-		return bg, ink, opacity
+		return func() s.Color { return bg }, func() s.Color { return ink }, ui.NewAnimatedDetached(opacity, ui.Animation{})
 	}
 
 	miniPendingProbe(t, true)

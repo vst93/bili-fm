@@ -25,13 +25,14 @@ import (
 // brandBox / actions 上换回 .Opacity(brand)/.Opacity(child)），对应那层就从
 // seen 里消失，本测试变红。
 func TestTitleBarRevealFades(t *testing.T) {
-	orig := titleBarFade
-	t.Cleanup(func() { titleBarFade = orig })
+	orig := titleBarFadeLive
+	t.Cleanup(func() { titleBarFadeLive = orig })
 
 	seen := map[string]float32{}
-	titleBarFade = func(el ui.Element, key string, target float32) float32 {
+	titleBarFadeLive = func(el ui.Element, key string, target float32) *ui.Animated {
 		seen[key] = target
-		return target
+		v := ui.NewAnimatedDetached(target, ui.Animation{})
+		return v
 	}
 
 	a := NewApp(func() {})
@@ -184,13 +185,13 @@ func TestTitleBarBtnHighlightFadeTransitions(t *testing.T) {
 // 反证：把 shell.go 里 settingsButton 的那句 titleBarBtnHighlight 删掉，
 // 本测试在「悬停」那步收不到 1。
 func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
-	orig := titleBarBtnHighlightFade
-	t.Cleanup(func() { titleBarBtnHighlightFade = orig })
+	orig := titleBarBtnHighlightFadeLive
+	t.Cleanup(func() { titleBarBtnHighlightFadeLive = orig })
 
 	var targets []float32
-	titleBarBtnHighlightFade = func(b ui.Element, target float32) float32 {
+	titleBarBtnHighlightFadeLive = func(b ui.Element, target float32) *ui.Animated {
 		targets = append(targets, target)
-		return target
+		return ui.NewAnimatedDetached(target, ui.Animation{})
 	}
 
 	a := NewApp(func() {})
@@ -231,13 +232,13 @@ func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
 //
 // 反证：把 miniControl 里的 `reduceMotion(c)` 改成常量 false，第二条子例变红。
 func TestMiniControlFadeHonorsReduceMotion(t *testing.T) {
-	orig := titleBarBtnFade
-	t.Cleanup(func() { titleBarBtnFade = orig })
+	orig := titleBarBtnFadeLive
+	t.Cleanup(func() { titleBarBtnFadeLive = orig })
 
 	var seen []bool
-	titleBarBtnFade = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (s.Color, s.Color, float32) {
+	titleBarBtnFadeLive = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (func() s.Color, func() s.Color, *ui.Animated) {
 		seen = append(seen, reduce)
-		return bg, ink, opacity
+		return func() s.Color { return bg }, func() s.Color { return ink }, ui.NewAnimatedDetached(opacity, ui.Animation{})
 	}
 
 	render := func(reduce bool) []bool {

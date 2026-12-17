@@ -283,10 +283,10 @@ func (a *App) incognitoToggle() {
 	if a.Incognito {
 		ink = incognitoInk(true)
 	}
-	bg, ink, opacity = titleBarBtnFade(b, bg, ink, opacity, reduceMotion())
+	bgFn, inkFn, opAnim := titleBarBtnFadeLive(b, bg, ink, opacity, reduceMotion())
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Style(s.Background(bg), ui.LiveOpacity(opacity))
+	b.Style(s.Background(bgFn), ui.LiveOpacity(opAnim))
 	// 三条土阴影（::after）与悬停聚光（::before）同标题栏小键；active 同样传
 	// false，避免开启态常驻一层高光（只保留悬停时的聚光）。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
@@ -300,7 +300,7 @@ func (a *App) incognitoToggle() {
 	focusOutline(b, RadiusSmall, focusGlow)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(pick(a.Incognito, iconMaskFilled, iconMask)).Style(s.Width(16), s.Height(16), s.TextColor(a.Theme.text(ink)))
+		ui.Icon(pick(a.Incognito, iconMaskFilled, iconMask)).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color { return a.Theme.text(inkFn()) }))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {

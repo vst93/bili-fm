@@ -749,6 +749,30 @@ var titleBarBtnHighlightFade = func(b ui.Element, target float32) float32 {
 	return animValue("tb-btn-hi", target, titleBarBtnHighlightAnim)
 }
 
+// titleBarBtnHighlightFadeLive 是 paint-only 版本：持久 *ui.Animated 交给
+// style.Dynamic，::after 的 0.18s 淡入淡出只重绘不重建整窗。
+var titleBarBtnHighlightFadeLive = func(b ui.Element, target float32) *ui.Animated {
+	v := app10().elPoseAnim(b, "tb-btn-hi", "", target, titleBarBtnHighlightAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+func highlightAttr(h hoverHighlight) style.Attr {
+	shadows := make([]style.BoxShadow, 0, len(h.Inset)+len(h.Outer))
+	for _, s := range h.Inset {
+		shadows = append(shadows, style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true})
+	}
+	for _, s := range h.Outer {
+		shadows = append(shadows, style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C})
+	}
+	if len(shadows) == 0 {
+		return style.Of()
+	}
+	return style.Shadow(shadows[0], shadows[1:]...)
+}
+
 // scaleHighlight 把一组阴影的 alpha 统一乘以 op，用来模拟 ::after 整层的
 // `opacity`（mygo 没有伪元素层级的不透明度，只能落到每条阴影的 alpha 上）。
 func scaleHighlight(h hoverHighlight, op float32) hoverHighlight {
@@ -784,9 +808,21 @@ var titleBarBtnHighlight = func(b ui.Element, active, hovered bool) ui.Element {
 		b = applyHighlight(b, titleBarBtnPinSpecs())
 	}
 	// ::after 整层：三条阴影 × 过渡中的不透明度。op 归零后不再画任何东西。
-	if op := titleBarBtnHighlightFade(b, titleBarBtnHighlightTarget(pressed, hovered)); op > 0 {
-		b = applyHighlight(b, scaleHighlight(titleBarBtnAfterSpecs(), op))
+	target := titleBarBtnHighlightTarget(pressed, hovered)
+	if reduceMotion() {
+		if target > 0 {
+			b = applyHighlight(b, scaleHighlight(titleBarBtnAfterSpecs(), target))
+		}
+		return b
 	}
+	opAnim := titleBarBtnHighlightFadeLive(b, target)
+	b.Style(style.Dynamic(func() style.Attr {
+		op := opAnim.Get()
+		if op <= 0 {
+			return style.Of()
+		}
+		return highlightAttr(scaleHighlight(titleBarBtnAfterSpecs(), op))
+	}))
 	return b
 }
 
@@ -857,6 +893,16 @@ var titleBarFade = func(el ui.Element, key string, target float32) float32 {
 	return animValue(key, target, titleBarRevealAnim)
 }
 
+// titleBarFadeLive 是 titleBarFade 的 paint-only 版本：返回持久 *ui.Animated
+// 交给 ui.LiveOpacity，0.24s 显隐过渡只重绘不重建整窗。
+var titleBarFadeLive = func(el ui.Element, key string, target float32) *ui.Animated {
+	v := app10().elPoseAnim(el, "tbfade:"+key, "", target, titleBarRevealAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
 // titleBarBtnFade 把标题栏 / 迷你窗小键的底色、图标色与不透明度交给框架过渡：
 //
 //	.app-title-bar button, .mini-window-controls button {
@@ -879,6 +925,19 @@ var titleBarBtnFade = func(b ui.Element, bg, ink style.Color, opacity float32, r
 	return app10().elAnimColor(b, "tb-btn-bg", "", bg, navIconBgAnim),
 		app10().elAnimColor(b, "tb-btn-ink", "", ink, navIconBgAnim),
 		app10().elAnimValue(b, "tb-btn-fade", "", opacity, navIconFadeAnim)
+}
+
+// titleBarBtnFadeLive 是 paint-only 版本：底色/墨色返回 func() style.Color，
+// 不透明度返回持久 *ui.Animated，交给 style 属性后过渡只重绘。
+var titleBarBtnFadeLive = func(b ui.Element, bg, ink style.Color, opacity float32, reduce bool) (func() style.Color, func() style.Color, *ui.Animated) {
+	if reduce {
+		return func() style.Color { return bg }, func() style.Color { return ink },
+			ui.NewAnimatedDetached(opacity, ui.Animation{})
+	}
+	bgA := app10().elAnimColorLive(b, "tb-btn-bg", "", bg, navIconBgAnim)
+	inkA := app10().elAnimColorLive(b, "tb-btn-ink", "", ink, navIconBgAnim)
+	opA := app10().elPoseAnim(b, "tb-btn-fade", "", opacity, navIconFadeAnim)
+	return func() style.Color { return bgA.Get() }, func() style.Color { return inkA.Get() }, opA
 }
 
 // gradStop 是一条多停靠点线性渐变的停靠点（位置 0..1 + 颜色）。原版 CSS 里这类
@@ -1020,8 +1079,11 @@ func navIconBgColor(b ui.Element, target style.Color) style.Color {
 // 底色（常/悬停/按下由调用方用 pressFeedback 算好）。声明成 var 便于测试换成
 // 「直接铺色」的桩做反证。
 var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Style(style.Background(navIconBgColor(b, target)))
+	if reduceMotion() {
+		return b.Style(style.Background(target))
+	}
+	v := app10().elAnimColorLive(b, "nav-icon-bg", "", target, navIconBgAnim)
+	return b.Style(style.Background(func() style.Color { return v.Get() }))
 }
 
 // navIconFadeValue 返回按钮这一帧该用的不透明度（带 `opacity 0.16s ease`
@@ -1035,8 +1097,12 @@ func navIconFadeValue(b ui.Element, target float32) float32 {
 // （禁用的 .34 是原版绝对值，`DimDisabled(false)` 已关掉框架的减半，见 disabled.go）。
 // 必须在 `disableNav` 之后调用，末次写入生效。
 var navIconFade = func(b ui.Element, off bool, rest float32) ui.Element {
-	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	return b.Style(ui.LiveOpacity(navIconFadeValue(b, navIconOpacityTarget(off, rest))))
+	target := navIconOpacityTarget(off, rest)
+	v := app10().elPoseAnim(b, "nav-icon-opacity", "", target, navIconFadeAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return b.Style(ui.LiveOpacity(v))
 }
 
 // navIconPoseFor 是 `.nav-icon-btn` 三态位移的**纯函数**（原版 globals.css）：

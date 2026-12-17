@@ -190,7 +190,7 @@ func (a *App) titleBar() {
 			// `.title-bar-brand` 的不透明度（.70 ↔ 1）跟着 `> *` 那条 transition
 			// 一起走 0.24s。
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			box.Style(ui.LiveOpacity(titleBarFade(box, "tb-brand", brand)))
+			box.Style(ui.LiveOpacity(titleBarFadeLive(box, "tb-brand", brand)))
 			if grow {
 				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 				box.Style(style.Grow(1))
@@ -241,7 +241,7 @@ func (a *App) titleBar() {
 			childTarget = tbIncognitoRestInk
 		}
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		actions.Style(ui.LiveOpacity(titleBarFade(actions, "tb-child", childTarget)))
+		actions.Style(ui.LiveOpacity(titleBarFadeLive(actions, "tb-child", childTarget)))
 		actions.Children(func() {
 			// 迷你模式入口（原 #switch-window-mode，ZoomInternal 图标）：用户
 			// 2026-10-18 要求「看看 Linux 下能不能恢复迷你模式」。原版 Tauri 在
@@ -291,7 +291,7 @@ func (a *App) titleBar() {
 			// hover-to-reveal（原版 `.app-title-bar > *`）；按钮自身那层
 			// 0.72 ↔ 1 由 titleBarButtonStyle 给（`.app-title-bar-btn`）。
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			wc.Style(ui.LiveOpacity(titleBarFade(wc, "tb-wc", child)))
+			wc.Style(ui.LiveOpacity(titleBarFadeLive(wc, "tb-wc", child)))
 			wc.Children(func() {
 				a.windowControlButton("tb-min", "最小化", iconMinus, false, func() {
 					if a.Act.Minimize != nil {
@@ -329,7 +329,7 @@ var titleBarLayerFn = func(key string, stops []gradStop, height, opacity float32
 	// 整层的不透明度走 0.24s 过渡（原版 `transition: opacity 0.24s ease`），
 	// 鼠标进出标题栏时白玻璃与顶沿投影是淡入淡出，不是硬切。
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	box.Style(ui.LiveOpacity(titleBarFade(box, key, opacity)))
+	box.Style(ui.LiveOpacity(titleBarFadeLive(box, key, opacity)))
 	// 一条**多停靠点**渐变整块铺满（`ui.LinearGradient.Stops`），不再按 4 条
 	// 等高带拼。180° 纯垂直下拼法的误差本来就小（实测最坏 2 灰阶，因为渐变线
 	// 与带边垂直，逐带重投影只在带内保留比例），但两处 135° 的同类层误差达
@@ -379,15 +379,15 @@ func (a *App) settingsButton() {
 	// ExpandCollapsePattern、macOS 读 AXExpanded）。
 	b.Role(ui.RoleMenuButton).Expanded(a.ShowSettings)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	target := style.Transparent
 	if elHovered(b, "shell.go:388") || a.ShowSettings {
-		// `.app-title-bar button` 的 `background-color 0.18s ease`：悬停底色淡入，
-		// 不再「啪」地跳出来（设置键自己不设 opacity，它跟着品牌那层 0.24s 走）。
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-		b.Style(style.Background(app10().elAnimColor(b, "tb-btn-bg", "", t.GlassHover, navIconBgAnim)))
+		target = t.GlassHover
+	}
+	if reduceMotion() {
+		b.Style(style.Background(target))
 	} else {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(app10().elAnimColor(b, "tb-btn-bg", "", style.Transparent, navIconBgAnim)))
+		v := app10().elAnimColorLive(b, "tb-btn-bg", "", target, navIconBgAnim)
+		b.Style(style.Background(func() style.Color { return v.Get() }))
 	}
 	// #settings-entry 也是 `.app-title-bar button`，同样有 ::after 那层三条
 	// 阴影（悬停 0.18s 淡入 / 移开淡出）。此前原生版只换了底色、漏了这层高光。
