@@ -229,13 +229,21 @@ func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed
 		target = .025
 	}
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	strength := animValue("dark-tool-reflection", target, navIconBgAnim)
+	strengthAnim := app10().elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim)
+	if reduceMotion() {
+		strengthAnim.Jump(target)
+	}
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		strength := strengthAnim.Peek()
 		p.FillGradient(r, ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
 			{At: 0, Color: style.Hex("#a9d9f4").Alpha(strength)},
 			{At: .55, Color: style.Transparent},
 			{At: 1, Color: style.Transparent},
 		}}, ToolButtonR)
+	})
+	ui.Effect(func() {
+		strengthAnim.Get()
+		b.Repaint()
 	})
 	if pressed {
 		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -338,7 +346,12 @@ func (a *App) appearanceButton() ui.Element {
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Style(style.Background(animColorValue("cover-appearance-bg", bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
+	if reduceMotion() {
+		b.Style(style.Background(bg), style.BorderWidth(1), style.BorderColor(border))
+	} else {
+		bgAnim := app10().elAnimColorLive(b, "cover-appearance-bg", "", bg, coverToggleAnim)
+		b.Style(style.Background(func() style.Color { return bgAnim.Get() }), style.BorderWidth(1), style.BorderColor(border))
+	}
 	focusOutline(b, RadiusPill, focusStudio)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

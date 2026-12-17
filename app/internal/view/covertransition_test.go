@@ -34,7 +34,7 @@ func TestCoverToggleBackgroundTransition(t *testing.T) {
 	// 各建一个，共用 "bg" 会每帧互相重设目标（active 与 hover 底色不同），动画
 	// 永不落定 → needFrames 恒真 → 视图永远每帧重建，静止时占满一个核（实测 46%）。
 	chain := strings.Join(strings.Fields(
-		`b.Style(style.Background(animColorValue("cover-toggle-bg:"+key,bg,coverToggleAnim))`), "")
+		`bgAnim:=app10().elAnimColorLive(b,"cover-toggle-bg:"+key,"",bg,coverToggleAnim)`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("coverToggle 背景色没有用 AnimateColor 加 0.2s 过渡、或动画 key 没按元素区分：找不到 %q", chain)
 	}

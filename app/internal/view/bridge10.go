@@ -111,6 +111,21 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], fm *map[string]func
 // App 一份都没清过。
 func (a *App) beginFrame() {
 	a.bridgeMu.Lock()
+	// 动画值绑在创建它的窗口引擎上：同一个 App 换到另一个窗口（测试复用
+	// VideoChrome / 多窗口共用 App）时必须丢掉旧窗口的桥动画，否则新窗口
+	// 画旧引擎的 Animated 会直接 panic。
+	if wk := ui.WindowKey(); wk != a.animWindow {
+		a.animWindow = wk
+		a.anims = nil
+		a.animsColor = nil
+		a.elAnims = nil
+		a.elAnimsColor = nil
+		a.elPoses = nil
+		a.paintAnims = nil
+		a.paintColors = nil
+		a.loops = nil
+		a.loopUsed = nil
+	}
 	clear(a.hoverKeys)
 	clear(a.pressKeys)
 	clear(a.animKeys)

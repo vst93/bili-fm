@@ -729,6 +729,7 @@ type App struct {
 	// 1.0 迁移桥（见 bridge10.go）：交互信号与跨帧动画值，随 App 存活。
 	bridgeMu        sync.Mutex
 	contexts        []*ui.Context
+	animWindow      any
 	localWake       atomic.Uint64
 	framePending    bool
 	loopUsed        map[string]bool

@@ -203,7 +203,11 @@ func (st *seekBubbleState) draw(s ui.Element, px float32, dur float64) {
 		}
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		box.Style(ui.LiveOpacity(animValue("seek-bubble-fade", target, seekBubbleFadeAnim)))
+		fade := app10().elPoseAnim(box, "seek-bubble-fade", "", target, seekBubbleFadeAnim)
+		if reduceMotion() {
+			fade.Jump(target)
+		}
+		box.Style(ui.LiveOpacity(fade))
 		if label != "" {
 		}
 		if label != "" {

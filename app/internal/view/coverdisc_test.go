@@ -198,7 +198,7 @@ func TestCoverGroupOpacityTransition(t *testing.T) {
 	flat := flattenCover(t)
 	// group 的 opacity 由 AnimateTo 控制，target 在 shellHovered 时 0.85。
 	chain := strings.Join(strings.Fields(
-		`group.Style(ui.LiveOpacity(animValue("cover-toggles",target,`), "")
+		`op:=app10().elPoseAnim(group,"cover-toggles","",target,ui.Animation{Duration:200*time.Millisecond})`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("group opacity 没有用 AnimateTo 加过渡：找不到 %q", chain)
 	}

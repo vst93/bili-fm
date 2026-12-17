@@ -988,3 +988,11 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 
 - 标题栏 / 迷你窗 / 导航键 / 顶部工具键 / 设置键的色值与透明度过渡改为
   paint-only；逐帧重建桥退出 body 时清空 bridgeApp。全量测试通过。
+
+## 2026-12-16 组件化第七轮
+
+- 头像玻璃罩 / 时间气泡淡入 / 播放列表删除键淡入 / 封面开关与外观键 /
+  深色工具反射 / 时段光场交叉淡入改为 paint-only。全量测试通过。
+
+- 追加：跨窗口复用 App / VideoChrome 时 beginFrame 清空旧窗口的桥动画值，
+  避免 paintTo 跨引擎 panic。

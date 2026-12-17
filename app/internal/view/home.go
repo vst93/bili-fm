@@ -544,8 +544,11 @@ func (a *App) coverDisc(side float32) {
 			}
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-			group.Style(ui.LiveOpacity(animValue("cover-toggles", target,
-				ui.Animation{Duration: 200 * time.Millisecond}))).Children(func() {
+			op := app10().elPoseAnim(group, "cover-toggles", "", target, ui.Animation{Duration: 200 * time.Millisecond})
+			if reduceMotion() {
+				op.Jump(target)
+			}
+			group.Style(ui.LiveOpacity(op)).Children(func() {
 				appearanceAnchor = a.appearanceButton()
 				// tooltip 文案与原版一致（碟片/封面模式、封面背景、高级质感）。
 				// 顺序必须是「高级质感 / 封面背景 / 模式切换」——对应的 right 偏移
@@ -735,7 +738,12 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 	// cover-mode）在同一帧里各建一个，共用 "bg" 会让它们每帧互相重设目标
 	// （active 的底色与 hover 的底色不同），动画永不落定 → needFrames 恒真
 	// → 视图永远每帧重建，实测静止时占满一个核（46%）。
-	b.Style(style.Background(animColorValue("cover-toggle-bg:"+key, bg, coverToggleAnim)), style.BorderWidth(1), style.BorderColor(border))
+	if reduceMotion() {
+		b.Style(style.Background(bg), style.BorderWidth(1), style.BorderColor(border))
+	} else {
+		bgAnim := app10().elAnimColorLive(b, "cover-toggle-bg:"+key, "", bg, coverToggleAnim)
+		b.Style(style.Background(func() style.Color { return bgAnim.Get() }), style.BorderWidth(1), style.BorderColor(border))
+	}
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(14), style.Height(14), style.TextColor(a.Theme.text(ink)))

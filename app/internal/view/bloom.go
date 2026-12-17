@@ -273,24 +273,29 @@ func (a *App) lightField() {
 	box := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true)
 	// 时段变了：把当前这张挪成旧图，并从 0 起一条新通道。bloomPeriod 为空是
 	// 首次烘焙，没有旧图可淡出。
+	reset := false
 	if a.bloomPeriod != "" && a.bloomPeriod != period {
 		a.bloomPrev, a.bloomPrevSize = a.bloomBmp, a.bloomSize
 		a.bloomBmp = nil
-		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-		jumpAnim(lightFadeKey, 0)
+		reset = true
 	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	k := animValue(lightFadeKey, 1, lightFieldFadeAnim)
+	kAnim := app10().elPoseAnim(box, lightFadeKey, "", 1, lightFieldFadeAnim)
+	if reset {
+		kAnim.Jump(0)
+	} else if reduceMotion() {
+		kAnim.Jump(1)
+	}
 	factor := a.Theme.backgroundOpacity()
 	if a.Theme.Mode == "dark" {
 		factor *= 0.08
 	}
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	box.Style(ui.LiveOpacity(factor))
-	if a.bloomPrev == nil {
-		k = 1
-	}
 	box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		k := kAnim.Peek()
+		if a.bloomPrev == nil {
+			k = 1
+		}
 		iw, ih := bloomImageSize(r.W, r.H)
 		if a.bloomBmp == nil || a.bloomSize != [2]int{iw, ih} {
 			a.bloomBmp = ui.NewBitmap(lightFieldPixels(iw, ih, period))
@@ -313,5 +318,9 @@ func (a *App) lightField() {
 			return
 		}
 		p.Image(a.bloomBmp, r, ui.FillBox)
+	})
+	ui.Effect(func() {
+		kAnim.Get()
+		box.Repaint()
 	})
 }

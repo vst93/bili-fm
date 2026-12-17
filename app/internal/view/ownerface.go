@@ -126,7 +126,11 @@ func ownerGlassGradient() ui.LinearGradient {
 // 声明成 var 便于测试换桩退回旧的两层画法做反证。
 var ownerGlassOverlay = func(hovered *ui.Signal[bool]) {
 	glass := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(ownerGlassSize), s.Height(ownerGlassSize), s.Radius(RadiusPill)).PassThrough(true)
-	fade := animValue("owner-glass-fade", ownerGlassOpacity(hovered.Get()), ownerGlassFadeAnim)
+	target := ownerGlassOpacity(hovered.Get())
+	fade := app10().elPoseAnim(glass, "owner-glass-fade", "", target, ownerGlassFadeAnim)
+	if reduceMotion() {
+		fade.Jump(target)
+	}
 	glass.Style(ui.LiveOpacity(fade))
 	glass.Style(ui.GradientFill(ownerGlassGradient()))
 	// 两条内影必须一次写：1.0 的阴影是一个属性，分两次 Style 会只剩后一条。

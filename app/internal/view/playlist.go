@@ -815,7 +815,11 @@ func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opac
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	// 淡入通道按按钮 key 分开：每行都有一颗删除键，共用一条通道会互相顶掉
 	// 目标值（悬停行被未悬停行按回 0，淡入永远走不完）。
-	b.Style(ui.LiveOpacity(animValue("pl-del-fade:"+key, opacity, playlistDeleteFadeAnim)))
+	fade := app10().elPoseAnim(b, "pl-del-fade:"+key, "", opacity, playlistDeleteFadeAnim)
+	if reduceMotion() {
+		fade.Jump(opacity)
+	}
+	b.Style(ui.LiveOpacity(fade))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(ink)))
