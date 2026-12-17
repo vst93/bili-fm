@@ -559,10 +559,7 @@ func TestVideoTitleIconsShareOneToken(t *testing.T) {
 		`ui.Icon(ic).Style(s.Width(videoIconSize),s.Height(videoIconSize)`) {
 		t.Errorf("顶栏键的图标没有走 videoIconSize 这一个令牌")
 	}
-	state, err := os.ReadFile("state.go")
-	if err != nil {
-		t.Fatalf("读 state.go 失败：%v", err)
-	}
+	state := []byte(viewSource(t, "state.go"))
 	body := string(state)
 	for _, want := range []string{
 		"iconFullScreen     = iconPark(",

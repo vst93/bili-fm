@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,6 +21,20 @@ func flattenCode(t *testing.T, path string) string {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("读 %s 失败：%v", path, err)
+	}
+	// 拆分后的大文件（internal/view/state.go 等）按前缀拼回整份，源码级契约
+	// 测试继续按原文件名读。
+	if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+		stem := strings.TrimSuffix(path, ".go")
+		parts, _ := filepath.Glob(stem + "_*.go")
+		for _, part := range parts {
+			if strings.HasSuffix(part, "_test.go") || strings.HasSuffix(part, "_shared.go") {
+				continue
+			}
+			if b, err := os.ReadFile(part); err == nil {
+				src = append(src, b...)
+			}
+		}
 	}
 	return strings.Join(strings.Fields(stripComments(string(src))), "")
 }

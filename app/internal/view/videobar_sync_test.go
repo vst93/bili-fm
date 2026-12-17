@@ -208,10 +208,7 @@ func TestVideoBarIconsFromMainSet(t *testing.T) {
 		t.Errorf("videochrome.go 里还留着自写的键令牌 / 内联音量条")
 	}
 
-	state, err := os.ReadFile("state.go")
-	if err != nil {
-		t.Fatalf("读 state.go 失败：%v", err)
-	}
+	state := []byte(viewSource(t, "state.go"))
 	for _, want := range []string{
 		"iconFullScreen     = iconPark(",
 		"iconExitFullScreen = iconPark(",
