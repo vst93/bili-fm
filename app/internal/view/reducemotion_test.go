@@ -108,9 +108,9 @@ func TestHistoryRefreshSpinHonorsReduceMotion(t *testing.T) {
 
 	render := func(loading, reduce bool) int {
 		calls := 0
-		spinRefreshIcon = func(icon ui.Element, progress float32) {
+		spinRefreshIcon = func(icon ui.Element, phase *ui.Animated) {
 			calls++
-			orig(icon, progress)
+			orig(icon, phase)
 		}
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))

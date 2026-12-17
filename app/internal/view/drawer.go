@@ -1185,7 +1185,7 @@ func (a *App) headerButtonOff(key, label string, ic *ui.SVG, size float32, ink s
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		icon := ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(a.Theme.text(ink)))
 		if refreshKeySpin(spin, reduceMotion()) {
-			spinRefreshIcon(icon, loop("drawer-spin", refreshSpinPeriod, ui.Linear).Get())
+			spinRefreshIcon(icon, loop("drawer-spin", refreshSpinPeriod, ui.Linear))
 		}
 	})
 	b.OnClick(func() {
@@ -1218,9 +1218,11 @@ func refreshKeySpin(spinning, reduce bool) bool {
 
 // spinRefreshIcon 给历史刷新图标套上自转（进度 0→1 转满一圈）。拆成 var
 // 便于测试观察接线：减少动态效果下这一层不该被调到。
-var spinRefreshIcon = func(icon ui.Element, progress float32) {
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	icon.Style(style.Rotate(spinDegrees(true, progress)))
+var spinRefreshIcon = func(icon ui.Element, phase *ui.Animated) {
+	// 旋转交给 LivePose：Loop 只驱动这一个元素的 pose，不重建整棵主窗。
+	icon.Style(ui.LivePose(func() style.Transform {
+		return style.Transform{Rotate: spinDegrees(true, phase.Get())}
+	}))
 }
 
 // refreshKeyStateFor 按当前抽屉给出刷新键的形态：
@@ -1877,6 +1879,7 @@ func (a *App) skeletonGrid() {
 	// mygo 没有 aria-hidden，但有等价的 `RoleNone`（“把元素本身从无障碍树里
 	// 拿掉，保留子元素”）：骨架元素本来就都是无标签的裸 Box，子元素也不会被
 	// 读屏播报，这里再显式给容器标一个装饰态。
+	phase := loop("skeleton", 1400*time.Millisecond, ui.Linear)
 	ui.Column().Style(style.Gap(8)).Role(ui.RoleNone).Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for row := 0; row < rows; row++ {
@@ -1884,13 +1887,14 @@ func (a *App) skeletonGrid() {
 				for j := 0; j < cols && n < skeletonItems; j++ {
 					n++
 					// 原版是 1.4s 的 opacity 脉冲（.list-skeleton-pulse：
-					// 0.55 ↔ 1，ease-in-out）。用 Loop 的线性进度驱动。
+					// 0.55 ↔ 1，ease-in-out）。LiveOpacity 直接跟 Loop 相位，
+					// 中间帧只重绘不重建整棵主窗。
 					// TODO(mygo 1.0): .Background(card) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					item := ui.Column().Key(fmt.Sprintf("skel-%d-%d", row, j)).
 						Style(style.Grow(1), style.Basis(0), style.Padding(8), style.Radius(12), style.Background(card), style.Gap(0))
-					ph := float64(loop("skeleton", 1400*time.Millisecond, ui.Linear).Get())
-					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-					item.Style(ui.LiveOpacity(float32(skeletonPulse(ph))))
+					item.Style(ui.LiveOpacity(func() float32 {
+						return float32(skeletonPulse(float64(phase.Get())))
+					}))
 					item.Children(func() {
 						// TODO(mygo 1.0): .Background(cover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Box().Style(style.Width(style.Fill), style.AspectRatio(16.0/10.0), style.Radius(8), style.Background(cover))

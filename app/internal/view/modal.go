@@ -65,9 +65,20 @@ func (a *App) modal() {
 	t := a.Theme
 	open := true
 	// 缩放入场（原版 .liquid-dialog 的 scale 0.95 → 1 + 淡入，
-	// 0.2s transition）。进度由打开时间算，值交给 AnimateTo 平滑。
+	// 0.2s transition）。一个持久的 0→1 动画值交给 LivePose / LiveOpacity：
+	// 中间帧只更新面板样式，不重建整棵主窗。
 	if a.modalOpenedAt.IsZero() {
 		a.modalOpenedAt = time.Now()
+		a.modalAnim = nil
+	}
+	if a.modalAnim == nil {
+		if time.Since(a.modalOpenedAt) >= modalIn {
+			a.modalAnim = ui.NewAnimatedDetached(1, ui.Animation{})
+			a.modalAnim.Jump(1)
+		} else {
+			a.modalAnim = ui.NewAnimatedDetached(0, ui.Animation{})
+			a.modalAnim.Animate(1, ui.Animation{Duration: modalIn, Ease: ui.EaseOut})
+		}
 	}
 
 	ob := app10().boolBridge("modal", &open)
@@ -125,27 +136,21 @@ func (a *App) modal() {
 					}
 				}).Style(style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.65)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.85), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 3, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.05), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 64, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.22)}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 16, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))
 		}
-		prog := float32(1)
-		if age := time.Since(a.modalOpenedAt); age < modalIn {
-			prog = float32(age) / float32(modalIn)
-		}
 		// 全窗遮罩：原版对话框/登录覆盖层都会把整窗压暗（对话框 slate .2、
-		// 登录纯黑 .25），此前 DialogBase 的 backdrop 一直没上色——弹窗浮在
-		// 亮背景上、没有任何压暗。alpha 乘入场进度，跟面板一起淡入。
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		backdrop.Style(style.Background(modalScrimInk(m.Kind).Alpha(prog)))
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		sc := animValue("modal-in", 0.96+0.04*prog, ui.Snappy)
-		// 入场弹簧收敛后是 1±1e-3 而不是精确 1：判零带容差，稳态不挂 Scale。
-		// 恒等变换同样会让 mygo 把面板的圆角 clip 升级成 GPU 遮罩（见
-		// drawer.go 的卡片 lift），一张 460×? 的面板遮罩会一直留到 32MB 预算里。
-		if math.Abs(float64(sc)-1) > 0.002 {
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			panel.Style(style.Scale(sc))
-		}
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		panel.Style(ui.LiveOpacity(animValue("modal-fade", prog,
-			ui.Animation{Duration: modalIn})))
+		// 登录纯黑 .25）。alpha 乘入场进度，跟面板一起淡入。
+		anim := a.modalAnim
+		backdrop.Style(style.Background(modalScrimInk(m.Kind)), ui.LiveOpacity(func() float32 { return anim.Get() }))
+		// 稳态不挂 Scale：恒等变换会让 mygo 把面板的圆角 clip 升级成 GPU
+		// 遮罩（见 drawer.go 的卡片 lift），一张 460×? 的面板遮罩会一直留到
+		// 32MB 预算里。Dynamic 在进度到 1 后返回空属性，撤掉 Scale。
+		panel.Style(style.Dynamic(func() style.Attr {
+			p := anim.Get()
+			if p >= 0.999 {
+				return style.Of()
+			}
+			return style.Scale(0.96 + 0.04*p)
+		}))
+		panel.Style(ui.LiveOpacity(func() float32 { return anim.Get() }))
 		panel.Children(func() {
 			switch m.Kind {
 			case "login":
@@ -163,6 +168,7 @@ func (a *App) modal() {
 	if !openSig.Get() {
 		ob.mirror(&open)
 		a.modalOpenedAt = time.Time{}
+		a.modalAnim = nil
 		if m.Kind == "login" {
 			if a.Act.CloseLogin != nil {
 				a.Act.CloseLogin()
@@ -389,8 +395,9 @@ func ringSpinner(ink style.Color, size, ring float32, key string,
 		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
 		el.Style(style.Margin(marginTop, marginRight, marginBottom, marginLeft))
 	}
-	// 原版 dialog-spin 0.7s linear infinite：Loop 给 0→1 的线性进度，逐帧算角度。
-	ph := float64(loop("dialog-spin", 700*time.Millisecond, ui.Linear).Get())
+	// 原版 dialog-spin 0.7s linear infinite：Loop 给 0→1 的线性进度，Draw 读
+	// Peek 并用 Effect 在相位变化时 Repaint —— 圆环自己转，不重建整棵主窗。
+	phase := loop("dialog-spin", 700*time.Millisecond, ui.Linear)
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		// border 在盒内：圆环中心线半径 = (边长 − 描边) / 2。
@@ -398,7 +405,7 @@ func ringSpinner(ink style.Color, size, ring float32, key string,
 		var circle ui.Path
 		circle.Circle(cx, cy, rad)
 		p.StrokePath(&circle, ring, style.Hex("#0ea5e9").Alpha(0.15))
-		start, end, wrap := dialogSpinnerArc(ph)
+		start, end, wrap := dialogSpinnerArc(float64(phase.Peek()))
 		if !wrap {
 			var arc ui.Path
 			arc.Circle(cx, cy, rad).Trim(start, end)
@@ -412,6 +419,10 @@ func ringSpinner(ink style.Color, size, ring float32, key string,
 		var head ui.Path
 		head.Circle(cx, cy, rad).Trim(0, end)
 		p.StrokePath(&head, ring, ink)
+	})
+	ui.Effect(func() {
+		phase.Get()
+		el.Repaint()
 	})
 	return el
 }

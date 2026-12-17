@@ -216,3 +216,14 @@ fork 另有与上游同名同提交的历史功能分支，以及 `benchmarks` /
    兄弟序号哈希出稳定身份；Linux 端按 Match 复用元素，只在下一位兄弟变化时
    才调 `gtk_accessible_set_accessible_parent`，焦点对象未变时不重复上报。
    回归：`ui/access_retained_test.go` 的 `TestAccessMatchStableAcrossRebuilds`。
+
+## 2026-12-16 bili.12：只重绘动画不重建整窗
+
+标签 `v1.0.0-beta.12-bili.12`（分支 `bili-fm-patches-1.0`，提交 `e99d1696`）。
+
+`ui.FrameBuildWork()` 与 `FrameWork()` 分开：只把布局 / 窗口内容 / 滚动 /
+移动算作「每帧重建的视图必须再建一次」的工作；纯绘制工作（改色、LivePose、
+LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱片旋转、播放
+列表行滑动、弹窗入场这类只更新 paint-time 值的动画期间不再 60fps 重跑整棵
+主窗（框架的动画循环照常请求帧并绘制）。回归：应用侧
+`TestPaintOnlyAnimationDoesNotRebuildShell`。

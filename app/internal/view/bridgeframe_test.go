@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -55,5 +56,39 @@ func TestVideoChromeBridgeClearsPerFrameKeys(t *testing.T) {
 	ch.Bridge().bridgeMu.Unlock()
 	if after > first*2 {
 		t.Errorf("视频窗每帧注册没有清掉：首帧 %d 个，20 帧后 %d 个", first, after)
+	}
+}
+
+// TestPaintOnlyAnimationDoesNotRebuildShell 钉住「只更新绘制值的动画不重建
+// 整棵视图」：LivePose / LiveOpacity 的中间帧是 paint-only 工作，1.0 的
+// FrameBuildWork 不算它，逐帧重建桥必须让循环停下来（否则唱片旋转、弹窗
+// 入场、播放列表滑动都会 60fps 重跑整个主窗）。
+func TestPaintOnlyAnimationDoesNotRebuildShell(t *testing.T) {
+	owner := NewApp(func() {})
+	owner.Win = &mygo.Window{}
+	var anim *ui.Animated
+	builds := 0
+	tt := ui.NewTester(func() {
+		PerFrameBodyOwner(owner, func() {
+			builds++
+			if anim == nil {
+				anim = ui.NewAnimatedDetached(0, ui.Animation{})
+				anim.Animate(100, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear})
+			}
+			ui.Box().Style(ui.LivePose(ui.AnimatedPose{Rotate: anim}))
+		})
+	}, 100, 100)
+	tt.Frame()
+	first := builds
+	if first == 0 || anim == nil {
+		t.Fatal("首帧没有构建或创建动画")
+	}
+	start := anim.Peek()
+	tt.Advance(60 * time.Millisecond)
+	if anim.Peek() <= start {
+		t.Fatalf("动画没有推进：%v -> %v", start, anim.Peek())
+	}
+	if builds != first {
+		t.Errorf("paint-only 动画期间整棵视图被重建了：%d -> %d 次", first, builds)
 	}
 }

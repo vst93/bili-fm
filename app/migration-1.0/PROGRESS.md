@@ -955,3 +955,10 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   GtkAccessible 对象、修 GTK tab list critical 刷屏与每帧无障碍抖动。
 - 应用：唱片持久 `ui.Animated` + 倍速转动；桌面字幕原生拖动期间不逐帧落盘；
   滑轨松手回归测试。全量测试通过。
+
+## 2026-12-16 组件化 / 只重绘优化（bili.12）
+
+- `FrameBuildWork` 区分布局/滚动工作与纯绘制工作；唱片、播放列表行滑动、
+  弹窗入场、转圈指示器/骨架屏/均衡器都改为 paint-only（LivePose/LiveOpacity/
+  Dynamic/Effect+Repaint），不再触发整棵主窗重建；视频窗控件收起后播放中
+  也不再重建。

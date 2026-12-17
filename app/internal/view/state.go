@@ -731,6 +731,7 @@ type App struct {
 	mainContext     atomic.Pointer[ui.Context]
 	framePending    bool
 	loopUsed        map[string]bool
+	loopSweepArmed  bool
 	playlistMoves   map[string]playlistMove
 	playlistMoveTab string
 	hovers          map[string]*ui.Signal[bool]
@@ -1288,8 +1289,10 @@ type App struct {
 	// drawerSlide 是松手后的回弹 / 甩下动画（1.0 的 ui.Smooth 弹簧）。
 	drawerSlide     *ui.Animated
 	drawerSlideBusy bool
-	// modalOpenedAt 同理，给模态框的缩放入场用。
+	// modalOpenedAt 同理，给模态框的缩放入场用；modalAnim 是入场进度
+	// 0→1 的持久动画值（LivePose / LiveOpacity 消费，不重建整窗）。
 	modalOpenedAt time.Time
+	modalAnim     *ui.Animated
 
 	// bloomBmp 是 #root::before/::after 光场的烘焙位图（v0.4.7 的 ui.Canvas：
 	// 画一次、每帧当图显示）。bloomSize / bloomPeriod 记住烘焙时的画布像素

@@ -180,7 +180,7 @@ func (a *App) anyHeld() bool {
 func (a *App) needFrames() bool {
 	a.bridgeMu.Lock()
 	defer a.bridgeMu.Unlock()
-	if a.framePending || len(a.loops) > 0 {
+	if a.framePending {
 		return true
 	}
 	for _, v := range a.anims {
@@ -196,6 +196,32 @@ func (a *App) needFrames() bool {
 		}
 	}
 	return false
+}
+
+// unusedLoop reports whether a loop is still held that this frame did not
+// use: it is stopped after the frame, so a spinner that went leaves no loop
+// running (and no frames asked for) behind.
+func (a *App) unusedLoop() bool {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	for k := range a.loops {
+		if !a.loopUsed[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// sweepUnusedLoops stops the loops no element used this frame.
+func (a *App) sweepUnusedLoops() {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	for k, v := range a.loops {
+		if !a.loopUsed[k] {
+			v.Stop()
+			delete(a.loops, k)
+		}
+	}
 }
 
 // untrack 以不订阅的方式跑 fn（ui.Untrack 需要返回值）。
@@ -247,6 +273,7 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		reduceMotionFrame++
 		untrack(body)
 		frameAppActive = nil
+		scheduleLoopSweep(frameApp)
 		return
 	}
 	tick := ui.NewSignal(uint64(0))
@@ -273,7 +300,7 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		// 语义失效。真窗口有 Win，输入与 Win.Update 会经 e.wake() 拉起。
 		if owner != nil && app.Win != nil {
 			wake := ui.WakeEpoch()
-			nf, fw := app.needFrames(), ui.FrameWork()
+			nf, fw := app.needFrames(), ui.FrameBuildWork()
 			if wake == lastWake && !nf && !fw {
 				return false
 			}
@@ -316,6 +343,29 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		reduceMotionFrame++
 		untrack(body)
 		frameAppActive = nil
+		scheduleLoopSweep(frameApp)
+	})
+}
+
+// scheduleLoopSweep stops loops that no element used this frame after the
+// frame's layout has run (virtual rows make their elements in layout, not
+// in the body).
+func scheduleLoopSweep(a *App) {
+	if a == nil || !a.unusedLoop() {
+		return
+	}
+	a.bridgeMu.Lock()
+	if a.loopSweepArmed {
+		a.bridgeMu.Unlock()
+		return
+	}
+	a.loopSweepArmed = true
+	a.bridgeMu.Unlock()
+	ui.Current().After(0, func() {
+		a.bridgeMu.Lock()
+		a.loopSweepArmed = false
+		a.bridgeMu.Unlock()
+		a.sweepUnusedLoops()
 	})
 }
 

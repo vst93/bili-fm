@@ -947,6 +947,11 @@ func (v *VideoChrome) View() {
 	if v.clicks.pending {
 		bridge.framePending = true
 	}
+	// 播放中控件条可见时进度 / 时间要逐帧跟上播放位置（重建体负责把位置
+	// 写进滑块信号）；控件条收起后不再为播放进度重建整窗，输入会唤醒。
+	if v.Pl.Playing() && alpha > 0 {
+		bridge.framePending = true
+	}
 	if v.seek.busy || v.seek.wasHeld || v.fs.inFlight {
 		bridge.framePending = true
 	}
