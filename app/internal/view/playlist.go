@@ -455,6 +455,43 @@ var playlistRowHoverAnim = ui.Animation{
 	Ease:     ui.CubicBezier(0.25, 0.1, 0.25, 1),
 }
 
+// playlistRowAttrs 把「静息 / 悬停」两套取值按 k 混成这一行的样式属性
+// （底色、描边、内影、投影与悬停天蓝环）。纯函数，供 style.Dynamic 每帧跟随
+// 悬停动画值时调用。
+func playlistRowAttrs(t Theme, rest, hover playlistPaint, k float32, current, dragOver, pressed bool) style.Attr {
+	p := playlistRowPaintAt(rest, hover, k)
+	if t.Mode == "dark" {
+		p.Stops, p.Gradient = nil, false
+		p.From = t.Glass.Mix(t.GlassHover, k)
+		p.Border, p.InsetTop, p.InsetBot = t.GlassBorder, t.Highlight, style.Transparent
+		if current || dragOver {
+			p.From, p.Border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
+		}
+		if pressed {
+			p.From = t.GlassActive
+		}
+	}
+	attrs := make([]style.Attr, 0, 6)
+	switch {
+	case len(p.Stops) > 0:
+		attrs = append(attrs, ui.GradientFill(ui.LinearGradient{Angle: 90, Stops: p.Stops}))
+	case p.Gradient:
+		attrs = append(attrs, ui.GradientFill(ui.LinearGradient{From: p.From, To: p.To, Angle: 90}))
+	default:
+		attrs = append(attrs, style.Background(p.From))
+	}
+	attrs = append(attrs, style.BorderWidth(1), style.BorderColor(p.Border),
+		style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: p.InsetTop, Inset: true}))
+	if p.InsetBot != style.Transparent {
+		attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: p.InsetBot, Inset: true}))
+	}
+	attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: p.ShadowY, Blur: p.ShadowBlur, Spread: 0, Color: p.Shadow}))
+	if p.Ring && k > 0.002 {
+		attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: style.Hex("#0ea5e9").Alpha(0.12 * k)}))
+	}
+	return style.Of(attrs...)
+}
+
 // playlistRowPaintAt 把「静息」与「悬停」两套取值按 k（0 = 静息，1 = 悬停）
 // 混成这一帧的取值。
 //
@@ -641,55 +678,23 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	if rowHovered {
 		target = 1
 	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	k := animValue("pl-row-hover:"+item.ID, target, playlistRowHoverAnim)
-	if target == 0 && k < 0.01 {
-		jumpAnim("pl-row-hover:"+item.ID, 0)
-		k = 0
+	// 悬停配色/描边/投影的 160ms 过渡走 style.Dynamic 跟持久动画值：只重绘，
+	// 不重建整窗。稳态（k==0）不挂恒等值，与旧行为一致。
+	kAnim := app10().elPoseAnim(row, "pl-row-hover:"+item.ID, "", target, playlistRowHoverAnim)
+	if reduceMotion() {
+		kAnim.Jump(target)
 	}
-	p := playlistRowPaintAt(rest, hover, k)
-	if a.Theme.Mode == "dark" {
-		t := a.Theme
-		p.Stops, p.Gradient = nil, false
-		p.From = t.Glass.Mix(t.GlassHover, k)
-		p.Border, p.InsetTop, p.InsetBot = t.GlassBorder, t.Highlight, style.Transparent
-		if current || dragOver {
-			p.From, p.Border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
+	rowPressed := elPressed(row, "playlist.go:601")
+	row.Style(style.Dynamic(func() style.Attr {
+		k := kAnim.Get()
+		if target == 0 && k < 0.01 {
+			k = 0
 		}
-		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		if elPressed(row, "playlist.go:601") {
-			p.From = t.GlassActive
-		}
-	}
-	switch {
-	case len(p.Stops) > 0:
-		// 原版 .playlist-current:hover 的三段蓝→白渐变（逐值见停靠点函数）。
-		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		row.Style(ui.GradientFill(ui.LinearGradient{Angle: 90, Stops: p.Stops}))
-	case p.Gradient:
-		// 拖拽悬停：原版 `.bg-blue-50` 覆写为两段天蓝→白渐变。
-		// TODO(mygo 1.0): .Gradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		row.Style(ui.GradientFill(ui.LinearGradient{From: p.From, To: p.To, Angle: 90}))
-	default:
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Style(style.Background(p.From))
-	}
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	row.Style(style.BorderWidth(1), style.BorderColor(p.Border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: p.InsetTop, Inset: true}))
-	if p.InsetBot != style.Transparent {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: p.InsetBot, Inset: true}))
-	}
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	row.Style(style.Shadow(style.BoxShadow{X: 0, Y: p.ShadowY, Blur: p.ShadowBlur, Spread: 0, Color: p.Shadow}))
-	if p.Ring && k > 0.002 {
-		// 原版 hover 的第二层投影：0 0 0 1px rgba(14,165,233,.12)。环本身也在
-		// `box-shadow` 的 transition 里，所以它的 alpha 跟着 k 渐显（k=1 时与原值
-		// 逐值相等）。
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: style.Hex("#0ea5e9").Alpha(0.12 * k)}))
-	}
+		return playlistRowAttrs(a.Theme, rest, hover, k, current, dragOver, rowPressed)
+	}))
+	// 文字色/字重/强调条不参与悬停插值（原版 transition 名单没有 color），
+	// 按构建时的取值给子元素用。
+	p := playlistRowPaintAt(rest, hover, kAnim.Peek())
 	// 原版 .group:active / .playlist-current:active 的按压缩放（松开回位）。
 	pose := style.Transform{}
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer

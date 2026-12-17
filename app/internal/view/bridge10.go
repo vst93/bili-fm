@@ -1067,6 +1067,30 @@ func (a *App) elAnimColorLive(el ui.Element, base, sub string, target style.Colo
 	return v
 }
 
+// elPoseAnimFrom returns a persistent pose animation for an element that
+// starts at from on its first build and heads for target, then keeps
+// heading for target on later builds (it does not restart).
+func (a *App) elPoseAnimFrom(el ui.Element, base, sub string, from, target float32, anim ui.Animation) *ui.Animated {
+	k := elAnimKey{base: base, el: a.animKeyOf(el), sub: sub}
+	a.bridgeMu.Lock()
+	if a.elPoses == nil {
+		a.elPoses = map[elAnimKey]*ui.Animated{}
+	}
+	v := a.elPoses[k]
+	if v == nil {
+		v = ui.NewAnimatedDetached(from, anim)
+		a.elPoses[k] = v
+	}
+	a.bridgeMu.Unlock()
+	if v.Target() != target {
+		v.Animate(target, anim)
+	}
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
 // elPoseAnim 返回某个元素姿势分量的持久 *ui.Animated（不进 needFrames：
 // 姿势由 style.Dynamic 直接跟动画值更新，纯绘制，不重建整窗）。
 func (a *App) elPoseAnim(el ui.Element, base, sub string, target float32, anim ui.Animation) *ui.Animated {

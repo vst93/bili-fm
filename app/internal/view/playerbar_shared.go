@@ -117,7 +117,13 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		skin = &sk
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
+	// 滑块缩放走 paint-only 的持久动画值：Draw 读 Peek，Effect 在它变化时
+	// Repaint（只重绘不重建整窗）。
+	hovered := elHovered(s, "playerbar_shared.go:120")
+	thumbAnim := app10().elPoseAnim(s, "player-thumb-scale", "", rangeThumbScale(elHovered(s, "playerbar_shared.go:124"), held), thumbScaleAnim)
+	if reduceMotion() {
+		thumbAnim.Jump(rangeThumbScale(hovered, held))
+	}
 	rp := rangePaint{
 		Frac:         frac,
 		Dark:         b.Dark,
@@ -125,11 +131,10 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 		Segs:         b.Segments,
 		Dur:          b.Dur,
 		ChapterMarks: b.Chapters,
-		Hovered:      elHovered(s, "playerbar_shared.go:120"),
+		Hovered:      hovered,
 		Held:         held,
 		Colors:       b.Colors,
 		Geom:         timelineGeom,
-		ThumbScale:   animValue("player-thumb-scale", rangeThumbScale(elHovered(s, "playerbar_shared.go:124"), held), thumbScaleAnim),
 		Skin:         skin,
 	}
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -138,10 +143,15 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 			// 气泡要用「上一帧画出来的宽度」算比例。
 			b.Bubble.seekBubbleTrackW = r.W
 		}
+		rp.ThumbScale = thumbAnim.Peek()
 		paintTimeline(p, r, rp)
 		if b.Overlay != nil {
 			b.Overlay(p, r, rp)
 		}
+	})
+	ui.Effect(func() {
+		thumbAnim.Get()
+		s.Repaint()
 	})
 	if b.Bubble != nil {
 		b.Bubble.draw(s, sb.px.Peek(), b.Dur)
@@ -875,14 +885,25 @@ func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Ele
 		panel = popoverRing(panel, volumePopoverRadius, volumePopoverSheen(t), border)
 		if _, ok := volumePopoverEnter(); ok {
 			// 视图每帧重建，Enter 会让面板每帧重新入场（停在 opacity 0）：
-			// 入场进度改由跨帧动画值驱动（justOpened 起 0 → 1）。
-			t := float32(1)
+			// 入场进度改由跨帧动画值驱动（justOpened 起 0 → 1），paint-only。
+			anim := ui.Animation{Duration: volumePopoverEnterDuration, Ease: ui.CubicBezier(0.23, 1, 0.32, 1)}
+			enter := app10().elPoseAnim(panel, "volume-popover-enter", "", 1, anim)
 			if justOpened {
-				t = animValue("volume-popover-enter", 1, ui.Animation{Duration: volumePopoverEnterDuration, Ease: ui.CubicBezier(0.23, 1, 0.32, 1)})
+				enter.Jump(0)
+				enter.Animate(1, anim)
 			} else {
-				jumpAnim("volume-popover-enter", 1)
+				enter.Jump(1)
 			}
-			panel.Style(ui.LiveOpacity(t), style.Pose(style.Transform{Scale: volumePopoverEnterScale + (1-volumePopoverEnterScale)*t}))
+			panel.Style(ui.LiveOpacity(enter), ui.LivePose(ui.AnimatedPose{Scale: enter}))
+			// Scale 目标区间是 .96 → 1：用 LivePose 的 scale 语义（0 为未设置，
+			// 这里不能直接用 enter，改为 Dynamic 里按 enter 算）。
+			panel.Style(style.Dynamic(func() style.Attr {
+				t := enter.Get()
+				if t >= 0.999 {
+					return style.Of()
+				}
+				return style.Scale(volumePopoverEnterScale + (1-volumePopoverEnterScale)*t)
+			}))
 		}
 		if !justOpened {
 			panel.OnPressOutside(func() {

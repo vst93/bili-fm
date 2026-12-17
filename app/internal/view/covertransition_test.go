@@ -48,45 +48,14 @@ func TestCoverToggleBackgroundTransition(t *testing.T) {
 // mygo 用 AnimateTo 过渡 y/blur、用 AnimateColor 过渡颜色。
 func TestCoverDiscShadowTransition(t *testing.T) {
 	flat := flattenCover(t)
-	// disc 的阴影参数来自 coverShadowAnim(disc, cs)。
+	// disc 的阴影走 paint-only 的 coverShadowAttrs（持久动画值 + style.Dynamic）。
 	chain := strings.Join(strings.Fields(
-		`dy,blur,outer,inset:=coverShadowAnim(disc,cs)`), "")
+		`disc.Style(coverShadowAttrs(disc,cs))`), "")
 	if !strings.Contains(flat, chain) {
-		t.Errorf("唱片阴影没有用 coverShadowAnim 加 0.3s 过渡：找不到 %q", chain)
+		t.Errorf("唱片阴影没有用 coverShadowAttrs 加 0.3s 过渡：找不到 %q", chain)
 	}
-	// coverShadowAnim 辅助函数本身必须存在，且用 AnimateTo + AnimateColor。
-	animChain := strings.Join(strings.Fields(
-		`func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, inset style.Color)`), "")
-	if !strings.Contains(flat, animChain) {
-		t.Errorf("coverShadowAnim 辅助函数不存在或签名不对：找不到 %q", animChain)
-	}
-	// 动画 key 按元素自己的 Key 区分（k）：方形封面与圆形封面是两个元素，
-	// 共用 key 会每帧互相重设目标、永不落定，静止时 CPU 被吃满。
-	kChain := strings.Join(strings.Fields(`k:=el.AnimKey()`), "")
-	if !strings.Contains(flat, kChain) {
-		t.Errorf("coverShadowAnim 没有按元素 Key 区分动画 key：找不到 %q", kChain)
-	}
-	// AnimateTo 用于 y/blur。
-	yChain := strings.Join(strings.Fields(
-		`dy=animValue("shadow-y:"+k,cs.Dy,anim)`), "")
-	if !strings.Contains(flat, yChain) {
-		t.Errorf("coverShadowAnim 没有用 AnimateTo 过渡 shadow-y（且 key 未按元素区分）：找不到 %q", yChain)
-	}
-	blurChain := strings.Join(strings.Fields(
-		`blur=animValue("shadow-blur:"+k,cs.Blur,anim)`), "")
-	if !strings.Contains(flat, blurChain) {
-		t.Errorf("coverShadowAnim 没有用 AnimateTo 过渡 shadow-blur（且 key 未按元素区分）：找不到 %q", blurChain)
-	}
-	// AnimateColor 用于颜色。
-	outerChain := strings.Join(strings.Fields(
-		`outer=animColorValue("shadow-color:"+k,cs.Outer,anim)`), "")
-	if !strings.Contains(flat, outerChain) {
-		t.Errorf("coverShadowAnim 没有用 AnimateColor 过渡 shadow-color（且 key 未按元素区分）：找不到 %q", outerChain)
-	}
-	insetChain := strings.Join(strings.Fields(
-		`inset=animColorValue("inset-shadow:"+k,cs.Inset,anim)`), "")
-	if !strings.Contains(flat, insetChain) {
-		t.Errorf("coverShadowAnim 没有用 AnimateColor 过渡 inset-shadow（且 key 未按元素区分）：找不到 %q", insetChain)
+	if !strings.Contains(flat, "coverShadowAttrs") || !strings.Contains(flat, "elAnimColorLive") {
+		t.Error("coverShadowAttrs 辅助函数不存在或没走 paint-only 颜色动画")
 	}
 }
 
@@ -96,9 +65,9 @@ func TestCoverSquareShadowTransition(t *testing.T) {
 	flat := flattenCover(t)
 	// sq 的阴影参数来自 coverShadowAnim(sq, cs)。
 	chain := strings.Join(strings.Fields(
-		`dy,blur,outer,inset:=coverShadowAnim(sq,cs)`), "")
+		`sq.Style(coverShadowAttrs(sq,cs))`), "")
 	if !strings.Contains(flat, chain) {
-		t.Errorf("方形封面阴影没有用 coverShadowAnim 加 0.3s 过渡：找不到 %q", chain)
+		t.Errorf("方形封面阴影没有用 coverShadowAttrs 加 0.3s 过渡：找不到 %q", chain)
 	}
 }
 

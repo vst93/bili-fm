@@ -433,10 +433,7 @@ func (a *App) coverDisc(side float32) {
 				// 方形封面只有常态 / 悬停两态（原版没有 .cover-square.is-playing）。
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				cs := coverSurfaceFor(false, elHovered(sq, "home.go:406"))
-				dy, blur, outer, inset := coverShadowAnim(sq, cs)
-				// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-				// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-				sq.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: dy, Blur: blur, Spread: 0, Color: outer}))
+				sq.Style(coverShadowAttrs(sq, cs))
 				sq.Children(func() { a.coverOrLogo() })
 				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				sq.OnClick(func() {
@@ -469,10 +466,7 @@ func (a *App) coverDisc(side float32) {
 					// 播放时也没有那圈蓝光。
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					cs := coverSurfaceFor(a.Playing, elHovered(disc, "home.go:438"))
-					dy, blur, outer, inset := coverShadowAnim(disc, cs)
-					// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-					// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-					disc.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: dy, Blur: blur, Spread: 0, Color: outer}))
+					disc.Style(coverShadowAttrs(disc, cs))
 					disc.Children(func() {
 						// 唱片：播放时 22s 一圈（原版 #video-cover.record-disc）。
 						//
@@ -621,6 +615,29 @@ func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, i
 	outer = animColorValue("shadow-color:"+k, cs.Outer, anim)
 	inset = animColorValue("inset-shadow:"+k, cs.Inset, anim)
 	return
+}
+
+// coverShadowAttrs 是 coverShadowAnim 的 paint-only 版本：返回一条
+// style.Dynamic，跟随持久动画值更新封面投影，中间帧只重绘不重建整窗。
+func coverShadowAttrs(el ui.Element, cs coverSurface) style.Attr {
+	anim := ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.25, 0.5, 0.25, 1)}
+	ap := app10()
+	dy := ap.elPoseAnim(el, "cover-shadow-y", "", cs.Dy, anim)
+	blur := ap.elPoseAnim(el, "cover-shadow-blur", "", cs.Blur, anim)
+	outer := ap.elAnimColorLive(el, "cover-shadow-outer", "", cs.Outer, anim)
+	inset := ap.elAnimColorLive(el, "cover-shadow-inset", "", cs.Inset, anim)
+	if reduceMotion() {
+		dy.Jump(cs.Dy)
+		blur.Jump(cs.Blur)
+		outer.Jump(cs.Outer)
+		inset.Jump(cs.Inset)
+	}
+	return style.Dynamic(func() style.Attr {
+		return style.Of(
+			style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: inset.Get(), Inset: true}),
+			style.Shadow(style.BoxShadow{X: 0, Y: dy.Get(), Blur: blur.Get(), Spread: 0, Color: outer.Get()}),
+		)
+	})
 }
 
 // coverSurfaceFor 给出 #video-cover 当前该用的描边/投影。

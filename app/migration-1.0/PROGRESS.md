@@ -996,3 +996,9 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 
 - 追加：跨窗口复用 App / VideoChrome 时 beginFrame 清空旧窗口的桥动画值，
   避免 paintTo 跨引擎 panic。
+
+## 2026-12-16 组件化第八轮
+
+- 剩余 body 读值动画（封面投影 / 分区搜索框 / 播放列表行悬停 / 滑块缩放 /
+  音量弹层 / toast / 环境光 / 抽屉评论弹幕悬停色）改为 paint-only；
+  `animValue`/`animColorValue` 生产路径清零。全量测试通过。

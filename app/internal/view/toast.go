@@ -97,22 +97,25 @@ func (a *App) toastViewport() {
 			// 动画值驱动（按 toast 的 ID 记，起点 → 1）；退场同理从 1 → 0。
 			eo, ey := toastEnterStart()
 			key := "toast-enter:" + t.ID
-			// animValue 以传入的 target 为起点：先以起点建值（首帧就在起点），
-			// 再以 1 为 target 触发动画（跨帧值接着从起点朝 1 走）。
-			animValue(key, eo, toastTransition().Animation)
-			enter := animValue(key, 1, toastTransition().Animation)
+			// 入场进度由跨帧动画值驱动（起点 eo → 1），paint-only：LiveOpacity +
+			// style.Dynamic 跟动画值算 Y 位移，中间帧只重绘不重建整窗。
+			anim := toastTransition().Animation
+			enterAnim := app10().elPoseAnimFrom(p.Root, key, "", eo, 1, anim)
+			enter := enterAnim.Peek()
 			// 动画值按帧推进，最后一帧可能停在 0.99 上下：接近落定就跳成 1，
 			// 免得整块 toast 一直差一点点（顶缘内高光的实测差就是被它吃掉的）。
-			if enter > 0.9 {
-				jumpAnim(key, 1)
-				enter = 1
-			}
-			if eo >= 1 {
-				jumpAnim(key, 1)
+			if enter > 0.9 || eo >= 1 {
+				enterAnim.Jump(1)
 				enter = 1
 			}
 			p.Root.Style(ui.Animate(toastTransition()), toastEnterAttr(), toastExitAttr(),
-				ui.LiveOpacity(enter), s.Pose(s.Transform{Y: ey * (1 - enter)}))
+				ui.LiveOpacity(enterAnim), s.Dynamic(func() s.Attr {
+					e := enterAnim.Get()
+					if e >= 0.999 {
+						return s.Of()
+					}
+					return s.Pose(s.Transform{Y: ey * (1 - e)})
+				}))
 			// 浅色材质用「只模糊不染色」的 glass.Blur 打底（原版 .toast-glass 的
 			// `backdrop-filter: blur(20px) saturate(1.45)`；saturate 框架没有对应
 			// 项）。**不能**用 glass.Glass{}：原版 Toast.tsx 的内联 background

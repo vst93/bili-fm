@@ -92,13 +92,13 @@ func TestDrawerFadeColorTransitions(t *testing.T) {
 // 底/边会换成不透明兜底，与基础值不同。
 func fadeProbe(t *testing.T, seed func(a *App)) map[string]s.Color {
 	t.Helper()
-	orig := drawerFadeColor
-	t.Cleanup(func() { drawerFadeColor = orig })
+	orig := drawerFadeColorLive
+	t.Cleanup(func() { drawerFadeColorLive = orig })
 	origGOOS := viewGOOS
 	viewGOOS = "darwin"
 	t.Cleanup(func() { viewGOOS = origGOOS })
 	got := map[string]s.Color{}
-	drawerFadeColor = func(b ui.Element, key string, target s.Color, a ui.Animation) s.Color {
+	drawerFadeColorLive = func(b ui.Element, key string, target s.Color, a ui.Animation) func() s.Color {
 		got[key] = target
 		return orig(b, key, target, a)
 	}

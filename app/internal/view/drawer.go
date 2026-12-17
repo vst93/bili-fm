@@ -81,6 +81,16 @@ var drawerFadeColor = func(b ui.Element, key string, target style.Color, a ui.An
 	return animColorValue(key, target, a)
 }
 
+// drawerFadeColorLive 是 drawerFadeColor 的 paint-only 版本：返回 func() style.Color
+// 交给颜色属性，过渡期间只重绘不重建整窗。
+var drawerFadeColorLive = func(b ui.Element, key string, target style.Color, a ui.Animation) func() style.Color {
+	if reduceMotion() {
+		return func() style.Color { return target }
+	}
+	v := app10().elAnimColorLive(b, key, "", target, a)
+	return func() style.Color { return v.Get() }
+}
+
 // drawerSnap 是抽屉下滑手势的落点（ui.Draggable 的 Snap）：松手时位置在上半
 // 就弹回原位（{}），被甩过中点就落到最底（{Y: h}）等着关闭。用
 // ui.Nearest 而不是自己判阈值：它拿的是**带速度投影**后的位置，
@@ -2849,44 +2859,49 @@ func (a *App) partsHeader() {
 	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), focused)
 	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
 	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
-	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。
-	box.Style(style.Background(partSearchFade(box, "ps-bg", paint.BG)), style.BorderWidth(1), style.BorderColor(partSearchFade(box, "ps-border", paint.Border)))
-	// ::before 的两条内影（内凹腔：顶暗底亮）。三态的几何（0 1 2 / 0 -.5 0）
-	// 完全一致，只有色值在变，所以直接交给 partSearchFade 做 0.2s 颜色过渡
-	// （原版 ::before 的 `transition: box-shadow 0.2s ease`）。
-	// 1.0 的阴影是**一个**属性：上面两条内影与下面四条（抬起 / 光环）要合成
-	// 一次 Style(Shadow)，分多次写只会留最后一条。
-	var psShadows []style.BoxShadow
-	psAdd := func(key string, ss shadowSpec, inset bool) {
-		r := partSearchShadow(box, key, ss)
-		psShadows = append(psShadows, style.BoxShadow{X: r.X, Y: r.Y, Blur: r.Blur, Spread: r.Spread, Color: r.C, Inset: inset})
-	}
-	psAdd("ps-inset-top", shadowSpec{0, 1, 2, 0, partSearchFade(box, "ps-inset-top", paint.InsetTop)}, true)
-	psAdd("ps-inset-bot", shadowSpec{0, -0.5, 0, 0, partSearchFade(box, "ps-inset-bot", paint.InsetBottom)}, true)
-	// 悬停 / 聚焦时整框抬起（原版 box-shadow: var(--liquid-shadow)）。常态
-	// box-shadow 为 none —— CSS 把 none 当成一组「0 长度 + 透明」的影子参与
-	// 插值，所以几何也得从零长出来，交给 partSearchShadow 一起动几何与色值。
+	// 抬起全部走 200ms 曲线过渡，走 style.Dynamic 跟持久动画值——只重绘不重建。
+	bgAnim := partSearchFadeLive(box, "ps-bg", paint.BG, partSearchAnim)
+	borderAnim := partSearchFadeLive(box, "ps-border", paint.Border, partSearchAnim)
+	box.Style(style.Dynamic(func() style.Attr {
+		return style.Of(style.Background(bgAnim.Get()), style.BorderWidth(1), style.BorderColor(borderAnim.Get()))
+	}))
+	// ::before 的两条内影（内凹腔：顶暗底亮）与悬停 / 聚焦抬起、聚焦光环。
+	insetTop := shadowSpec{0, 1, 2, 0, paint.InsetTop}
+	insetBot := shadowSpec{0, -0.5, 0, 0, paint.InsetBottom}
+	liftLG, liftSM := shadowSpec{}, shadowSpec{}
 	if paint.Lift {
-		psAdd("ps-lift-lg", shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)}, false)
-		psAdd("ps-lift-sm", shadowSpec{0, 1, 4, 0, shadowInk.Alpha(0.03)}, false)
-	} else {
-		psAdd("ps-lift-lg", shadowSpec{}, false)
-		psAdd("ps-lift-sm", shadowSpec{}, false)
+		liftLG = shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)}
+		liftSM = shadowSpec{0, 1, 4, 0, shadowInk.Alpha(0.03)}
 	}
-	// 聚焦光环 0 0 0 2px rgba(14,165,233,.14)：同样从零长出来。
 	ring := shadowSpec{}
 	if paint.Ring.A > 0 {
 		ring = shadowSpec{0, 0, 0, 2, paint.Ring}
 	}
-	psAdd("ps-ring", ring, false)
-	box.Style(style.Shadow(psShadows[0], psShadows[1:]...))
-	icon.Style(style.TextColor(a.Theme.text(partSearchIconFade(icon, "ps-icon", paint.Icon))))
+	psTop := partSearchShadowLive(box, "ps-inset-top", insetTop, partSearchAnim)
+	psBot := partSearchShadowLive(box, "ps-inset-bot", insetBot, partSearchAnim)
+	psLG := partSearchShadowLive(box, "ps-lift-lg", liftLG, partSearchAnim)
+	psSM := partSearchShadowLive(box, "ps-lift-sm", liftSM, partSearchAnim)
+	psRing := partSearchShadowLive(box, "ps-ring", ring, partSearchAnim)
+	box.Style(style.Dynamic(func() style.Attr {
+		shadows := make([]style.BoxShadow, 0, 6)
+		add := func(r partSearchShadowLiveSpec, inset bool) {
+			shadows = append(shadows, style.BoxShadow{X: r.x.Get(), Y: r.y.Get(), Blur: r.blur.Get(), Spread: r.spread.Get(), Color: r.c.Get(), Inset: inset})
+		}
+		add(psTop, true)
+		add(psBot, true)
+		add(psLG, false)
+		add(psSM, false)
+		add(psRing, false)
+		return style.Shadow(shadows[0], shadows[1:]...)
+	}))
+	iconAnim := partSearchIconLive(icon, "ps-icon", paint.Icon)
+	icon.Style(style.TextColor(func() style.Color { return a.Theme.text(iconAnim.Get()) }))
 	// ::after 的聚光描边做 0.2s 不透明度过渡（常态 .5、聚焦 1），再叠上
 	// ::before 的光泽。
 	if a.Theme.Mode == "dark" {
 		box = a.Theme.darkControl(box, box.FocusWithin(), elHovered(box, "drawer.go:2639"))
 	} else {
-		box = partSearchGlass(box, partSearchRimOpacity(box, paint.Rim))
+		box = partSearchGlassLive(box, partSearchRimLive(box, paint.Rim, partSearchAnim))
 	}
 
 	if n > 0 {
@@ -3006,6 +3021,67 @@ var partSearchAnim = ui.Animation{
 var partSearchFade = func(b ui.Element, key string, target style.Color) style.Color {
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	return animColorValue(key, target, partSearchAnim)
+}
+
+// partSearchInstant 由测试的 freezePartSearchFades 打开：partSearch 的
+// paint-only 过渡直接落到目标，供像素对照消除动画相位干扰。
+var partSearchInstant bool
+
+var partSearchFadeLive = func(b ui.Element, key string, target style.Color, a ui.Animation) *ui.AnimatedColor {
+	v := app10().elAnimColorLive(b, key, "", target, a)
+	if partSearchInstant || reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+type partSearchShadowLiveSpec struct {
+	x, y, blur, spread *ui.Animated
+	c                  *ui.AnimatedColor
+}
+
+var partSearchShadowLive = func(b ui.Element, key string, sp shadowSpec, a ui.Animation) partSearchShadowLiveSpec {
+	ap := app10()
+	x := ap.elPoseAnim(b, key, "-x", sp.X, a)
+	y := ap.elPoseAnim(b, key, "-y", sp.Y, a)
+	blur := ap.elPoseAnim(b, key, "-blur", sp.Blur, a)
+	spread := ap.elPoseAnim(b, key, "-spread", sp.Spread, a)
+	c := ap.elAnimColorLive(b, key, "-ink", sp.C, a)
+	if partSearchInstant || reduceMotion() {
+		x.Jump(sp.X)
+		y.Jump(sp.Y)
+		blur.Jump(sp.Blur)
+		spread.Jump(sp.Spread)
+		c.Jump(sp.C)
+	}
+	return partSearchShadowLiveSpec{x, y, blur, spread, c}
+}
+
+var partSearchRimLive = func(b ui.Element, target float32, a ui.Animation) *ui.Animated {
+	v := app10().elPoseAnim(b, "ps-rim", "", target, a)
+	if partSearchInstant || reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+var partSearchIconLive = func(b ui.Element, key string, target style.Color) *ui.AnimatedColor {
+	v := app10().elAnimColorLive(b, key, "", target, partSearchIconAnim)
+	if partSearchInstant || reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+// partSearchGlassLive 同 partSearchGlass，但聚光边不透明度由持久动画值驱动：
+// Draw 读 Peek，Effect 在 rim 变化时 Repaint（只重绘，不重建整窗）。
+var partSearchGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element {
+	return b.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintBakedSheen(p, r, Radius, sheenGlassBaked)
+		if v := rim.Peek(); v > 0 {
+			paintPlayerRim(p, r, Radius, v)
+		}
+	})
 }
 
 // partSearchShadow 把一个 box-shadow 的四项几何（x/y/blur/spread）与颜色一起
@@ -3934,7 +4010,10 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 		sepTarget = hoverSep
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	box.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: drawerFadeColor(box, "dmg-sep", sepTarget, danmakuBorderAnim), Inset: true}))
+	sepAnim := drawerFadeColorLive(box, "dmg-sep", sepTarget, danmakuBorderAnim)
+	box.Style(style.Dynamic(func() style.Attr {
+		return style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: sepAnim(), Inset: true})
+	}))
 	box.Children(func() {
 		// 左列（宽窗 64 / ≤420 时 54）：时间标签 + 「N 条」，右缘一线分隔
 		//（.danmaku-time-head）。右缘用 x=-1 的内影（正 x 画的是左缘）。
@@ -3954,7 +4033,11 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 				labelBG = style.Hex("#0284c7")
 				labelInk = style.Hex("#ffffff")
 			}
-			lbl.Style(style.Background(drawerFadeColor(lbl, fmt.Sprintf("dmg-label-bg:%d", g.Second), labelBG, drawerFadeAnim)), style.TextColor(a.Theme.text(drawerFadeColor(lbl, "dmg-label-ink", labelInk, drawerFadeAnim))))
+			labelBGAnim := drawerFadeColorLive(lbl, fmt.Sprintf("dmg-label-bg:%d", g.Second), labelBG, drawerFadeAnim)
+			labelInkAnim := drawerFadeColorLive(lbl, "dmg-label-ink", labelInk, drawerFadeAnim)
+			lbl.Style(style.Background(labelBGAnim), style.TextColor(func() style.Color {
+				return a.Theme.text(labelInkAnim())
+			}))
 			if isCur {
 				lbl.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.28), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 7, Spread: 0, Color: style.Hex("#0284c7").Alpha(0.22)}))
 			}
@@ -3992,7 +4075,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 					// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					chip.Style(style.Background(drawerFadeColor(chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColor(chip, "dmg-chip-border", paint.Border, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: paint.Inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: paint.ShadowBlur, Spread: 0, Color: paint.Shadow}))
+					chip.Style(style.Background(drawerFadeColorLive(chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColorLive(chip, "dmg-chip-border", paint.Border, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: paint.Inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: paint.ShadowBlur, Spread: 0, Color: paint.Shadow}))
 					chip.Children(func() {
 						// 原版 `.danmaku-message-text` 的文字层**没有底色**，白底只该来自
 						// 胶囊本体（.danmaku-message-row 的 white .48 / Linux .9）。
@@ -4388,7 +4471,7 @@ func (a *App) commentCard(cm Comment) {
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	row.Style(style.Background(drawerFadeColor(row, "cm-row-bg:"+cm.User+cm.Content, targetBG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColor(row, "cm-row-border:"+cm.User+cm.Content, targetBorder, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: inset, Inset: true}))
+	row.Style(style.Background(drawerFadeColorLive(row, "cm-row-bg:"+cm.User+cm.Content, targetBG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColorLive(row, "cm-row-border:"+cm.User+cm.Content, targetBorder, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: inset, Inset: true}))
 	if hovered {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: 5, Blur: 14, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))

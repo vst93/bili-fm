@@ -53,8 +53,8 @@ func TestProgressUsesThumbScaleAnimationAndDisabledOpacity(t *testing.T) {
 	progressEnd := strings.Index(src[progressStart:], "\nfunc ")
 	progressBody := src[progressStart : progressStart+progressEnd]
 
-	if !strings.Contains(progressBody, "AnimateTo") {
-		t.Error("progress 函数中缺少 AnimateTo 调用（滑块 scale 过渡）")
+	if !strings.Contains(progressBody, "elPoseAnim") {
+		t.Error("progress 函数中缺少 elPoseAnim 调用（滑块 scale 过渡）")
 	}
 	if !strings.Contains(progressBody, "thumbScale") {
 		t.Error("progress 函数中缺少 thumbScale 动画状态更新")
@@ -75,8 +75,8 @@ func TestProgressUsesThumbScaleAnimationAndDisabledOpacity(t *testing.T) {
 	miniEnd := strings.Index(src[miniStart:], "\nfunc ")
 	miniBody := src[miniStart : miniStart+miniEnd]
 
-	if !strings.Contains(miniBody, "AnimateTo") {
-		t.Error("miniProgress 函数中缺少 AnimateTo 调用（滑块 scale 过渡）")
+	if !strings.Contains(miniBody, "elPoseAnim") {
+		t.Error("miniProgress 函数中缺少 elPoseAnim 调用（滑块 scale 过渡）")
 	}
 	if !strings.Contains(miniBody, "thumbScale") {
 		t.Error("miniProgress 函数中缺少 thumbScale 动画状态更新")

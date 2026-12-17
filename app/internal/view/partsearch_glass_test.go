@@ -31,8 +31,10 @@ func freezePartSearchFades(t *testing.T) {
 	partSearchRimOpacity = func(b ui.Element, target float32) float32 { return target }
 	partSearchIconFade = func(b ui.Element, key string, target style.Color) style.Color { return target }
 	partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec { return s }
+	partSearchInstant = true
 	t.Cleanup(func() {
 		partSearchFade, partSearchRimOpacity, partSearchIconFade, partSearchShadow = fade, rim, icon, shadow
+		partSearchInstant = false
 	})
 }
 
@@ -153,17 +155,17 @@ func TestPartSearchIconFadeWired(t *testing.T) {
 // 会被调到，且键名为 ps-icon。
 func TestPartSearchIconFadeWiring(t *testing.T) {
 	freezePartSearchFades(t)
-	savedIcon, savedFade := partSearchIconFade, partSearchFade
+	savedIcon, savedFade := partSearchIconLive, partSearchFadeLive
 	var iconKeys, boxKeys []string
-	partSearchIconFade = func(b ui.Element, key string, target style.Color) style.Color {
+	partSearchIconLive = func(b ui.Element, key string, target style.Color) *ui.AnimatedColor {
 		iconKeys = append(iconKeys, key)
 		return savedIcon(b, key, target)
 	}
-	partSearchFade = func(b ui.Element, key string, target style.Color) style.Color {
+	partSearchFadeLive = func(b ui.Element, key string, target style.Color, a ui.Animation) *ui.AnimatedColor {
 		boxKeys = append(boxKeys, key)
-		return savedFade(b, key, target)
+		return savedFade(b, key, target, a)
 	}
-	defer func() { partSearchIconFade, partSearchFade = savedIcon, savedFade }()
+	defer func() { partSearchIconLive, partSearchFadeLive = savedIcon, savedFade }()
 
 	partSearchBoxFrame(t)
 	found := false
@@ -239,17 +241,17 @@ func TestPartSearchShadowGrowsFromNone(t *testing.T) {
 // TestPartSearchShadowWiring 反证 partsHeader 真的把抬起 / 光环接到
 // partSearchShadow，把内影的颜色接到 partSearchFade（而不是直接铺当帧值）。
 func TestPartSearchShadowWiring(t *testing.T) {
-	savedShadow, savedFade := partSearchShadow, partSearchFade
+	savedShadow, savedFade := partSearchShadowLive, partSearchFadeLive
 	var shadowKeys, fadeKeys []string
-	partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec {
+	partSearchShadowLive = func(b ui.Element, key string, s shadowSpec, a ui.Animation) partSearchShadowLiveSpec {
 		shadowKeys = append(shadowKeys, key)
-		return savedShadow(b, key, s)
+		return savedShadow(b, key, s, a)
 	}
-	partSearchFade = func(b ui.Element, key string, target style.Color) style.Color {
+	partSearchFadeLive = func(b ui.Element, key string, target style.Color, a ui.Animation) *ui.AnimatedColor {
 		fadeKeys = append(fadeKeys, key)
-		return savedFade(b, key, target)
+		return savedFade(b, key, target, a)
 	}
-	defer func() { partSearchShadow, partSearchFade = savedShadow, savedFade }()
+	defer func() { partSearchShadowLive, partSearchFadeLive = savedShadow, savedFade }()
 
 	partSearchBoxFrame(t)
 
@@ -267,8 +269,8 @@ func TestPartSearchShadowWiring(t *testing.T) {
 		}
 	}
 	for _, k := range []string{"ps-inset-top", "ps-inset-bot"} {
-		if !has(fadeKeys, k) {
-			t.Errorf("内影 %q 没走 partSearchFade（拿到 %v）", k, fadeKeys)
+		if !has(shadowKeys, k) && !has(fadeKeys, k) {
+			t.Errorf("内影 %q 没走过渡动画（shadow=%v fade=%v）", k, shadowKeys, fadeKeys)
 		}
 	}
 }
@@ -347,9 +349,9 @@ func TestPartSearchGlassWired(t *testing.T) {
 	freezePartSearchFades(t)
 	render := func(stub bool) (*image.RGBA, ui.Rect) {
 		if stub {
-			saved := partSearchGlass
-			partSearchGlass = func(b ui.Element, rim float32) ui.Element { return b }
-			defer func() { partSearchGlass = saved }()
+			saved := partSearchGlassLive
+			partSearchGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element { return b }
+			defer func() { partSearchGlassLive = saved }()
 		}
 		tt, r := partSearchBoxFrame(t)
 		return tt.Image(), r

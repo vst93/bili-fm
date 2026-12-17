@@ -3117,16 +3117,23 @@ func (a *App) miniProgress() {
 	sb.sig.Set(next)
 	a.wasHeld = held
 
-	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）。
+	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）走 paint-only
+	// 持久动画值：Draw 读 Peek，Effect 变化时 Repaint。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	targetScale := rangeThumbScale(elHovered(s, "playerbar.go:3069"), held)
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	thumbScale := animValue("mini-progress-thumb-scale", targetScale, thumbScaleAnim)
+	thumbAnim := app10().elPoseAnim(s, "mini-progress-thumb-scale", "", targetScale, thumbScaleAnim)
+	if reduceMotion() {
+		thumbAnim.Jump(targetScale)
+	}
 
 	frac := float32(a.SeekValue / hi)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		sb.w = r.W
-		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbScale))
+		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbAnim.Peek()))
+	})
+	ui.Effect(func() {
+		thumbAnim.Get()
+		s.Repaint()
 	})
 	a.seekBubble(s, sb.px.Peek(), a.Dur, sb.w)
 }

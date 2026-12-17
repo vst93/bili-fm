@@ -704,8 +704,13 @@ func (a *App) ambient() {
 		target = 0
 	}
 	box := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true)
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	opacity := animValue("ambient", target, ambientFadeAnim)
+	// 氛围光不透明度过渡走 paint-only 的持久动画值：DrawOver 读 Peek，
+	// Effect 变化时 Repaint，过渡期间只重绘不重建整窗。
+	opacityAnim := app10().elPoseAnim(box, "ambient", "", target, ambientFadeAnim)
+	if reduceMotion() {
+		opacityAnim.Jump(target)
+	}
+	opacity := opacityAnim.Peek()
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	box.Style(ui.LiveOpacity(a.Theme.backgroundOpacity()))
 	if a.Theme.Mode == "dark" {
@@ -728,12 +733,24 @@ func (a *App) ambient() {
 		}
 	}
 	box.DrawOver(func(p *ui.Painter, box ui.Rect) {
-		if bmp != nil && opacity > ambientVisible {
-			ambientBefore(p, box, bmp, opacity, sheen)
+		op := opacityAnim.Peek()
+		if a.Theme.Mode == "dark" {
+			op *= 0.3
+		}
+		if bmp != nil && op > ambientVisible {
+			sh := sheen
+			if op != ambientOpacity && op != ambientOpacityBasic {
+				sh = ambientSheenGradient(ambientBeforeSheenStops, op)
+			}
+			ambientBefore(p, box, bmp, op, sh)
 		}
 		if a.Theme.Mode != "dark" {
 			ambientAfter(p, box)
 		}
+	})
+	ui.Effect(func() {
+		opacityAnim.Get()
+		box.Repaint()
 	})
 }
 
