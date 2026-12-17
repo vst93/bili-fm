@@ -527,6 +527,9 @@ type listState struct {
 	first   int
 	last    int
 	pending []scrollReq
+	// rows 是 listRows 复用的下标切片：虚拟列表每帧重建，避免每帧为
+	// 几百上千行重新分配一次 []rowIndex。
+	rows []rowIndex
 	// prev 是上一帧的列表元素：每帧重建后元素是新对象，而旧的列表结构体
 	// 仍保留着它最后一次布局的可见范围（Visible 读的是结构体字段），也已
 	// 挂载过（ScrollTo 只在挂载后有效）。
@@ -575,9 +578,20 @@ func scrollKey(kind string, owner any) string {
 
 // listRows 用 1.0 的 ui.List 构建「行号列表」。
 func listRows(st *listState, n int, row func(int)) *ui.ListElement[rowIndex, any] {
-	items := make([]rowIndex, n)
-	for i := range items {
-		items[i] = rowIndex(i)
+	var items []rowIndex
+	if st != nil {
+		if cap(st.rows) < n {
+			st.rows = make([]rowIndex, n)
+		}
+		items = st.rows[:n]
+		for i := range items {
+			items[i] = rowIndex(i)
+		}
+	} else {
+		items = make([]rowIndex, n)
+		for i := range items {
+			items[i] = rowIndex(i)
+		}
 	}
 	key := func(r rowIndex) any {
 		if st != nil && st.key != nil {
