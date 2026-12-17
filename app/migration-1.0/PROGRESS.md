@@ -968,3 +968,8 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 - `animatePose` 用持久姿势动画 + `style.Dynamic`，姿势动画不再重建整窗；补
   `needFrames` 对 `elAnims`/`elAnimsColor` 的检查；多窗口 `App.contexts`；
   组件化约定写入 `AGENT.md`。全量测试通过。
+
+## 2026-12-16 组件化第三轮（bili.13）
+
+- 裸指针移动不唤醒重建视图；悬停信号/指针位置显式 `requestRebuild`；
+  卡片悬停配色、上浮/缩放、指针光晕全部 paint-only。全量测试通过。

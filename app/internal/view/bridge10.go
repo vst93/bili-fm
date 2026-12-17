@@ -47,6 +47,11 @@ func (a *App) removeContext(c *ui.Context) {
 // Update 在主线程应用变化。1.0 的 Window.Update 只请求绘制，Context.Post
 // 还会推进 WakeEpoch，恢复已经暂停的 OnFrameIdle。共用 App 的多个窗口：
 // fn 只在第一个（主窗）跑一次，其余窗口只被唤醒重建。
+// requestRebuild asks the next frame to rebuild this App's views: hover and
+// pointer handlers whose result the body reads call it, without waking a
+// frame loop that has nothing else to do.
+func (a *App) requestRebuild() { a.localWake.Add(1) }
+
 func (a *App) Update(fn func()) {
 	a.bridgeMu.Lock()
 	var cs []*ui.Context
@@ -86,7 +91,13 @@ func (a *App) interactionSig(m *map[string]*ui.Signal[bool], fm *map[string]func
 	fn := (*fm)[key]
 	if fn == nil {
 		sig := s
-		fn = func(in bool) { sig.Set(in) }
+		app := a
+		fn = func(in bool) {
+			if sig.Peek() != in {
+				sig.Set(in)
+				app.requestRebuild()
+			}
+		}
 		(*fm)[key] = fn
 	}
 	return s, fn
@@ -332,7 +343,7 @@ func PerFrameBodyOwner(owner *App, body func()) {
 	}
 	// lastWake 是上次重建时的「帧外唤醒」计数：输入事件、窗口更新都会加
 	// 一（ui.WakeEpoch）。初值取反，第一帧必建。
-	lastWake := ^uint64(0)
+	lastWake, lastLocal := ^uint64(0), ^uint64(0)
 	ui.OnFrameIdle(func(ui.Frame) bool {
 		app := owner
 		if app == nil {
@@ -348,11 +359,12 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		// 语义失效。真窗口有 Win，输入与 Win.Update 会经 e.wake() 拉起。
 		if owner != nil && app.Win != nil {
 			wake := ui.WakeEpoch()
+			lw := app.localWake.Load()
 			nf, fw := app.needFrames(), ui.FrameBuildWork()
-			if wake == lastWake && !nf && !fw {
+			if wake == lastWake && lw == lastLocal && !nf && !fw {
 				return false
 			}
-			lastWake = wake
+			lastWake, lastLocal = wake, lw
 		}
 		// 每帧重建的元素会丢掉上一帧的悬停链：帧前按指针位置重算一次，
 		// 悬停/按下信号在 body 构建前就是新的。
@@ -671,8 +683,19 @@ func (a *App) pointer(key string) *pointerPos {
 		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(true), down: ui.NewSignal(false)}
 		pp := p
 		p.move = func(x, y float32) { pp.x.Set(x); pp.y.Set(y) }
-		p.hover = func(in bool) { pp.over.Set(in) }
-		p.press = func(down bool) { pp.down.Set(down) }
+		app := a
+		p.hover = func(in bool) {
+			if pp.over.Peek() != in {
+				pp.over.Set(in)
+				app.requestRebuild()
+			}
+		}
+		p.press = func(down bool) {
+			if pp.down.Peek() != down {
+				pp.down.Set(down)
+				app.requestRebuild()
+			}
+		}
 		a.pointers[key] = p
 	}
 	return p
@@ -756,6 +779,7 @@ func (a *App) rowDrag(key string) *dragState {
 // sliderBridge 管理一条滑块/进度条的 1.0 交互状态：
 // 值信号（替代 0.11 的 *float64 直写）、按住 / 取消 / 用户改动。
 type sliderBridge struct {
+	app      *App
 	sig      *ui.Signal[float64]
 	held     *ui.Signal[bool]
 	canceled *ui.Signal[bool]
@@ -784,6 +808,7 @@ func (a *App) slider(key string) *sliderBridge {
 	b := a.sliders[key]
 	if b == nil {
 		b = &sliderBridge{
+			app:      a,
 			sig:      ui.NewSignal(0.0),
 			held:     ui.NewSignal(false),
 			canceled: ui.NewSignal(false),
@@ -821,7 +846,12 @@ func (b *sliderBridge) attach(el ui.Element) {
 			}
 		}
 		b.onChange = func() { bb.changed.Set(true) }
-		b.onMove = func(x, y float32) { bb.px.Set(x) }
+		b.onMove = func(x, y float32) {
+			if bb.px.Peek() != x {
+				bb.px.Set(x)
+				bb.app.requestRebuild()
+			}
+		}
 	}
 	// 注意：1.0 的 OnPointer 是**单赋值**——挂它会把 SliderBase 自带的
 	// 「按下即按指针位置取值」处理整个覆盖掉（值永远不动）。按下/松开用
@@ -976,6 +1006,25 @@ func (a *App) elAnimColor(el ui.Element, base, sub string, target style.Color, a
 		v.Animate(target, anim)
 	}
 	return v.Peek()
+}
+
+// paintAnim 返回某个只驱动绘制的持久 *ui.Animated（不进 needFrames：
+// 消费者用 style.Dynamic 或 Draw+Effect 跟它，不重建整窗）。
+func (a *App) paintAnim(el ui.Element, base, sub string, target float32, anim ui.Animation) *ui.Animated {
+	k := elAnimKey{base: base, el: a.animKeyOf(el), sub: sub}
+	a.bridgeMu.Lock()
+	if a.paintAnims == nil {
+		a.paintAnims = map[elAnimKey]*ui.Animated{}
+	}
+	v := a.paintAnims[k]
+	if v == nil {
+		v = ui.NewAnimatedDetached(target, anim)
+		a.paintAnims[k] = v
+	} else if v.Target() != target {
+		v.Animate(target, anim)
+	}
+	a.bridgeMu.Unlock()
+	return v
 }
 
 // elPoseAnim 返回某个元素姿势分量的持久 *ui.Animated（不进 needFrames：

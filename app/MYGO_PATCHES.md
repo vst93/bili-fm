@@ -227,3 +227,14 @@ LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱
 列表行滑动、弹窗入场这类只更新 paint-time 值的动画期间不再 60fps 重跑整棵
 主窗（框架的动画循环照常请求帧并绘制）。回归：应用侧
 `TestPaintOnlyAnimationDoesNotRebuildShell`。
+
+## 2026-12-16 bili.13：普通指针移动不唤醒重建视图
+
+标签 `v1.0.0-beta.12-bili.13`（分支 `bili-fm-patches-1.0`，提交 `fb391386`）。
+
+`event()` 不再为裸 `PointerMove` 增加 `WakeEpoch`；只有按下 / 拖动 / 手势 /
+滚动条拖动时 `pointerMoved` 才补记唤醒。应用侧需要重建的指针逻辑显式调用
+`App.requestRebuild()`（悬停信号翻转、指针位置信号、视频窗指针移动等），
+卡片光晕改用 `Draw(Peek)+Effect(Repaint)` 自己重绘。于是鼠标在静态界面上
+移动不再每帧重跑整棵主窗。回归：应用侧
+`TestPointerMoveOnlyRebuildsOnHoverChange`。

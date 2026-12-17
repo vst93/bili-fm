@@ -848,7 +848,12 @@ func (v *VideoChrome) View() {
 	root.OnPointerMove(func(x, y float32) {
 		v.ptrX.Set(x)
 		v.ptrY.Set(y)
-	}).OnHover(func(in bool) { v.ptrOver.Set(in) })
+		// 指针移动要唤醒本窗（控件条浮出 / 自动隐藏重新计时）。
+		v.initBridge().requestRebuild()
+	}).OnHover(func(in bool) {
+		v.ptrOver.Set(in)
+		v.initBridge().requestRebuild()
+	})
 
 	// 广告跳过是共享设置：主窗开着它时，视频窗也按同一份分段真的跳过。
 	// 只在播放中判（暂停在恰饭段上不应该自己跳走）。

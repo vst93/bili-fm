@@ -36,6 +36,7 @@ tool github.com/egoist/mygo/cmd/mygo
 // 什么都还没布局时滑行等下一趟；virtual.setRowPlace 不再夹掉负偏移（触摸板
 // 上滚）。bili.11 补每帧重建下的按压身份保持（滑轨松手后不再跟鼠标）与
 // 无障碍元素按 Match 复用（Linux 不再每帧重建 GtkAccessible / 刷 GTK
-// tab list critical）；bili.12 加 FrameBuildWork（只重绘的动画不触发整窗重建）。
+// tab list critical）；bili.12 加 FrameBuildWork（只重绘的动画不触发整窗重建）；
+// bili.13 普通指针移动不再唤醒重建视图（悬停处理器自行请求）。
 // 见 MYGO_PATCHES.md 的 2026-12-15 / 2026-12-16 两节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.12
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.12-bili.13

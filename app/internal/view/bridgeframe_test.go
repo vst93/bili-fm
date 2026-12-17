@@ -136,3 +136,35 @@ func TestAnimatePoseDoesNotRebuildShell(t *testing.T) {
 		t.Errorf("姿势动画期间整棵视图被重建：%d -> %d 次", started, builds)
 	}
 }
+
+// TestPointerMoveOnlyRebuildsOnHoverChange 钉住：普通指针移动（不按键、不跨
+// 元素）不唤醒整窗重建；悬停进入/离开有 Go 侧样式的元素（hovered 信号翻转）
+// 才重建一次。卡片内移动由光晕的 Draw+Effect 自己重绘。
+func TestPointerMoveOnlyRebuildsOnHoverChange(t *testing.T) {
+	owner := NewApp(func() {})
+	owner.Win = &mygo.Window{}
+	builds := 0
+	tt := ui.NewTester(func() {
+		PerFrameBodyOwner(owner, func() {
+			builds++
+			b := ui.Box().Style(style.Width(100), style.Height(100))
+			owner.hovered(b, "test-hover")
+		})
+	}, 200, 200)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: 150, Y: 150})
+	n := builds
+	tt.MoveTo(ui.Point{X: 160, Y: 150})
+	if builds != n {
+		t.Fatalf("空白处移动指针重建了整窗：%d -> %d", n, builds)
+	}
+	tt.MoveTo(ui.Point{X: 50, Y: 50})
+	if builds == n {
+		t.Fatal("进入悬停元素后没有重建（hovered 样式不会更新）")
+	}
+	n = builds
+	tt.MoveTo(ui.Point{X: 60, Y: 55})
+	if builds != n {
+		t.Fatalf("悬停元素内移动指针重建了整窗：%d -> %d", n, builds)
+	}
+}

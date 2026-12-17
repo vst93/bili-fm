@@ -501,8 +501,13 @@
   不再每帧重建（也避免 GTK tab list 的 `gtk_widget_get_parent` critical 刷屏）。
 - **视频窗**：控件条收起（alpha==0）播放中不重建；控件可见时才续帧更新进度；
   弹幕/全屏淡入/点击仲裁/seek 用 `framePending` 或 `Context.After` 定时唤醒。
+- **指针移动**：裸 `PointerMove` 不增加 `WakeEpoch`；需要重建的指针逻辑
+  （悬停信号翻转、滑块指针位置、视频窗指针移动）调用 `App.requestRebuild()`
+  （`localWake`，`OnFrameIdle` 一起比较）。卡片光晕等跟随指针的绘制用
+  `Draw(Peek)` + `Effect(Repaint)`，不要靠整窗重建。
 - **尚未组件化的高频重建点**（继续推进时的入口）：悬停/按下的 Go 侧配色与
-  阴影计算（`elHovered`/`elPressed` + `headerFade`/`playerFadeColor`，指针
-  事件仍会重建主窗一次并伴随 ~140ms 过渡重建）、播放进度心跳（500ms 整窗
+  阴影过渡（`headerFade`/`playerFadeColor` 仍走 `elAnims`/`elAnimsColor`，
+  每次悬停翻转后约 140ms 的过渡帧仍重建主窗）、播放进度心跳（500ms 整窗
   重建，进度条/时间文本尚未信号化）、抽屉入退场布局位移（220ms）、视频窗
-  控件可见时的进度重建、滚动/虚拟列表布局（这部分按语义需要重建）。
+  控件可见时的进度重建、滑块悬停时的时间气泡（`sliderBridge.onMove` 目前
+  直接 `requestRebuild`）、滚动/虚拟列表布局（按语义需要重建）。

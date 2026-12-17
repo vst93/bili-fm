@@ -215,14 +215,28 @@ func paintCardPressGlow(p *ui.Painter, box ui.Rect) {
 // 固定径向高光（原版 :active 的 background 前两层），外加指针跟随的光晕
 // （原版 ::before，画在背景之上）。两者必须合成**一个** Draw ——
 // Element.Draw 只存一个 paintFn，先后调两次会互相覆盖。
-func cardSurface(box ui.Element, pressed bool, px, py, glow float32) {
+func cardSurface(box ui.Element, pressed, live bool, pos *pointerPos, px, py float32, glow *ui.Animated) {
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if pressed {
 			paintCardPressGlow(p, r)
 		}
-		if glow > 0 {
-			paintCardGlowAlpha(p, r, px, py, glow)
+		g := glow.Peek()
+		if g > 0 {
+			x, y := px, py
+			if live && pos != nil {
+				x, y = pos.x.Peek(), pos.y.Peek()
+			}
+			paintCardGlowAlpha(p, r, x, y, g)
 		}
+	})
+	// 指针移动与渐隐只重绘这张卡（Repaint），不重建整棵主窗。
+	ui.Effect(func() {
+		glow.Get()
+		if live && pos != nil {
+			pos.x.Get()
+			pos.y.Get()
+		}
+		box.Repaint()
 	})
 }
 
@@ -257,12 +271,6 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 	if a.cardGlowKey != key {
 		return
 	}
-	if entered {
-		// 指针刚进入这张卡：把通道种到 0，整层从 0 渐显（AnimateTo 第一次
-		// 调用会直接返回目标值，不种就会「第一次悬停瞬亮、之后才渐显」）。
-		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
-		jumpAnim("card-glow:"+key, 0)
-	}
 	want := float32(0)
 	if hovered && !locked {
 		want = cardGlowOpacity
@@ -272,16 +280,33 @@ func (a *App) cardGlowLayer(box ui.Element, key string, hovered, pressed, locked
 	if reduceMotion() {
 		anim = ui.Animation{}
 	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	glow := animValue("card-glow:"+key, want, anim)
-
+	// 光晕渐显/渐隐是 paint-only：持久动画值 + Effect Repaint，不进
+	// needFrames；指针在卡内移动也只重绘（Draw 读 cpp.x/y 的 Peek）。
+	k := elAnimKey{base: "card-glow", el: a.animKeyOf(box)}
+	a.bridgeMu.Lock()
+	if a.paintAnims == nil {
+		a.paintAnims = map[elAnimKey]*ui.Animated{}
+	}
+	glowAnim := a.paintAnims[k]
+	if glowAnim == nil {
+		glowAnim = ui.NewAnimatedDetached(0, anim)
+		a.paintAnims[k] = glowAnim
+	}
+	if entered {
+		// 指针刚进入这张卡：从 0 渐显（不种就会第一次悬停瞬亮）。
+		glowAnim.Jump(0)
+	}
+	if glowAnim.Target() != want {
+		glowAnim.Animate(want, anim)
+	}
+	a.bridgeMu.Unlock()
+	glow := glowAnim.Peek()
 	if want == 0 && glow < 0.01 {
-		// 淡出结束：放掉这条记录，这张卡不再挂 Draw，也不再请帧。
+		// 淡出结束：放掉这条记录，这张卡不再挂 Draw。
 		a.cardGlowKey = ""
 		if !pressed {
 			return
 		}
-		glow = 0
 	}
-	cardSurface(box, pressed, a.cardGlowX, a.cardGlowY, glow)
+	cardSurface(box, pressed, over && !locked, cpp, a.cardGlowX, a.cardGlowY, glowAnim)
 }

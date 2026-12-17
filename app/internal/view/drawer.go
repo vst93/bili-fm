@@ -2,7 +2,6 @@ package view
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -2275,6 +2274,22 @@ func cardFooterBG(hovered bool) style.Color {
 	return style.Hex("#ffffff").Alpha(0.22)
 }
 
+// cardHoverAttrs 是卡片常态 ↔ 悬停按 k 插值出的底色 / 描边 / 投影（原版
+// transition: border-color .16s ease, box-shadow .16s ease）。k=0 时逐值与
+// 常态完全相等，k=1 时与悬停态完全相等；环影只在悬停侧挂上。
+func cardHoverAttrs(t Theme, k float32) style.Attr {
+	bg := style.Background(t.Glass.Mix(t.GlassHover, k))
+	border := style.BorderColor(t.GlassBorder.Mix(style.Hex("#0369a1").Alpha(0.60), k))
+	s1 := style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1 - k, Spread: 0, Color: t.Highlight.Mix(style.Hex("#ffffff").Alpha(0.80), k), Inset: true})
+	s2 := style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04 * (1 - k)), Inset: true})
+	s3 := style.Shadow(style.BoxShadow{X: 0, Y: 4 + 6*k, Blur: 12 + 16*k, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04 + 0.08*k)})
+	if k > 0.002 {
+		return style.Of(bg, style.BorderWidth(1), border, s1, s2, s3,
+			style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2 * k, Color: t.Blue.Alpha(0.20 * k)}))
+	}
+	return style.Of(bg, style.BorderWidth(1), border, s1, s2, s3)
+}
+
 // cardTitleBadgeRadius 是卡片标题前胶囊的圆角（原版 feedList.tsx 的
 // titlePrefix span 是 `rounded-lg` = 8px）。
 //
@@ -2366,25 +2381,19 @@ func (a *App) renderCard(spec cardSpec) {
 		// k=1 时逐值与旧悬停态完全相等。
 		// 按下态不参与插值（k 的目标只看 hovered）：`:active` 整组替换悬停的
 		// 底/影，松开后要立刻回到「已悬停」的样子，不能让 k 先被按下拽回 0。
-		k := float32(0)
 		if !locked || settling {
 			anim := cardLiftAnim
 			if settling {
 				anim = cardSettleAnim
 			}
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-			k = animValue("card-hover:"+spec.Key, pick(hovered, float32(1), float32(0)), anim)
-		}
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Style(style.Background(t.Glass.Mix(t.GlassHover, k)), style.BorderWidth(1), style.BorderColor(t.GlassBorder.Mix(style.Hex("#0369a1").Alpha(0.60), k)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1 - k, Spread: 0, Color: t.Highlight.Mix(style.Hex("#ffffff").Alpha(0.80), k), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04 * (1 - k)), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 4 + 6*k, Blur: 12 + 16*k, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04 + 0.08*k)}))
-		if k > 0.002 {
-			// 环影只在悬停侧存在（常态没有这一道），k=0 时不挂，省掉一次
-			// 零 alpha 的阴影绘制（一屏 12 张卡）。
-			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-			box.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2 * k, Color: t.Blue.Alpha(0.20 * k)}))
+			// 悬停底色/描边/投影的过渡用 style.Dynamic 跟持久动画值：只重绘，
+			// 不重建整窗。
+			kAnim := a.paintAnim(box, "card-hover", "", pick(hovered, float32(1), float32(0)), anim)
+			box.Style(style.Dynamic(func() style.Attr {
+				return cardHoverAttrs(t, kAnim.Get())
+			}))
+		} else {
+			box.Style(cardHoverAttrs(t, 0))
 		}
 	}
 	// 悬停「抬起」：原版是 transform: translateY(-3px)，时长收到 30ms。
@@ -2403,24 +2412,15 @@ func (a *App) renderCard(spec cardSpec) {
 		}
 		a.liftChannels.Add(1)
 		// 按下缩放与上浮走同一条 ease；进入滚动的落定用更长的 120ms。
+		// 姿势动画走 animatePose（style.Dynamic 跟持久动画值，只重绘）。
 		anim := cardLiftAnim
 		if settling {
 			anim = cardSettleAnim
 		}
-		sc := animValue("card-press:"+spec.Key, pick(pressed, cardPressScale, float32(1)), anim)
-		liftV := animValue("lift:"+spec.Key, lift, anim)
-		// 稳态不挂 transform：**单位变换（含恒等矩阵）同样会让 mygo 把这张卡的
-		// 圆角 clip 改走「预烘焙遮罩」路径**（internal/gpu 的 moved 只看
-		// Transform.Set，不看矩阵是不是恒等），一屏十几张卡就是几十 MB 遮罩。
-		//
-		// 判零必须带容差：AnimateTo 的通道是渐近收敛的，稳态返回的是
-		// 1e-3 级的小数而不是精确的 0 / 1 —— 用 `!= 0` 判断几乎永远为真，
-		// 实测因此仍会挂上恒等变换、遮罩一个不少。0.01 DIP / 0.2% 缩放
-		// 远低于一个像素，肉眼无差。
-		if math.Abs(float64(liftV)) > 0.01 || math.Abs(float64(sc)-1) > 0.002 {
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			box.Style(style.Translate(0, liftV), style.Scale(sc))
-		}
+		animatePose(box, "card-pose:"+spec.Key, style.Transform{
+			Y:     lift,
+			Scale: pick(pressed, cardPressScale, float32(1)),
+		}, anim)
 	}
 
 	// 指针跟随光晕（原版卡片 ::before 的径向高光，跟着鼠标走）。只给被悬停
