@@ -2379,7 +2379,9 @@ const cardTitleBadgeRadius float32 = 8
 func (a *App) renderCard(spec cardSpec) {
 	if a.cardRects == nil {
 		a.cardRects = map[string]ui.Element{}
+		a.cardRectUsed = map[string]bool{}
 	}
+	a.cardRectUsed[spec.Key] = true
 	box := ui.Column().Key(spec.Key)
 	// Ref 记下这张卡的句柄：下一帧的 cardHovered 用它的 Bounds（上一帧布局
 	// 出的矩形）按指针位置判悬停。

@@ -71,6 +71,15 @@ func (a *App) shellBody() {
 	if a.Drawer != DrawerParts {
 		a.DrawerBack = ""
 	}
+	// 卡片句柄表只保留本帧渲染过的卡：换抽屉 / 长列表滚动后旧键不再累积。
+	if len(a.cardRects) > len(a.cardRectUsed) {
+		for k := range a.cardRects {
+			if !a.cardRectUsed[k] {
+				delete(a.cardRects, k)
+			}
+		}
+	}
+	clear(a.cardRectUsed)
 	// 抽屉换了：上一屏的封面位图已经不在界面上，通知主程序主动回收。
 	// 只在这里比较、不在后台 goroutine 里轮询界面字段（见 OnDrawerChange）。
 	if a.Drawer != a.drawerWatched {

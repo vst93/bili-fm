@@ -801,6 +801,9 @@ type App struct {
 	// cardRects 是每张卡片元素（经 Ref 记的句柄）：下一帧用它的 Bounds
 	// （上一帧布局出的矩形）按指针位置判悬停。
 	cardRects map[string]ui.Element
+	// cardRectUsed 是 cardRects 里本帧被 renderCard 重新登记的键：帧后清扫
+	// 不在本帧的旧卡片（长列表 / 换抽屉时 map 只涨不落）。
+	cardRectUsed map[string]bool
 	// cardGlowKey 是「最后一张被指针悬停的卡」的 key，cardGlowX/Y 是指针离开
 	// （或仍在）时的圆心坐标。原版 `.is-pointer-hovered::before` 的 opacity 有
 	// `transition: opacity .12s ease`：指针离开后那团白光要渐隐 120ms，渐隐期间
