@@ -94,6 +94,9 @@ const (
 	// 16ms，是因为收起状态可能持续整集，60Hz 会把没有指针事件的窗口也锁在
 	// 满帧重画上（播放中的画面本来就在逐帧重绘，30Hz 采样能被合并进同一批帧）。
 	videoChromeSample = 33 * time.Millisecond
+	// videoProgressTick 是播放中控件条可见时进度 / 时间刷新的唤醒节拍：
+	// 播放器位置按 250ms 量化，逐帧重建只是重复采样同一个值。
+	videoProgressTick = 250 * time.Millisecond
 	// videoFullScreenFade 是全屏进出时那层黑幕的淡出时长：它盖住「窗口尺寸
 	// 突然变化 + 控件条重新布局」的那一下，原版没有（浏览器自己处理），
 	// 原生窗口需要这一层过渡。起点不是全黑（0.85）—— 一瞬间刷成纯黑像闪屏，
@@ -952,10 +955,12 @@ func (v *VideoChrome) View() {
 	if v.clicks.pending {
 		bridge.framePending = true
 	}
-	// 播放中控件条可见时进度 / 时间要逐帧跟上播放位置（重建体负责把位置
-	// 写进滑块信号）；控件条收起后不再为播放进度重建整窗，输入会唤醒。
+	// 播放中控件条可见时进度 / 时间按 250ms 一拍唤醒重建（播放器位置本身
+	// 就按 250ms 量化，逐帧重建只为采样同一个值）。控件条收起后不再为播放
+	// 进度唤醒，输入会唤醒。
+	progressWake := time.Duration(0)
 	if v.Pl.Playing() && alpha > 0 {
-		bridge.framePending = true
+		progressWake = videoProgressTick
 	}
 	if v.seek.busy || v.seek.wasHeld || v.fs.inFlight {
 		bridge.framePending = true
@@ -973,6 +978,9 @@ func (v *VideoChrome) View() {
 	}
 	if frame.Animating {
 		wake = 0 // 过渡中靠 framePending 逐帧走完
+	}
+	if progressWake > 0 && (wake == 0 || progressWake < wake) {
+		wake = progressWake
 	}
 	if b := v.busy.wake(now); b > 0 && (wake == 0 || b < wake) {
 		wake = b
