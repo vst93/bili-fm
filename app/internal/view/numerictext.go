@@ -36,3 +36,9 @@ var numericText = func(s string) ui.Element {
 func numericTextFunc(fn func() string) ui.Element {
 	return ui.Text(fn).Style(style.FontFeatures(tabularNums[0]))
 }
+
+// numericTextLive 是播放栏时间标签的响应式版本（同 numericTextFunc，但单独
+// 声明成 var：测试按 numericText 换桩统计调用点，静态与活文本要分别能换桩）。
+var numericTextLive = func(fn func() string) ui.Element {
+	return ui.Text(fn).Style(style.FontFeatures(tabularNums[0]))
+}

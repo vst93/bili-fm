@@ -65,12 +65,19 @@ func TestNumericTextTabularFigures(t *testing.T) {
 // numericText（播放时间、赞/币/藏计数、倍速键、弹幕时间与 ×N）。
 func TestNumericTextCallSites(t *testing.T) {
 	orig := numericText
-	defer func() { numericText = orig }()
+	origLive := numericTextLive
+	defer func() { numericText, numericTextLive = orig, origLive }()
 	var got []string
+	// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
 	numericText = func(s string) ui.Element {
 		got = append(got, s)
-		// TODO(mygo 1.0): .FontFeatures() is gone: s.Columns(…) or s.Rows(…) in the element's Style make it a grid
 		return ui.Text(s).Style(style.FontFeatures(tabularNums[0]))
+	}
+	// 播放栏的时间标签已改信号驱动（numericTextLive，见 progresslive.go）：
+	// 换桩时把它的当前文案也记下来，静态与活文本一起算。
+	numericTextLive = func(fn func() string) ui.Element {
+		got = append(got, fn())
+		return ui.Text(fn).Style(style.FontFeatures(tabularNums[0]))
 	}
 
 	a := NewApp(func() {})

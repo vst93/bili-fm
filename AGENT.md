@@ -505,9 +505,19 @@
   （悬停信号翻转、滑块指针位置、视频窗指针移动）调用 `App.requestRebuild()`
   （`localWake`，`OnFrameIdle` 一起比较）。卡片光晕等跟随指针的绘制用
   `Draw(Peek)` + `Effect(Repaint)`，不要靠整窗重建。
-- **尚未组件化的高频重建点**（继续推进时的入口）：主窗播放进度心跳（500ms
-  整窗重建，进度条/时间文本尚未信号化）、滚动/虚拟列表布局（按语义需要
-  重建）。滑块悬停时间气泡（`sliderBridge.px` + `style.Dynamic` +
+- **主窗播放进度心跳已信号化**（`progresslive.go`）：引擎 `OnProgress`（500ms）
+  只推进一个**版本信号** `progress.tick`，播放栏两枚时间文本（`numericTextLive`）
+  与进度条填充 / 缓冲（`Draw` 里读 `liveFrac/liveBuffered`）订阅它自己局部重绘；
+  唱片目标角改由 `Shell` 注册的 `Watch` 在版本信号变化时推一步（`stepDisc`）。
+  投递走 `runOnUI(..., liveOnly)` → `App.UpdateLive`（`mygo.RunOnMain`，**不**
+  推 `WakeEpoch`，否则逐帧重建桥会整窗重建）。仍会整窗重建的只有两类：
+  播放态 / 忙态 / 时长 / Waiting 变了，或弹幕 / 章节 / 字幕抽屉正按播放位置
+  高亮（`App.ProgressNeedsRebuild`）。实测一次心跳 2.07ms / 1.06MB / 2102 allocs
+  → 115µs / 1.1KB / 32 allocs（`BenchmarkProgressHeartbeat` vs
+  `BenchmarkFullRebuildFrame`）。**注意**：心跳里所有会改变视图的写入都必须放进
+  `ProgressTick` 的闭包（它前后比较这些字段），否则该重建时不会重建。
+- **尚未组件化的高频重建点**（继续推进时的入口）：滚动 / 虚拟列表布局（按语义
+  需要重建）。滑块悬停时间气泡（`sliderBridge.px` + `style.Dynamic` +
   `numericTextFunc`）、抽屉入退场/拖拽回弹（`drawerAnim` + `style.Dynamic` +
   Effect 镜像）与视频窗控件可见时进度（250ms 节拍唤醒）已不再逐帧重建。
   其余 body 内读值的动画（标题栏/迷你窗/导航/顶部工具/表头/tab/视频键/

@@ -980,8 +980,18 @@ func (c *controller) wireActions() {
 //
 // 注意 RunOnMain 是**同步**的（等界面线程跑完），只在不可见时用：那时界面线程
 // 本来就闲，而调用方（每 500ms 的上报 goroutine）也没有别的事要做。
-func runOnUI(a *view.App, visible bool, fn func()) {
+// liveOnly 是 runOnUI 的可选第四参数：这次回调只写信号 / 由订阅者局部重绘
+// （引擎 500ms 的进度心跳），不请求整窗重建。
+const liveOnly = true
+
+func runOnUI(a *view.App, visible bool, fn func(), live ...bool) {
 	if a == nil || a.Win == nil {
+		return
+	}
+	if len(live) > 0 && live[0] && visible {
+		// 只写信号 / 由订阅者局部重绘（引擎 500ms 进度心跳）：不推进
+		// WakeEpoch，逐帧重建桥不会因此重建整棵树。
+		a.UpdateLive(fn)
 		return
 	}
 	if visible {
@@ -1002,29 +1012,39 @@ func (c *controller) wirePlayer() {
 			if c.app.VideoOpen {
 				return
 			}
-			// 刚离开视频窗：用引擎的这声心跳把主窗 Playing 对平（见
-			// applyVideoClose 末尾的跟随窗口 / PLAN 的「接力状态怎么同步」）。
-			c.syncPlayingFromEngine()
-			// 运行中的等待（起播初始化由 app.Buffering 表示，两者不混用）：
-			// 引擎的 Buffering 只看 oto 是否在播 + 流水线原子等待位，暂停时
-			// 恒 false。起播尚未收尾时不动它，由 startCurrent 的收尾统一写。
-			if !c.app.Buffering {
-				c.app.Waiting = c.audioBuffering()
-			}
 			// 拖动中：跳过全部进度副作用（原版 handleTimeUpdate 里
 			// isSeekingRef 直接 return 的语义）——只记 Pos，
 			// 不让 DBus/KV 写和 sponsor 判定挤占拖动的帧。
-			if c.app.Seeking() {
+			seeking := c.app.Seeking()
+			// 进度心跳不再整窗重建：位置 / 缓冲写进进度信号，时间文本与进度条
+			// 自己局部重绘（见 internal/view/progresslive.go）。播放态 / 忙态 /
+			// 时长变了，或弹幕 / 章节 / 字幕抽屉正按进度高亮时，ProgressTick 才
+			// 退回整窗重建 —— 所以这一拍里**所有**会改变视图的状态写入都要在
+			// 它的闭包里（含下面的 Playing / Waiting 对平）。
+			c.app.ProgressTick(func() {
+				// 刚离开视频窗：用引擎的这声心跳把主窗 Playing 对平（见
+				// applyVideoClose 末尾的跟随窗口 / PLAN 的「接力状态怎么同步」）。
+				c.syncPlayingFromEngine()
+				// 运行中的等待（起播初始化由 app.Buffering 表示，两者不混用）：
+				// 引擎的 Buffering 只看 oto 是否在播 + 流水线原子等待位，暂停时
+				// 恒 false。起播尚未收尾时不动它，由 startCurrent 的收尾统一写。
+				if !c.app.Buffering {
+					c.app.Waiting = c.audioBuffering()
+				}
 				c.app.Pos, c.app.Dur = pos, dur
+				if seeking {
+					return
+				}
+				// 缓冲段（原版 audio.buffered）：只读原子量，不会阻塞主线程。
+				c.app.Buffered = c.mp.Buffered()
+			})
+			if seeking {
 				return
 			}
-			c.app.Pos, c.app.Dur = pos, dur
-			// 缓冲段（原版 audio.buffered）：只读原子量，不会阻塞主线程。
-			c.app.Buffered = c.mp.Buffered()
 			c.syncMediaPosition(pos)
 			c.maybeSkipSponsor(pos)
 			c.trackResume(pos) // 本地断点 5s 落盘 + 云端 30s 上报
-		})
+		}, liveOnly)
 	})
 	c.mp.OnEnded(func() {
 		// 播完这一笔必须让界面知道（要续播下一集 / 切歌），所以无条件走
@@ -4444,7 +4464,11 @@ func (c *controller) wireVideo() {
 	c.vid.OnState(func(st video.State) {
 		// 与音频进度同一套：主窗不可见时只更新状态、不请求重绘（视频弹窗
 		// 每秒回传一次，主窗在后台时那些重绘都是白建）。
-		runOnUI(c.app, !c.app.Hidden(), func() { c.applyVideoState(st) })
+		// 视频时间每秒回传一次：与音频心跳同一条路，只刷进度信号（整窗重建
+		// 只在播放态 / 忙态 / 时长变了或弹幕抽屉跟着进度高亮时发生）。
+		runOnUI(c.app, !c.app.Hidden(), func() {
+			c.app.ProgressTick(func() { c.applyVideoState(st) })
+		}, liveOnly)
 	})
 	c.vid.OnClose(func(st video.State) {
 		// 关窗回调跑在窗口事件 goroutine 上，界面状态的收尾统一回主线程。

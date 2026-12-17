@@ -59,6 +59,9 @@ type PlayerTimelineBind struct {
 	Handle *ui.Element
 	// Bubble 是悬停时间气泡（主窗与视频窗都挂同一份）。
 	Bubble *seekBubbleState
+	// Live 非 nil 时填充与缓冲比例改在绘制期从进度信号读（引擎心跳只重绘
+	// 进度条，不重建整窗）；拖动中仍用当帧的 *Value（指针落点不能有延迟）。
+	Live *progressLive
 	// Overlay 在轨道画完之后叠一层（可选钩子，默认不叠）。
 	Overlay func(p *ui.Painter, r ui.Rect, rp rangePaint)
 }
@@ -143,16 +146,29 @@ func playerTimeline(b PlayerTimelineBind) ui.Element {
 			// 气泡要用「上一帧画出来的宽度」算比例。
 			b.Bubble.seekBubbleTrackW = r.W
 		}
-		rp.ThumbScale = thumbAnim.Peek()
-		paintTimeline(p, r, rp)
+		draw := rp
+		// 稳态（没按住 / 没待消费的改动）的填充与缓冲读进度信号：心跳只让
+		// 这条 Effect 重绘进度条，整窗不重建。
+		if b.Live != nil && !held && !changed {
+			draw.Frac = b.Live.liveFrac()
+			draw.Buffered = b.Live.liveBuffered()
+		}
+		draw.ThumbScale = thumbAnim.Peek()
+		paintTimeline(p, r, draw)
 		if b.Overlay != nil {
-			b.Overlay(p, r, rp)
+			b.Overlay(p, r, draw)
 		}
 	})
 	ui.Effect(func() {
 		thumbAnim.Get()
 		s.Repaint()
 	})
+	if b.Live != nil {
+		ui.Effect(func() {
+			b.Live.watch()
+			s.Repaint()
+		})
+	}
 	if b.Bubble != nil {
 		b.Bubble.draw(s, sb.px, b.Dur, 0)
 	}
@@ -378,6 +394,10 @@ type PlayerBarBind struct {
 	TimelineHandle *ui.Element
 	// Bubble 是悬停时间气泡的状态（每帧复用同一份，不能新建）。
 	Bubble *seekBubbleState
+	// Live 非 nil 时两枚时间文本与进度条填充改由进度信号驱动（主窗 / 迷你窗：
+	// 引擎 500ms 心跳只重绘那几处，不重建整窗）。视频窗为 nil（它有自己的
+	// 节拍唤醒，文案直接取自绑定快照）。
+	Live *progressLive
 	// Timeline 允许调用方换掉材质 / 颜色；零值按主窗播放栏。
 	TimelineSkinFor func(hovered bool) rangeSkin
 	TimelineColors  *rangeColors
@@ -561,7 +581,11 @@ func playerTransportItems(b PlayerBarBind) {
 func playerTimelineItems(b PlayerBarBind) {
 	m := playerBarKeyMetrics
 	if b.ShowPos {
-		playerTimeText(b.Theme, b.Pos, m.TimeSize, m.TimeW)
+		if b.Live != nil {
+			playerTimeTextLive(b.Theme, b.Live.timeLive(), m.TimeSize, m.TimeW)
+		} else {
+			playerTimeText(b.Theme, b.Pos, m.TimeSize, m.TimeW)
+		}
 	}
 	colors := rangeColorsFor(b.Theme)
 	if b.TimelineColors != nil {
@@ -581,9 +605,14 @@ func playerTimelineItems(b PlayerBarBind) {
 		Overlay:  b.TimelineOverlay,
 		Bubble:   b.Bubble,
 		Handle:   b.TimelineHandle,
+		Live:     b.Live,
 	})
 	if b.ShowDur {
-		playerTimeText(b.Theme, b.Dur, m.TimeSize, m.TimeW)
+		if b.Live != nil {
+			playerTimeTextLive(b.Theme, b.Live.durLive(), m.TimeSize, m.TimeW)
+		} else {
+			playerTimeText(b.Theme, b.Dur, m.TimeSize, m.TimeW)
+		}
 	}
 }
 

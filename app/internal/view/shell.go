@@ -28,6 +28,9 @@ import (
 // 需要 1.0 原生动画的地方（AnimateTo/AnimateColor 等）改用应用级
 // *ui.Animated 值，见 App.animFloat 等辅助方法。
 func (a *App) Shell() {
+	// 唱片跟着进度版本信号转：引擎心跳不再整窗重建（见 progresslive.go），
+	// 目标角改由这个 Watch 往前推（视图构建体之外注册一次）。
+	a.watchProgressForDisc()
 	PerFrameBodyFor(a, a.shellBody)
 }
 

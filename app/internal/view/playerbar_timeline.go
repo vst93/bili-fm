@@ -497,15 +497,17 @@ func playerIconShadow(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink an
 func (a *App) appPlayerBind() PlayerBarBind {
 	a.PlayerSettings.Ensure()
 	return PlayerBarBind{
-		Theme:     a.Theme,
-		Set:       &a.PlayerSettings,
-		Playing:   a.Playing,
-		Busy:      a.playerBusy(),
-		OnPlay:    a.Act.TogglePlay,
-		HasSrc:    a.hasSource(),
-		Pos:       a.shownPos(),
-		Dur:       a.Dur,
-		Buffered:  a.Buffered,
+		Theme:    a.Theme,
+		Set:      &a.PlayerSettings,
+		Playing:  a.Playing,
+		Busy:     a.playerBusy(),
+		OnPlay:   a.Act.TogglePlay,
+		HasSrc:   a.hasSource(),
+		Pos:      a.shownPos(),
+		Dur:      a.Dur,
+		Buffered: a.Buffered,
+		// 稳态的进度文本与填充由进度信号驱动（心跳只重绘那几处，不重建整窗）。
+		Live:      a.ensureProgress(),
 		SeekValue: &a.SeekValue,
 		OnSeek: func(sec float64) {
 			if a.Act.Seek != nil {
@@ -598,6 +600,12 @@ func (a *App) timeText(sec float64) { a.timeTextAt(sec, 11, 56) }
 // 准备的，把字形推到半像素上会摊薄墨迹）；这里直接给行高倍数 18/字号。
 func (a *App) timeTextAt(sec float64, size, width float32) {
 	playerTimeText(a.Theme, sec, size, width)
+}
+
+// timeTextLive 是 timeTextAt 的信号驱动版（迷你窗用）：文案跟着进度信号变，
+// 心跳不再整窗重建。
+func (a *App) timeTextLive(sec func() float64, size, width float32) {
+	playerTimeTextLive(a.Theme, sec, size, width)
 }
 
 // playerTimeInk 是 #player .player-time 的墨色，即原版

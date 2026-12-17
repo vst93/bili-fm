@@ -119,25 +119,8 @@ func (a *App) coverDisc(side float32) {
 						// （`.record-disc { animation: none }`）——唱片不再转、回正到
 						// 0°；这里停步进并复位角度（见 discTargetAngle / resetDisc）。
 						if a.coverBitmap() != nil || coverLogoFor(a.Theme) != nil {
-							reduce := reduceMotion()
-							now := ui.Current().Now()
-							if reduce {
-								a.resetDisc(now)
-							} else {
-								a.advanceDisc(now)
-							}
 							img := a.coverImage()
-							angle := discTargetAngle(reduce, a.Playing && a.playerBusy() == PlayerIdle, a.discAngle)
-							if a.discRot == nil {
-								a.discRot = ui.NewAnimatedDetached(angle, ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
-							}
-							if a.discRot.Target() != angle {
-								if reduce {
-									a.discRot.Jump(angle)
-								} else {
-									a.discRot.Animate(angle, ui.Animation{Duration: discSpinStep, Ease: ui.Linear})
-								}
-							}
+							angle := a.stepDisc(ui.Current().Now())
 							if angle != 0 || a.discRot.Peek() != 0 {
 								img.Style(ui.LivePose(ui.AnimatedPose{Rotate: a.discRot}))
 							}

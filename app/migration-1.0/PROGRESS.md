@@ -1033,3 +1033,7 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   全量测试通过。
 - 2026-12-16：`home.go` → `home{,_nowplaying,_text}.go`；`videochrome.go` →
   `videochrome{,_view,_helpers}.go`；测试走 `viewSource`。全量通过。
+- 2026-12-16：主窗 500ms 进度心跳信号化（`internal/view/progresslive.go`）：
+  版本信号 + `numericTextLive` + 进度条 `Draw` 读普通字段 + 唱片 `Watch` 推角 +
+  `App.UpdateLive`（不推 WakeEpoch）。一次心跳 2.07ms/1.06MB/2102 allocs →
+  115µs/1.1KB/32 allocs。全量 1774 项通过。

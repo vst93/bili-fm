@@ -1265,6 +1265,9 @@ type App struct {
 	// 动画值，中间帧只重绘不重建整棵树；每帧新建 Animated 会把它变成
 	// 一步一步的跳动。
 	discRot *ui.Animated
+	// progress 是播放进度的信号组（位置 / 时长 / 缓冲）：引擎 500ms 心跳只写
+	// 它，时间文本与进度条局部重绘，不重建整窗（见 progresslive.go）。
+	progress *progressLive
 	// drawerOpenKey 记住当前抽屉，drawerEnterAt 是入场起始帧的时间戳：
 	// 同一帧里框架可能把视图重建多趟（点击的 build pass），只有最后一趟会
 	// 被采样；用时间戳把入场钉在「这一刻」，避免第二趟把起始 pose 覆盖成 0
@@ -1425,6 +1428,7 @@ func NewApp(repaint func()) *App {
 	}
 	a.Theme = a.Theme.withAppearance("light", 0)
 	a.discAt = time.Now()
+	a.progress = newProgressLive(a)
 	return a
 }
 

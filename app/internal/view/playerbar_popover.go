@@ -460,10 +460,20 @@ func (a *App) miniProgress() {
 	frac := float32(a.SeekValue / hi)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		sb.w = r.W
-		paintTimeline(p, r, a.timelinePaint(s, frac, held, thumbAnim.Peek()))
+		rp := a.timelinePaint(s, frac, held, thumbAnim.Peek())
+		// 稳态的填充与缓冲读进度信号：引擎心跳只让这条 Effect 重绘进度条。
+		if !held && !changed {
+			rp.Frac = a.ensureProgress().liveFrac()
+			rp.Buffered = a.ensureProgress().liveBuffered()
+		}
+		paintTimeline(p, r, rp)
 	})
 	ui.Effect(func() {
 		thumbAnim.Get()
+		s.Repaint()
+	})
+	ui.Effect(func() {
+		a.ensureProgress().watch()
 		s.Repaint()
 	})
 	a.seekBubble(s, sb.px, a.Dur, sb.w)

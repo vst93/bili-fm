@@ -396,13 +396,13 @@ func (a *App) miniPlayerBar() ui.Element {
 
 				// mini 的时间标签：9px / 44 列宽（原版 body.mini-mode
 				// #player .player-time 只改字号与 padding，字重/颜色沿用主窗）。
-				a.timeTextAt(a.Pos, 9, 44)
+				a.timeTextLive(a.ensureProgress().timeLive(), 9, 44)
 
 				// 与主窗同一套 seek 状态机（见 progress）：拖动中停在目标值，
 				// 松手发 seek、等引擎追上才恢复跟随——否则滑块弹回旧位置。
 				a.miniProgress()
 
-				a.timeTextAt(a.Dur, 9, 44)
+				a.timeTextLive(a.ensureProgress().durLive(), 9, 44)
 
 				// 列宽 34（原版 mini grid 最后一列），按钮本体 28×28 正圆。
 				volSlot = ui.Box().Style(s.Width(34), s.NoShrink(true)).Children(func() {
