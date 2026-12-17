@@ -746,6 +746,7 @@ type App struct {
 	elAnimsColor    map[elAnimKey]*ui.AnimatedColor
 	elPoses         map[elAnimKey]*ui.Animated
 	paintAnims      map[elAnimKey]*ui.Animated
+	paintColors     map[elAnimKey]*ui.AnimatedColor
 	sliders         map[string]*sliderBridge
 	loops           map[string]*ui.Animated
 	pointers        map[string]*pointerPos

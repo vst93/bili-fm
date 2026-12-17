@@ -19,12 +19,12 @@ import (
 // TestPlayerBarDarkThemeWired 无头反证：把主题换成午夜（烟熏玻璃）后，同一套
 // 播放栏键的目标色整体转成深色值；亮色基线与深色值同时钉住，任一侧走错都变红。
 func TestPlayerBarDarkThemeWired(t *testing.T) {
-	orig := playerFadeColor
-	defer func() { playerFadeColor = orig }()
+	orig := playerFadeColorLive
+	defer func() { playerFadeColorLive = orig }()
 
 	render := func(theme Theme) map[string]s.Color {
 		got := map[string]s.Color{}
-		playerFadeColor = func(b ui.Element, key string, target s.Color) s.Color {
+		playerFadeColorLive = func(b ui.Element, key string, target s.Color) func() s.Color {
 			got[key] = target
 			return orig(b, key, target)
 		}

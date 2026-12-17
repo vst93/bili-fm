@@ -456,7 +456,7 @@ func playerTransportItems(b PlayerBarBind) {
 			// TODO(mygo 1.0): .TextColor(playerFadeColor(play, "player-play-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			iconInk := playerFadeColor(play, "player-play-ink", ink)
+			iconInk := playerFadeColorLive(play, "player-play-ink", ink)
 			icon := ui.Icon(ic).Style(style.Width(playIconSize), style.Height(playIconSize), style.TextColor(iconInk), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)), style.Translate(0.5, 0))
 			if !b.OnPanel {
 				// 玻璃播放栏才有这层白色压印；面板上它会让一颗键出现两层图标。
@@ -499,7 +499,7 @@ func playerTransportItems(b PlayerBarBind) {
 			ink := playerButtonInk(t, hov2)
 			// TODO(mygo 1.0): .TextColor(playerFadeColor(next, "player-next-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.CanNext)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			iconInk := playerFadeColor(next, "player-next-ink", ink)
+			iconInk := playerFadeColorLive(next, "player-next-ink", ink)
 			icon := ui.Icon(iconNext).Style(style.Width(nextIconSize), style.Height(nextIconSize), style.TextColor(iconInk), style.Opacity(playerDisabledIconOpacityFor(!b.CanNext)))
 			if false && !b.OnPanel {
 				playerIconShadowFn(icon, iconNext, 0, 1, playerIconShadowInk, iconInk)
@@ -610,7 +610,7 @@ func playerFullScreenKey(b PlayerBarBind) {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ink := playerToolInk(t, toolFullScreen, fs.Full, elHovered(btn, "playerbar_shared.go:586"))
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-fullscreen-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		iconInk := playerFadeColor(btn, "player-fullscreen-ink", ink)
+		iconInk := playerFadeColorLive(btn, "player-fullscreen-ink", ink)
 		icon := ui.Icon(ic).Style(style.Width(fullScreenIconSize), style.Height(fullScreenIconSize), style.TextColor(iconInk))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk, iconInk)
@@ -650,7 +650,7 @@ func playerVolumeKey(b PlayerBarBind) {
 		ink := playerToolInk(t, toolVolume, b.ShowVolume, elHovered(btn, "playerbar_shared.go:619"))
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-volume-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		iconInk := playerFadeColor(btn, "player-volume-ink", ink)
+		iconInk := playerFadeColorLive(btn, "player-volume-ink", ink)
 		icon := ui.Icon(ic).Style(style.Width(volumeIconSize), style.Height(volumeIconSize), style.TextColor(iconInk), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, ic, 0, 1, playerIconShadowInk, iconInk)
@@ -687,7 +687,7 @@ func playerSpeedKey(b PlayerBarBind) {
 	btn.Children(func() {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ink := playerToolInk(t, toolSpeed, b.ShowSpeed, elHovered(btn, "playerbar_shared.go:652"))
-		numericText(speedLabel(set.Speed)).Style(style.FontSize(11), style.FontWeight(700), style.TextColor(playerFadeColor(btn, "player-speed-ink", ink)))
+		numericText(speedLabel(set.Speed)).Style(style.FontSize(11), style.FontWeight(700), style.TextColor(playerFadeColorLive(btn, "player-speed-ink", ink)))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	btn.OnClick(func() {
@@ -724,7 +724,7 @@ func playerEQKey(b PlayerBarBind) {
 		ink := playerToolInk(t, toolEq, on, elHovered(btn, "playerbar_shared.go:683"))
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-eq-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!b.HasSrc)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		iconInk := playerFadeColor(btn, "player-eq-ink", ink)
+		iconInk := playerFadeColorLive(btn, "player-eq-ink", ink)
 		icon := ui.Icon(iconEQ).Style(style.Width(eqIconSize), style.Height(eqIconSize), style.TextColor(iconInk), style.Opacity(playerDisabledIconOpacityFor(!b.HasSrc)))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, iconEQ, 0, 1, playerIconShadowInk, iconInk)
@@ -751,7 +751,7 @@ func playerSponsorKey(b PlayerBarBind) {
 	btn.Children(func() {
 		ink := playerToolInk(t, toolSponsor, set.Sponsor, false)
 		// TODO(mygo 1.0): .TextColor(playerFadeColor(btn, "player-sponsor-ink", ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		iconInk := playerFadeColor(btn, "player-sponsor-ink", ink)
+		iconInk := playerFadeColorLive(btn, "player-sponsor-ink", ink)
 		icon := ui.Icon(iconSponsor).Style(style.Width(eqIconSize), style.Height(eqIconSize), style.TextColor(iconInk))
 		if !b.OnPanel {
 			playerIconShadowFn(icon, iconSponsor, 0, 1, playerIconShadowInk, iconInk)

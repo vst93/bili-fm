@@ -973,3 +973,8 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 
 - 裸指针移动不唤醒重建视图；悬停信号/指针位置显式 `requestRebuild`；
   卡片悬停配色、上浮/缩放、指针光晕全部 paint-only。全量测试通过。
+
+## 2026-12-16 组件化第四轮
+
+- 播放栏 / mini 的 `playerFadeColor` 过渡改为 paint-only 颜色函数；
+  表头 tab 的 headerFade 仍待继续。全量测试通过。

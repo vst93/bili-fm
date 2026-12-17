@@ -1027,6 +1027,26 @@ func (a *App) paintAnim(el ui.Element, base, sub string, target float32, anim ui
 	return v
 }
 
+// elAnimColorLive 返回一个只驱动绘制的持久颜色动画（不进 needFrames：
+// 消费者把 func() style.Color 交给 style 属性，颜色过渡期间只重绘）。
+func (a *App) elAnimColorLive(el ui.Element, base, sub string, target style.Color, anim ui.Animation) *ui.AnimatedColor {
+	k := elAnimKey{base: base, el: a.animKeyOf(el), sub: sub}
+	a.bridgeMu.Lock()
+	if a.paintColors == nil {
+		a.paintColors = map[elAnimKey]*ui.AnimatedColor{}
+	}
+	v := a.paintColors[k]
+	if v == nil {
+		v = ui.NewAnimatedColorDetached(target, anim)
+		a.paintColors[k] = v
+	}
+	a.bridgeMu.Unlock()
+	if v.Target() != target {
+		v.Animate(target, anim)
+	}
+	return v
+}
+
 // elPoseAnim 返回某个元素姿势分量的持久 *ui.Animated（不进 needFrames：
 // 姿势由 style.Dynamic 直接跟动画值更新，纯绘制，不重建整窗）。
 func (a *App) elPoseAnim(el ui.Element, base, sub string, target float32, anim ui.Animation) *ui.Animated {

@@ -411,6 +411,23 @@ var playerFadeColor = func(b ui.Element, key string, target style.Color) style.C
 	return app10().elAnimColor(b, key, "", target, playerFadeAnim)
 }
 
+// playerFadeColorLive 是 playerFadeColor 的 paint-only 版本：返回一个读
+// 颜色动画值的函数，交给 style 的颜色属性后，140ms 过渡只重绘不重建整窗。
+var playerFadeColorLive = func(b ui.Element, key string, target style.Color) func() style.Color {
+	if reduceMotion() {
+		return func() style.Color { return target }
+	}
+	v := app10().elAnimColorLive(b, key, "", target, playerFadeAnim)
+	return func() style.Color { return v.Get() }
+}
+
+// playerFadeInkLive 是深色时段墨色映射的 paint-only 版本：颜色动画值读出
+// 后再过 Theme.text（深色模式把浅色墨换成主题墨）。
+func playerFadeInkLive(t Theme, b ui.Element, key string, target style.Color) func() style.Color {
+	f := playerFadeColorLive(b, key, target)
+	return func() style.Color { return t.text(f()) }
+}
+
 // 烟熏玻璃（深色）时段对播放栏按钮的调参，逐值取自原版 globals.css 的
 // `html:is([data-time-of-day="midnight"|"predawn"|"dusk"|"evening"|"latenight"])`
 // 块。深色块只覆写**基态**：hover 规则特异度 (1,3,0)、:active (1,3,0)、
@@ -501,7 +518,7 @@ func playerToolSurface(t Theme, key playerToolKey, b ui.Element, active, hovered
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b = b.Style(style.Background(playerFadeColor(b, "player-tool-bg", playerToolFill(t, active, hovered))), style.BorderWidth(1), style.BorderColor(playerFadeColor(b, "player-tool-border", playerToolBorder(t, key, active, hovered))), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: playerToolInset(t, active, hovered), Inset: true}))
+	b = b.Style(style.Background(playerFadeColorLive(b, "player-tool-bg", playerToolFill(t, active, hovered))), style.BorderWidth(1), style.BorderColor(playerFadeColorLive(b, "player-tool-border", playerToolBorder(t, key, active, hovered))), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: playerToolInset(t, active, hovered), Inset: true}))
 	if t.Mode == "dark" {
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 		return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 3, Blur: 10, Spread: 0, Color: shadowInk.Alpha(.12)}))
@@ -2081,19 +2098,31 @@ var playerIconShadowFn = playerIconShadow
 // 注意：1.0 的元素只有一个 Draw，`Icon` 的字形就是画在它自己的 Draw 里；
 // 直接 `icon.Draw(fn)` 会把字形**换掉**（只留白色压印）。所以这里合成一个
 // Draw：先画白色压印、再画图标本身（ink 为图标墨色，由调用方传入）。
-func playerIconShadow(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
+func playerIconShadow(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink any) ui.Element {
 	if opacity <= 0 || svg == nil {
 		return b
 	}
-	return b.Draw(func(p *ui.Painter, r ui.Rect) {
+	inkFn, dynamic := ink.(func() style.Color)
+	if !dynamic {
+		c := ink.(style.Color)
+		inkFn = func() style.Color { return c }
+	}
+	b = b.Draw(func(p *ui.Painter, r ui.Rect) {
 		shadow := ui.Rect{X: r.X + dx, Y: r.Y + dy, W: r.W, H: r.H}
 		shadowInk := style.Hex("#ffffff").Alpha(opacity)
 		if p.Theme().Dark {
 			shadowInk = style.Hex("#020914").Alpha(opacity * .35)
 		}
 		p.Icon(svg, shadow, shadowInk)
-		p.Icon(svg, r, ink)
+		p.Icon(svg, r, inkFn())
 	})
+	if dynamic {
+		ui.Effect(func() {
+			inkFn()
+			b.Repaint()
+		})
+	}
+	return b
 }
 
 // transport 是第 1 列（80px）：播放/暂停（42） + 下一集（32）。

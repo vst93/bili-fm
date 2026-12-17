@@ -323,9 +323,9 @@ func (a *App) miniPlayerBar() ui.Element {
 					// transition 没有覆盖 #player .player-button 的那条）。
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					playFillRaw, playBorderRaw, playInkRaw := miniPlayStyle(t, a.Playing, elHovered(play, "mini.go:326"))
-					playFill := playerFadeColor(play, "mini-play-bg", playFillRaw)
-					playBorder := playerFadeColor(play, "mini-play-border", playBorderRaw)
-					playInk := playerFadeColor(play, "mini-play-ink", playInkRaw)
+					playFill := playerFadeColorLive(play, "mini-play-bg", playFillRaw)
+					playBorder := playerFadeColorLive(play, "mini-play-border", playBorderRaw)
+					playInk := playerFadeInkLive(t, play, "mini-play-ink", playInkRaw)
 					// 基态三色 + 按下/悬停/深色的 box-shadow（原版 mini 专属规则只改
 					// 基态，悬停与按下仍由主窗那几条 (1,3,x) 规则胜出，见 miniPlayShadow）。
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -348,7 +348,7 @@ func (a *App) miniPlayerBar() ui.Element {
 							return
 						}
 						ic := pick(a.Playing, iconPause, iconPlayOne)
-						iconInk := a.Theme.text(playInk)
+						iconInk := playInk
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(playInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.hasSource())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
@@ -378,8 +378,8 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(playerFadeColor(next, "mini-next-ink", playerButtonInk(t, next.Hovered())))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.canNavigate())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						iconInk := a.Theme.text(playerFadeColor(next, "mini-next-ink",
-							playerButtonInk(t, elHovered(next, "mini.go:378"))))
+						iconInk := playerFadeInkLive(t, next, "mini-next-ink",
+							playerButtonInk(t, elHovered(next, "mini.go:378")))
 						icon := ui.Icon(iconNext).Style(s.Width(18), s.Height(18), s.TextColor(iconInk), s.Opacity(playerDisabledIconOpacityFor(!a.canNavigate())))
 						playerIconShadowFn(icon, iconNext, 0, 1, playerIconShadowInk, iconInk)
 					})
@@ -423,7 +423,7 @@ func (a *App) miniPlayerBar() ui.Element {
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(playerFadeColor(vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, vol.Hovered())))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Opacity(playerDisabledIconOpacityFor(!a.hasSource())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						iconInk := a.Theme.text(playerFadeColor(vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, elHovered(vol, "mini.go:416"))))
+						iconInk := playerFadeInkLive(t, vol, "mini-volume-ink", playerToolInk(t, toolVolume, false, elHovered(vol, "mini.go:416")))
 						icon := ui.Icon(ic).Style(s.Width(18), s.Height(18), s.TextColor(iconInk), s.Opacity(playerDisabledIconOpacityFor(!a.hasSource())))
 						playerIconShadowFn(icon, ic, 0, 1, playerPlayIconShadowInk, iconInk)
 					})

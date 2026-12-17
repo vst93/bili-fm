@@ -398,7 +398,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 
 	// —— 视频窗：一层都不许画。
 	calls := 0
-	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
+	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink any) ui.Element {
 		calls++
 		return b
 	}

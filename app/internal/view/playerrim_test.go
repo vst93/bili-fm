@@ -821,7 +821,7 @@ func TestPlayerIconShadowWired(t *testing.T) {
 		opacity float32
 	}
 	var calls []call
-	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
+	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink any) ui.Element {
 		calls = append(calls, call{svg, opacity})
 		return orig(b, svg, dx, dy, opacity, style.Hex("#1e293b"))
 	}
@@ -882,7 +882,7 @@ func TestPlayerIconShadowAddsWhite(t *testing.T) {
 
 	orig := playerIconShadowFn
 	defer func() { playerIconShadowFn = orig }()
-	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink style.Color) ui.Element {
+	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink any) ui.Element {
 		return b
 	}
 	_, tstOff := playerBarProbe(t, nil)
