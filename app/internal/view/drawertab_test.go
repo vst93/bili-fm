@@ -39,7 +39,8 @@ func freezeHeaderFades(t *testing.T) {
 	}
 	headerRimFade = func(_ ui.Element, target float32, _ ui.Animation) float32 { return target }
 	headerLift = func(_ ui.Element, _ string, s shadowSpec, _ ui.Animation) shadowSpec { return s }
-	t.Cleanup(func() { headerFade, headerRimFade, headerLift = fade, rim, lift })
+	headerLiveInstant = true
+	t.Cleanup(func() { headerFade, headerRimFade, headerLift = fade, rim, lift; headerLiveInstant = false })
 }
 
 // drawerTabProbe 起一个打开了搜索抽屉的无头窗口：表头是「搜索」标题 +
@@ -244,14 +245,14 @@ func TestHeaderLiftGrowsFromNone(t *testing.T) {
 // 把 drawerTabGlass 换成 no-op 后 tab 矩形内像素跟着变。
 func TestDrawerTabGlassWired(t *testing.T) {
 	freezeHeaderFades(t)
-	orig := drawerTabGlass
-	defer func() { drawerTabGlass = orig }()
+	orig := drawerTabGlassLive
+	defer func() { drawerTabGlassLive = orig }()
 
 	render := func(stub bool) (*image.RGBA, ui.Rect) {
 		if stub {
-			drawerTabGlass = func(b ui.Element, rim float32) ui.Element { return b }
+			drawerTabGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element { return b }
 		} else {
-			drawerTabGlass = orig
+			drawerTabGlassLive = orig
 		}
 		_, tt := drawerTabProbe(t)
 		r, ok := tt.Find("综合")

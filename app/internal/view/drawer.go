@@ -983,6 +983,22 @@ var drawerTabGlass = func(b ui.Element, rimOpacity float32) ui.Element {
 	})
 }
 
+// drawerTabGlassLive 同 drawerTabGlass，但聚光边不透明度由持久动画值驱动：
+// Draw 读 Peek，Effect 在 rim 变化时 Repaint（只重绘，不重建整窗）。
+var drawerTabGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element {
+	b = b.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintBakedSheen(p, r, Radius, sheenGlassBaked)
+		if v := rim.Peek(); v > 0 {
+			paintPlayerRim(p, r, Radius, v)
+		}
+	})
+	ui.Effect(func() {
+		rim.Get()
+		b.Repaint()
+	})
+	return b
+}
+
 // tabs 是一排胶囊 tab（原版抽屉表头的 HeroUI Tabs）：
 // 高 32、内边距 0 14、圆角 8、字号 13/600；选中态填充更实、文字变蓝。
 // 无障碍（原版 <Tabs aria-label=…>）：整排是一个 `role=tablist` 的
@@ -1079,20 +1095,18 @@ func (a *App) tab(group string, it tabItem, active bool, onSelect func(string)) 
 	// 原版 tab 的文字色带 `transition: color 0.2s ease`：选中 #0369a1，
 	// 悬停（未选中）#334155，常态 #475569。
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	ink := headerFade(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:939")), drawerTabAnim)
+	inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:939")), drawerTabAnim)
+	ink := func() style.Color { return a.Theme.text(inkAnim.Get()) }
 	b.Children(func() {
 		if it.Icon != nil {
 			// 原版是 flex items-center gap-1（4px）+ 14px 图标。
 			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Icon(it.Icon).Style(style.Width(14), style.Height(14), style.TextColor(a.Theme.text(ink)))
-				// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(a.Theme.text(ink)), style.SingleLine(true))
+				ui.Icon(it.Icon).Style(style.Width(14), style.Height(14), style.TextColor(ink))
+				ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 			})
 			return
 		}
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(a.Theme.text(ink)), style.SingleLine(true))
+		ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {
@@ -1119,7 +1133,8 @@ func (a *App) folderTab(f Folder) ui.Element {
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:974")), drawerTabAnim))))
+		inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:974")), drawerTabAnim)
+		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(func() style.Color { return a.Theme.text(inkAnim.Get()) }))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	b.OnClick(func() {

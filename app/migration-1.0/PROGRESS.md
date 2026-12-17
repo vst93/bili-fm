@@ -978,3 +978,8 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 
 - 播放栏 / mini 的 `playerFadeColor` 过渡改为 paint-only 颜色函数；
   表头 tab 的 headerFade 仍待继续。全量测试通过。
+
+## 2026-12-16 组件化第五轮
+
+- 表头动作键 / 抽屉 tab / 视频窗图标键的色值与阴影过渡改为 paint-only；
+  全量测试通过。标题栏 / 导航 / 顶部工具键仍待继续。

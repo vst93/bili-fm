@@ -274,7 +274,9 @@ func videoKeyShape(t Theme, b ui.Element, st headerState) ui.Element {
 	fill, border := videoKeySurfaceColors(t, st.Selected, st.Hovered, st.Pressed)
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	return b.Style(s.Background(headerFade(b, "video-key-fill", fill, headerAnim)), s.BorderWidth(1), s.BorderColor(headerFade(b, "video-key-border", border, headerAnim)))
+	fillAnim := headerFadeLive(b, "video-key-fill", fill, headerAnim)
+	borderAnim := headerFadeLive(b, "video-key-border", border, headerAnim)
+	return b.Style(s.Background(func() s.Color { return fillAnim.Get() }), s.BorderWidth(1), s.BorderColor(func() s.Color { return borderAnim.Get() }))
 }
 
 // videoKeyTitle 是视频窗顶栏 / 控件条里**全部图标键**的唯一画法：30×30、圆角
@@ -294,7 +296,8 @@ func videoKeyTitle(t Theme, key, label, tip string, ic *ui.SVG, active bool) ui.
 	pressScale(b)
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(headerFade(b, "video-key-ink", videoKeyInk(t, st.Selected, st.Hovered), headerAnim)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(ic).Style(s.Width(videoIconSize), s.Height(videoIconSize), s.TextColor(headerFade(b, "video-key-ink", videoKeyInk(t, st.Selected, st.Hovered), headerAnim)))
+		inkAnim := headerFadeLive(b, "video-key-ink", videoKeyInk(t, st.Selected, st.Hovered), headerAnim)
+		ui.Icon(ic).Style(s.Width(videoIconSize), s.Height(videoIconSize), s.TextColor(func() s.Color { return inkAnim.Get() }))
 	})
 	focusOutline(b, videoKeyRadius, t.headerFocusRing())
 	return b

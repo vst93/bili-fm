@@ -224,6 +224,48 @@ func animKeyFor(b ui.Element, key string) string {
 // headerFade / headerLift / headerRimFade 把色值、投影几何与聚光边交给过渡层。
 // 桌面要求减少动态效果时当帧到位（原版对应的 prefers-reduced-motion 块写的是
 // `transition: none`）。声明成 var 便于测试冻结动画相位。
+// headerLiveInstant 由测试的 freezeHeaderFades 打开：表头材质的 paint-only
+// 动画直接落到目标，供像素对照消除动画相位干扰。
+var headerLiveInstant bool
+
+func headerFadeLive(b ui.Element, key string, target style.Color, a ui.Animation) *ui.AnimatedColor {
+	v := app10().elAnimColorLive(b, key, "", target, a)
+	if headerLiveInstant || reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+type headerLiftLiveSpec struct {
+	x, y, blur, spread *ui.Animated
+	c                  *ui.AnimatedColor
+}
+
+func headerLiftLive(b ui.Element, key string, s shadowSpec, a ui.Animation) headerLiftLiveSpec {
+	ap := app10()
+	x := ap.elPoseAnim(b, key, "-x", s.X, a)
+	y := ap.elPoseAnim(b, key, "-y", s.Y, a)
+	blur := ap.elPoseAnim(b, key, "-blur", s.Blur, a)
+	spread := ap.elPoseAnim(b, key, "-spread", s.Spread, a)
+	c := ap.elAnimColorLive(b, key, "-ink", s.C, a)
+	if headerLiveInstant || reduceMotion() {
+		x.Jump(s.X)
+		y.Jump(s.Y)
+		blur.Jump(s.Blur)
+		spread.Jump(s.Spread)
+		c.Jump(s.C)
+	}
+	return headerLiftLiveSpec{x, y, blur, spread, c}
+}
+
+func headerRimLive(b ui.Element, target float32, a ui.Animation) *ui.Animated {
+	v := app10().elPoseAnim(b, "header-rim", "", target, a)
+	if headerLiveInstant || reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
 var (
 	headerFade = func(b ui.Element, key string, target style.Color, a ui.Animation) style.Color {
 		if reduceMotion() {
@@ -284,55 +326,62 @@ func (t Theme) headerTab(b ui.Element, active bool) ui.Element {
 	if !p.Sheen {
 		return b
 	}
-	rim := headerRimFade(b, p.Rim, drawerTabAnim)
+	rimAnim := headerRimLive(b, p.Rim, drawerTabAnim)
 	// ::after 上那组不随状态变的内影与色散边（原版 inset 0 1px 1px .5px
 	// --glass-highlight、inset 0 -1px 1px 墨 .06、--liquid-chromatic 两条
-	// 0.5px 亚像素边），整圈不透明度由 rim 统一缩放。
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0.5, Color: style.Hex("#ffffff").Alpha(0.90 * rim), Inset: true}))
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: shadowInk.Alpha(0.06 * rim), Inset: true}))
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.Hex("#fffaf0").Alpha(0.50 * rim)}))
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -0.5, Blur: 0, Spread: 0, Color: style.Hex("#c8dcf0").Alpha(0.20 * rim)}))
-	return drawerTabGlass(b, rim)
+	// 0.5px 亚像素边），整圈不透明度由 rim 统一缩放。rim 动画用 style.Dynamic
+	// 跟随，只重绘不重建整窗。
+	b.Style(style.Dynamic(func() style.Attr {
+		rim := rimAnim.Get()
+		return style.Of(
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0.5, Color: style.Hex("#ffffff").Alpha(0.90 * rim), Inset: true}),
+			style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: shadowInk.Alpha(0.06 * rim), Inset: true}),
+			style.Shadow(style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.Hex("#fffaf0").Alpha(0.50 * rim)}),
+			style.Shadow(style.BoxShadow{X: 0, Y: -0.5, Blur: 0, Spread: 0, Color: style.Hex("#c8dcf0").Alpha(0.20 * rim)}),
+		)
+	}))
+	return drawerTabGlassLive(b, rimAnim)
 }
 
 // headerPaintInto 把解析好的材质落到元素上。press 为真时加按压缩放（悬停
 // **不上浮**：原版表头键只有 `:active { transform }`）；tab 传 false。
 func (t Theme) headerPaintInto(b ui.Element, st headerState, p headerPaint, a ui.Animation, radius float32, press bool) ui.Element {
+	fill := headerFadeLive(b, "header-fill", p.Fill, a)
+	var fill2 *ui.AnimatedColor
 	if p.Fill2.A > 0 {
-		// TODO(mygo 1.0): .Gradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		b.Style(ui.GradientFill(ui.LinearGradient{From: headerFade(b, "header-fill", p.Fill, a), To: headerFade(b, "header-fill2", p.Fill2, a), Angle: 145}))
-	} else {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(headerFade(b, "header-fill", p.Fill, a)))
+		fill2 = headerFadeLive(b, "header-fill2", p.Fill2, a)
 	}
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	b.Style(style.BorderWidth(1), style.BorderColor(headerFade(b, "header-border", p.Border, a)))
-	if inset := headerFade(b, "header-inset", p.Inset, a); inset.A > 0 {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: inset, Inset: true}))
-	}
-	if bot := headerFade(b, "header-botin", p.BotIn, a); bot.A > 0 {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: bot, Inset: true}))
-	}
-	if s := headerLift(b, "header-outer0", p.Outer[0], a); s.C.A > 0 {
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}))
-	}
-	if s := headerLift(b, "header-outer1", p.Outer[1], a); s.C.A > 0 {
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}))
-	}
+	border := headerFadeLive(b, "header-border", p.Border, a)
+	inset := headerFadeLive(b, "header-inset", p.Inset, a)
+	bot := headerFadeLive(b, "header-botin", p.BotIn, a)
+	outer0 := headerLiftLive(b, "header-outer0", p.Outer[0], a)
+	outer1 := headerLiftLive(b, "header-outer1", p.Outer[1], a)
+	b.Style(style.Dynamic(func() style.Attr {
+		attrs := make([]style.Attr, 0, 8)
+		if fill2 != nil {
+			attrs = append(attrs, ui.GradientFill(ui.LinearGradient{From: fill.Get(), To: fill2.Get(), Angle: 145}))
+		} else {
+			attrs = append(attrs, style.Background(fill.Get()))
+		}
+		attrs = append(attrs, style.BorderWidth(1), style.BorderColor(border.Get()))
+		if c := inset.Get(); c.A > 0 {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: c, Inset: true}))
+		}
+		if c := bot.Get(); c.A > 0 {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: c, Inset: true}))
+		}
+		for _, o := range [...]headerLiftLiveSpec{outer0, outer1} {
+			if c := o.c.Get(); c.A > 0 {
+				attrs = append(attrs, style.Shadow(style.BoxShadow{X: o.x.Get(), Y: o.y.Get(), Blur: o.blur.Get(), Spread: o.spread.Get(), Color: c}))
+			}
+		}
+		return style.Of(attrs...)
+	}))
 	if press {
 		pose := style.Transform{}
 		if st.Pressed {
 			pose = style.Transform{Scale: headerPressScale}
 		}
-		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 		animatePose(b, "headeraction.go:326", pose, headerPressAnim)
 	}
 	return focusOutline(b, radius, t.headerFocusRing())
