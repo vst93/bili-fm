@@ -1052,3 +1052,10 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   合并后跑框架 `./ui/` 测试，`TestDisabledDragSource` 暴露 `dragSource` 合并
   丢了祖先级禁用级联（`-bili.2` 修好）；另有 4 项（`TestSpan*`/`TestTable*`）
   在官方 beta.14 上本身就失败。
+- 2026-12-17：修复「主页功能键白底上浮卡住 / 卡片底边抽动」。
+  框架 `bili.14-bili.3`：`retire`/`moveHover` 按 Key/Label 跨重建认领悬停
+  （`hoverOrphan`），每帧重建视图的 `OnHover(false)` 不再因节点已退休而丢失。
+  应用侧：`App.hovered()` 给无 Key 元素挂 `el.Key(key)`；卡片悬停恢复
+  `cardHoverIntent` 底边迟滞，并用新版本自带的 `ui.AfterFrame` 在布局后快照
+  `cardBounds`（`watchCardBounds` 在 `Shell()` 注册一次）。新增
+  `internal/view/hoverstuck_test.go`。全量 1777 项通过。

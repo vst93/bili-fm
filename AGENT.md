@@ -520,6 +520,15 @@
   每挂一次都要新建 shortcut + 清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在
   热点上）。回调捕获 `*App`、读调用时的字段，不需要随重建重挂；`MiniShell` 共用
   同一组（别在 `shellBody`/`MiniShell` 里再调 `a.shortcuts`）。
+- **悬停离开跨重建**（2026-12-17，mygo `bili.14-bili.3`）：每帧重建的视图里，
+  悬停元素每帧被退休；框架的 `retire`/`moveHover` 现在按元素 Key/Label 跨重建
+  认领悬停（`hoverOrphan`），新树里没有同名元素时补 `onHover(false)`。
+  **约束**：用 `elHovered` 的元素必须有 Key（`App.hovered()` 会给没有 Key 的
+  元素挂上调用点的 key 作为 Key）；匿名（无 Key 无 Label）元素的悬停离开不会
+  送达。卡片悬停走 `App.cardBounds`（`ui.AfterFrame` 布局后快照，`Shell()`
+  里 `watchCardBounds` 注册一次）+ `cardHoverIntent` 底边迟滞。
+  回归：`TestHoverRebuiltLeaves`、`TestHoverClearsWhenDrawerCoversButton`、
+  `TestCardHoverClearsAfterPointerLeaves`。
 - **滚动 / 虚拟列表布局**（2026-12-17 解决）：滚轮滑行期间不再要求每帧重建的
   视图重建（mygo `bili.14-bili.2`：`FrameBuildWork()` 去掉 `len(e.wheels) > 0`；
   `needsFrame()`/`moves()` 保留，滑行照常逐帧画）。一次滚轮 + 150ms 滑行整窗

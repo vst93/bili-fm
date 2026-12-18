@@ -269,3 +269,40 @@ LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱
   回归：应用侧 `TestWheelGlideDoesNotRebuildShellEveryFrame`（真窗口语义下
   一次滚轮 + 40 帧滑行重建次数 ≤ 8，且确实滚到位）；
   `BenchmarkWheelGlideFrame`（`-tags perfmeasure`）。
+
+## 2026-12-17 bili.14-bili.3：每帧重建视图的悬停离开
+
+标签 `v1.0.0-beta.14-bili.3`（分支 `bili-fm-patches-1.0-b14`，提交 `632d2d7f`）。
+
+**问题**（macOS 实机）：主页功能键（搜索药丸里的「动态 / 热门 / 收藏 / 历史」）
+悬停时有白底 + 上浮 1px，点击打开抽屉（遮罩盖住按钮）再关闭后，按钮的悬停态
+卡住不消失；有时上浮后指针移开也不下沉。
+
+**根因**：每帧重建的视图里，指针悬停的元素每帧被退休、重建。`moveHover`
+的离开循环只对「还活着」的旧节点调 `onHover(false)`，已退休的直接跳过 ——
+应用侧按 key 持久化的悬停信号（`App.interactions`）因此永远收不到 false。
+
+**补丁**（`ui/node.go`、`ui/input.go`、`ui/engine.go`）：
+- `retire()`：`rebuildCompat` 下，退休的节点若在悬停链里且有 `onHover` 且带
+  Key 或 Label，把它的 handler 记为 `hoverOrphan`（同 Key/Label 只留一条，
+  上限 64 条）。
+- `moveHover()`：解析新的悬停链后，对每条 orphan 查新链里有没有同名元素
+  （Key 或 Label）：有就跳过（新节点自己的 handler 会在 enter 循环里收到
+  true），没有就给它补一个 `onHover(false)`。
+- 没有 Key/Label 的匿名元素不记 orphan（无法跨重建认人）；应用侧
+  `App.hovered()` 对没 Key 的元素把调用点的 key 挂成 `el.Key(key)`，让它有
+  名字可认（`internal/view/bridge10.go`）。
+
+**应用侧同时修的两处**：
+- `App.hovered()` 补 `el.Key(key)`（上面的匿名元素问题）。
+- 卡片悬停的几何判定（`drawer_list.go` 的 `cardHovered`）在 1.0 迁移时把
+  `cardHoverIntent` 的底边迟滞丢了，而且读的是**当帧刚造出来的元素**
+  （`Bounds()` 为 0，退回按悬停信号）—— 于是卡片底边悬停会反复上浮/回落。
+  现在每帧用 `ui.AfterFrame` 把布局后的矩形快照到 `App.cardBounds`
+  （`watchCardBounds`，在 `Shell()` 注册一次），下一帧读快照 + `cardHoverIntent`
+  迟滞；没注册时退回上一帧元素的 `Bounds()`。
+
+**回归**：框架 `ui/wheel_rebuilt_test.go` `TestHoverRebuiltLeaves`（遮罩盖住 →
+收到 false → 撤掉恢复 true）；应用
+`TestHoverClearsWhenDrawerCoversButton`、`TestCardHoverClearsAfterPointerLeaves`
+（`internal/view/hoverstuck_test.go`）。全量 1777 项通过。

@@ -797,6 +797,11 @@ type App struct {
 	// cardRects 是每张卡片元素（经 Ref 记的句柄）：下一帧用它的 Bounds
 	// （上一帧布局出的矩形）按指针位置判悬停。
 	cardRects map[string]ui.Element
+	// cardBounds 是上一帧布局完成后记下的卡片矩形（watchCardBounds 用
+	// ui.AfterFrame 在布局后读 Bounds 快照）：下一帧的悬停几何判定用它。
+	// 不直接从 cardRects 里的元素句柄读 —— 每帧重建的桥里上一帧的元素已被
+	// 退休（shell 的虚拟列表行），Bounds() 返回 0，几何判定会退化。
+	cardBounds map[string]ui.Rect
 	// cardRectUsed 是 cardRects 里本帧被 renderCard 重新登记的键：帧后清扫
 	// 不在本帧的旧卡片（长列表 / 换抽屉时 map 只涨不落）。
 	cardRectUsed map[string]bool

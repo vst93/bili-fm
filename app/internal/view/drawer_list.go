@@ -778,11 +778,36 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 
 // cardHovered 是 cardHoverIntent 的每帧接线：只有已悬停的卡才读指针局部
 // 坐标，未悬停的卡仍只看 Hovered()，不会让整网格都挂 PointerPosition。
-func (a *App) cardHovered(box ui.Element, key string) bool {
+// watchCardBounds 用 ui.AfterFrame 在每帧布局之后把卡片矩形快照到
+// a.cardBounds（下一帧的 cardHovered 读它）。只在 Shell() 里调用一次。
+func (a *App) watchCardBounds() {
+	ui.AfterFrame(func() {
+		if len(a.cardRects) == 0 {
+			return
+		}
+		if a.cardBounds == nil {
+			a.cardBounds = make(map[string]ui.Rect, len(a.cardRects))
+		}
+		for k, el := range a.cardRects {
+			if b := el.Bounds(); b.W > 0 && b.H > 0 {
+				a.cardBounds[k] = b
+			}
+		}
+	})
+}
+
+func (a *App) cardHovered(box ui.Element, key string, prev ui.Element) bool {
 	// 1.0 的 OnHover 在每帧重建下到达时机不可靠（引擎的 rehover 在帧尾，
 	// 构建读的是上一帧的旧值）：改为按**指针位置 + 卡片上一帧布局出的矩形**
-	// 判。矩形由 Ref 记下来（Ref 的元素跨帧复用，Bounds 是上一次布局的结果）。
-	b := a.cardRect(key)
+	// 判。矩形取的是上一帧渲染时留下的元素（prev，已完成布局）的 Bounds；
+	// 不能先把它换成这一帧刚造出来的新元素 —— 那个还没布局过，Bounds 是 0
+	// 或半成品，几何判定就退化成按悬停信号（上浮 3px 后指针出盒、信号翻转、
+	// 回落、再命中…底边反复抽动）。
+	b := a.cardBounds[key]
+	if b.W <= 0 || b.H <= 0 {
+		// 没注册 watchCardBounds（直接跑视图的测试）时退回读上一帧的元素。
+		b = prev.Bounds()
+	}
 	if b.W <= 0 || b.H <= 0 {
 		// 还没布局过：先按引擎的悬停（真机上首帧也正常），退化回老逻辑。
 		if elHovered(box, "drawer.go:2056") {
@@ -792,14 +817,14 @@ func (a *App) cardHovered(box ui.Element, key string) bool {
 		return false
 	}
 	px, _ := ui.Pointer()
-	if b.X > px.X || b.Y > px.Y || b.X+b.W < px.X || b.Y+b.H < px.Y {
-		if a.cardHoverKey == key {
-			a.cardHoverKey = ""
-		}
-		return false
+	actual := !(b.X > px.X || b.Y > px.Y || b.X+b.W < px.X || b.Y+b.H < px.Y)
+	hovered, latch := cardHoverIntent(actual, a.cardHoverKey == key, px.X-b.X, px.Y-b.Y, b.W, b.H)
+	if latch {
+		a.cardHoverKey = key
+	} else if a.cardHoverKey == key {
+		a.cardHoverKey = ""
 	}
-	a.cardHoverKey = key
-	return true
+	return hovered
 }
 
 // cardRect 返回 key 对应卡片上一帧布局出的矩形（Ref 的 Bounds）。
@@ -863,12 +888,10 @@ func (a *App) renderCard(spec cardSpec) {
 	}
 	a.cardRectUsed[spec.Key] = true
 	box := ui.Column().Key(spec.Key)
-	// Ref 记下这张卡的句柄：下一帧的 cardHovered 用它的 Bounds（上一帧布局
-	// 出的矩形）按指针位置判悬停。
-	// Ref 需要元素的可寻址句柄：先放到局部变量再存进 map。
-	ref := a.cardRects[spec.Key]
-	box.Ref(&ref)
-	a.cardRects[spec.Key] = ref
+	// prev 是上一帧这张卡的元素（已布局，Bounds 是它上一帧的矩形）：本帧的
+	// 悬停几何判定读它，判完再把这帧新造的 box 存进去给下一帧用。
+	prev := a.cardRects[spec.Key]
+	a.cardRects[spec.Key] = box
 	box = box.Style(style.Grow(1), style.Basis(0), style.Radius(12), style.Overflow(style.Clip))
 	// 原版抽屉卡片（globals.css 的 [role=button][class*=bg-content]）：
 	// 圆角 12、半透明填充（近似玻璃底）、封面通栏（.img-container 高 100）、
@@ -891,7 +914,7 @@ func (a *App) renderCard(spec cardSpec) {
 	// hover 在滚动中冻结：ui.List 滚动时卡片在指针下滑过，box.Hovered() 会
 	// 在相邻卡片之间来回跳，底/边/页脚洗色每帧翻转——用户看到的就是「选中
 	// 抖动」。锁定期间一律按常态渲染（在播卡片的 Active 态与指针无关，照旧）。
-	hovered := a.cardHovered(box, spec.Key) && !locked
+	hovered := a.cardHovered(box, spec.Key, prev) && !locked
 	if hovered {
 		a.hoverChannels.Add(1)
 	}

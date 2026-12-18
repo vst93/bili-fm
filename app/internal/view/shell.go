@@ -35,6 +35,10 @@ func (a *App) Shell() {
 	// 与清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在热点上）。回调闭包捕获
 	// 的是 *App、读的是调用时的字段，注册一次即可（迷你模式共用同一组）。
 	a.shortcuts(ui.Current().Root())
+	// 卡片矩形快照每窗口注册一次（同 shortcuts）：ui.AfterFrame 在每帧布局
+	// 与呈现之后读 Element.Bounds。视图每帧重建时元素句柄下一帧就退休了，
+	// 悬停的几何判定（cardHovered）只能读这份布局后的快照。
+	a.watchCardBounds()
 	PerFrameBodyFor(a, a.shellBody)
 }
 
@@ -83,6 +87,7 @@ func (a *App) shellBody() {
 		for k := range a.cardRects {
 			if !a.cardRectUsed[k] {
 				delete(a.cardRects, k)
+				delete(a.cardBounds, k)
 			}
 		}
 	}

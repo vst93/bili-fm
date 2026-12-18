@@ -198,6 +198,12 @@ func (a *App) animKeyOf(el ui.Element) string {
 // 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
 func (a *App) hovered(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.hoverKeys, el, key)
+	// 没有 Key 的元素把调用点的 key 挂成元素的 Key：框架的悬停跨重建收养
+	// （hoverOrphan）按元素的 Key/Label 认人，没有名字的元素在每帧重建下
+	// 丢「指针离开」的通知（信号卡在 true，白底与上浮不回落）。
+	if el.AnimKey() == "" {
+		el.Key(key)
+	}
 	s, fn := a.interactionSig('h', key)
 	// 每次构建都挂：同帧多次构建时活下来的是最后一次，只挂第一次那个
 	// 元素的 handler 会随它一起被丢掉。
