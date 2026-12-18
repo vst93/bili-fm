@@ -43,5 +43,7 @@ tool github.com/egoist/mygo/cmd/mygo
 // bili.14-bili.3 修每帧重建视图里的悬停离开（按 Key/Label 跨重建认领，
 // 抽屉盖住按钮再关掉，白底上浮不再卡住）。
 // bili.14-bili.4 滚动条拇指跨重建续拖（每帧重建的视图里拖动不再第一帧就断）。
+// bili.14-bili.5 虚拟列表滚动条（拇指拖动 + 轨道翻页）立即写回 ScrollState；
+// 每帧重建的文本输入框跨帧保留插入点/选区/输入法组字（中文 IME 不再倒序）。
 // 见 MYGO_PATCHES.md 的 2026-12-15 / 2026-12-16 / 2026-12-17 三节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.4
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.5

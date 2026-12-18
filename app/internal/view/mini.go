@@ -261,7 +261,9 @@ func (a *App) MiniShell() {
 		if a.ShowVolume {
 			// 原版 mini：158×38、圆角 12，挂在音量列左侧 8px、与栏垂直居中
 			//（body.mini-mode #player .player-volume-popover）。
-			a.volumePopoverAt(volAnchor, miniVolumePopoverEdgeGap, 158, 38, 12)
+			a.volumePopoverAt(volAnchor, miniVolumePopoverEdgeGap, 158, 38, 12, a.volumePopoverJustOpened())
+		} else {
+			a.volumePopoverClosed()
 		}
 		a.toastViewport()
 	})

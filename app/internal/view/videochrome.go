@@ -253,6 +253,8 @@ type VideoChrome struct {
 	showVolume bool
 	showSpeed  bool
 	wasVolHeld bool
+	// volPopoverOpen 记音量弹层上一帧是否开着（justOpened 判据）。
+	volPopoverOpen bool
 	// showSettings 表示顶栏齿轮键弹出的**设置面板**展开着（见
 	// videosettings.go）。展开期间控件条不自动隐藏（holdChrome）。
 	showSettings bool

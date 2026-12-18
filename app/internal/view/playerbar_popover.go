@@ -245,7 +245,20 @@ func volumePopoverEnter() (*ui.Transition, bool) {
 // volumePopoverAt 是音量弹层（原版 .player-volume-popover：从音量列
 // **左侧横向弹出**，184×42 一行：静音钮 + 滑杆）。位置与关闭方式同
 // speedPopover：AttachTo 挂列 + PressedOutside 点外部关。
-func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) {
+// volumePopoverJustOpened / volumePopoverClosed 维护「弹层刚打开」这一帧：
+// 只有它跳过 OnPressOutside（打开它的那一下点击落在弹层之外），并从头播
+// 入场动画。
+func (a *App) volumePopoverJustOpened() bool {
+	if a.volPopoverOpen {
+		return false
+	}
+	a.volPopoverOpen = true
+	return true
+}
+
+func (a *App) volumePopoverClosed() { a.volPopoverOpen = false }
+
+func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32, justOpened bool) {
 	t := a.Theme
 	// 原版宽度 184 / 高 42 / padding 0 10 0 8 / 圆角 14；
 	// 底 rgba(255,255,255,.34) + 1px 玻璃边 + specular/lifted 阴影。
@@ -275,14 +288,32 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32) 
 		// 从「右侧中点、缩到 96%、全透明」淡入放大到常态。原生版此前没有这层，
 		// 弹层是硬切出现的（原版倍速弹层确实没有这条 transition，所以只给音量弹层）。
 		// 缩放原点 = 原版的 transform-origin: 100% 50%（右中）。
-		// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
-		if tr, ok := volumePopoverEnter(); ok {
-			panel.Style(style.Origin(1, 0.5), ui.Animate(tr), style.Enter(style.Scale(volumePopoverEnterScale), style.Opacity(0)))
+		// 视图每帧重建：1.0 的 style.Enter 每帧都会重新入场（停在 opacity 0，
+		// 弹层永远看不见 —— 迷你窗点音量键「没有弹出滑轨」的根因）。改成跨帧
+		// 动画值驱动入场（同 playerVolumePopover 的做法），只重绘不重建整窗。
+		if _, ok := volumePopoverEnter(); ok {
+			anim := ui.Animation{Duration: volumePopoverEnterDuration, Ease: ui.CubicBezier(0.23, 1, 0.32, 1)}
+			enter := app10().elPoseAnim(panel, "mini-volume-enter", "", 1, anim)
+			if justOpened {
+				enter.Jump(0)
+				enter.Animate(1, anim)
+			} else {
+				enter.Jump(1)
+			}
+			panel.Style(style.Origin(1, 0.5), ui.LiveOpacity(enter))
+			panel.Style(style.Dynamic(func() style.Attr {
+				t := enter.Get()
+				if t >= 0.999 {
+					return style.Of()
+				}
+				return style.Scale(volumePopoverEnterScale + (1-volumePopoverEnterScale)*t)
+			}))
 		}
-		// TODO(mygo 1.0): this handler changes a.ShowVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		panel.OnPressOutside(func() {
-			a.ShowVolume = false
-		})
+		if !justOpened {
+			panel.OnPressOutside(func() {
+				a.ShowVolume = false
+			})
+		}
 		panel.Children(func() {
 			// 静音键：独立的切换（原版 player-volume-mute-button）。
 			// 静音态 = 音量 0（原版 `data-active={volume === 0}`，没有独立布尔），

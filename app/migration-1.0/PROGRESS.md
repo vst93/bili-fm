@@ -1074,3 +1074,16 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   `TestVideoSpeedChangeWakesChrome`。
   ④主窗/视频窗音量与倍速弹层的间距改用 `Placement.Offset`（1.0 弹层不吃
   Margin），测试几何同步。全量 1781 项通过。
+- 2026-12-17（第二轮实机反馈，fork `bili.14-bili.5`）：
+  ①迷你窗点音量键弹层不出现：`volumePopoverAt` 还在用 `style.Enter`，每帧重建
+  每帧重新入场停在 opacity 0；改成跨帧动画值（同主窗）+ justOpened 跳过
+  OnPressOutside。主窗/迷你窗/视频窗统一用 `volPopoverOpen` 判 justOpened。
+  ②回退 WebView 后无法切回原生播放器：主窗设置菜单加回「原生视频播放」开关
+  （`Act.ToggleNativeVideo` → `setNativeVideo`，落盘 `nativeVideoPlayer`）。
+  ③虚拟列表滚动条拖动/点轨道不生效：`scrollBar` 的 virtual 分支补
+  `tracks.wrote(id)`（框架 bili.5）。回归 `TestListScrollbarDragInRebuiltView`。
+  ④中文 IME 在搜索框里倒序输入：框架每帧新建 textEdit 丢组字/插入点，按 value
+  信号继承编辑状态（框架 bili.5）。回归
+  `TestTextInputKeepsCompositionAcrossRebuilds`。
+  应用回归：`TestMiniVolumePopoverAppears`、`TestSettingsMenuTogglesNativeVideo`。
+  全量 1781 项通过。

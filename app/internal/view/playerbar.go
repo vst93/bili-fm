@@ -78,11 +78,13 @@ func (a *App) playerBar() {
 	}
 	if a.ShowVolume {
 		playerVolumePopover(a.Theme, &a.PlayerSettings, &a.ShowVolume, volumeSlot,
-			&a.wasVolHeld, !b.ShowVolume, func() {
+			&a.wasVolHeld, a.volumePopoverJustOpened(), func() {
 				if a.Act.PersistVolume != nil {
 					a.Act.PersistVolume(a.Volume)
 				}
 			})
+	} else {
+		a.volumePopoverClosed()
 	}
 }
 

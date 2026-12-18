@@ -621,6 +621,9 @@ type Actions struct {
 	ToggleDanmaku func()
 	// ToggleRadio 开启 / 关闭「顺着听」相关推荐电台。
 	ToggleRadio func()
+	// ToggleNativeVideo 开启 / 关闭「原生视频播放」（ui/video 系统媒体框架）。
+	// 回退到 WebView 后，主窗设置菜单里这颗开关是切回原生播放的入口。
+	ToggleNativeVideo func()
 	// ToggleDesktopLyrics 开启 / 关闭桌面字幕悬浮窗。
 	ToggleDesktopLyrics func()
 	// ToggleLyricsClickThrough 开启 / 关闭桌面字幕的鼠标穿透。
@@ -1230,6 +1233,9 @@ type App struct {
 	// 对应原版 safeSeek 的 readyState 保护。
 	PendingSeek    float64
 	HasPendingSeek bool
+	// volPopoverOpen 记音量弹层上一帧是否开着：justOpened 只在打开的
+	// 第一帧为真（主窗/迷你窗/视频窗共用同一套判据）。
+	volPopoverOpen bool
 	// ShowSpeed / ShowVolume 表示播放栏的倍速、音量弹层展开着。
 	ShowSpeed  bool
 	ShowVolume bool

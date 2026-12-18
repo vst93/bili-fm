@@ -235,6 +235,14 @@ func settingsMenuBody(a *App) {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(settingsItemInk.Alpha(0.65))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("面积=弹幕密度；短竖线=章节分界").
 			Style(s.FontSize(11), s.TextColor(a.Theme.text(settingsItemInk.Alpha(0.65))), s.Padding(0, settingsItemPadX), s.Margin(0, 0, 6, 0))
+		// 原生视频播放：视频窗顶栏齿轮里的同名开关是正常路径的入口；这里
+		// 再放一颗，是因为原生起播失败、用户选了「切换到 WebView 播放」后
+		// 视频窗变成 WebView 页面，没有齿轮面板可以切回原生（用户 2026-12 报）。
+		a.settingsToggle("原生视频播放", a.NativeVideo, func() {
+			if a.Act.ToggleNativeVideo != nil {
+				a.Act.ToggleNativeVideo()
+			}
+		})
 		a.settingsToggle("顺着听", a.RadioOn, func() {
 			if a.Act.ToggleRadio != nil {
 				a.Act.ToggleRadio()

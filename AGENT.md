@@ -527,6 +527,14 @@
   （否则悬停/动画信号推不动真实窗口的重建循环）。`pointerPos.over` 初值
   为 false：真窗口停帧时首次进入必须真的翻转才会 `requestRebuild`。
 - **弹层间距用 `Placement.Offset`**：1.0 的 `AttachTo` 面板不吃 `Margin`。
+- **弹层入场不要用 `style.Enter`**：每帧重建的视图每帧重新入场，停在起点
+  （opacity 0，弹层永远看不见）。入场用持久 `ui.Animated`（`elPoseAnim`）+
+  `LiveOpacity`/`style.Dynamic`；「点外关闭」要跳过刚打开的那一帧
+  （`justOpened`）。
+- **虚拟列表滚动条**：`scrollBar` 调完 `xe.onScroll` 要立即 `tracks.wrote(id)`，
+  否则每帧重建会把列表按旧 `ScrollState` 重造（拖动/点轨道都不生效）。
+- **文本输入框跨重建**：框架按 value 信号继承 `textEdit` 的插入点/选区/
+  undo/组字（`engine.textEditors`），不要自己重建输入状态。
 - **滚动条拖动跨重建**（mygo `bili.14-bili.4`）：`barDrag` 按容器 Key 认回
   重建出来的新节点；新增滚动容器要有 Key。
 - **悬停离开跨重建**（2026-12-17，mygo `bili.14-bili.3`）：每帧重建的视图里，

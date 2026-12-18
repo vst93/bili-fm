@@ -923,6 +923,7 @@ func (c *controller) wireActions() {
 		MoveLyricsDrag:           c.moveLyricsDrag,
 		EndLyricsDrag:            c.endLyricsDrag,
 		ToggleHeat:               c.toggleHeat,
+		ToggleNativeVideo:        func() { c.setNativeVideo(!c.app.NativeVideo) },
 		SetDanmakuStyle:          c.setDanmakuStyle,
 		PersistFollow:            c.persistFollowPrefs,
 		ToggleLyricsConfig:       c.toggleLyricsConfig,

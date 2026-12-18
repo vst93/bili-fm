@@ -336,7 +336,6 @@ func TestSettingsMenuVideoItemsMoved(t *testing.T) {
 	}
 	tst.Frame()
 	gone := []string{
-		"设置：原生视频播放",
 		"设置：弹幕",
 		"弹幕设置",
 		"弹幕设置：不透明度 50%",
@@ -349,8 +348,9 @@ func TestSettingsMenuVideoItemsMoved(t *testing.T) {
 			t.Errorf("主窗设置菜单里仍有 %q（应只在视频窗设置面板里）", label)
 		}
 	}
-	// 主窗自己的偏好还在（这一次别把它们一起删了）。
-	for _, label := range []string{"设置：桌面字幕", "设置：字幕鼠标穿透", "设置：弹幕热力", "设置：顺着听"} {
+	// 主窗自己的偏好还在（这一次别把它们一起删了）。「原生视频播放」放回
+	// 主窗菜单：回退 WebView 后视频窗没有齿轮面板，需要有地方切回原生。
+	for _, label := range []string{"设置：桌面字幕", "设置：字幕鼠标穿透", "设置：弹幕热力", "设置：原生视频播放", "设置：顺着听"} {
 		if _, ok := tst.Find(label); !ok {
 			t.Errorf("主窗设置菜单缺了主窗自己的开关 %q（现有：%v）", label, tst.Texts())
 		}

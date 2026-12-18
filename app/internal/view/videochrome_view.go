@@ -518,8 +518,12 @@ func (v *VideoChrome) controlBar(t Theme, alpha float32, full bool) {
 			playerSpeedPopover(t, b.Set, &v.showSpeed, speedSlot, 4, !b.ShowSpeed)
 		}
 		if v.showVolume {
+			justOpened := !v.volPopoverOpen
+			v.volPopoverOpen = true
 			playerVolumePopover(t, b.Set, &v.showVolume, volumeSlot, &v.wasVolHeld,
-				!b.ShowVolume, func() { b.Set.PersistVolume() })
+				justOpened, func() { b.Set.PersistVolume() })
+		} else {
+			v.volPopoverOpen = false
 		}
 	})
 	// 键盘焦点也算「在这条栏上」；指针位置已由 pointerInChrome 的几何判定

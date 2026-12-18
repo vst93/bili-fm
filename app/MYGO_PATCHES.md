@@ -328,3 +328,21 @@ LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱
   `collabpicker.go` 的 `scroll:collab`（其余滚动容器早就有 `scrollKey`）。
 
 回归：框架 `ui/wheel_rebuilt_test.go::TestScrollbarDragInRebuiltView`。
+
+## 2026-12-17 bili.14-bili.5：虚拟列表滚动条与输入法组字跨重建
+
+标签 `v1.0.0-beta.14-bili.5`（分支 `bili-fm-patches-1.0-b14`）。
+
+1. **虚拟列表（ui.List）的滚动条拖动与轨道翻页**（`ui/scrollbar.go`）：
+   `scrollBar` 对 virtual 列表调 `xe.onScroll` 后没有把新位置写回 `ScrollState`，
+   而每帧重建的视图下一帧就按旧状态重造列表 —— 拇指拖了不动、点轨道也不翻页
+   （`ScrollView` 走 `scrollBy` 有 `tracks.wrote`，所以之前只有普通滚动容器能拖）。
+   现在 virtual 分支在 `e.handle` 里也调 `tracks.wrote(id)`。
+   回归：`ui/wheel_rebuilt_test.go::TestListScrollbarDragInRebuiltView`（拖动 + 点轨道）。
+2. **文本输入框跨重建保留编辑状态**（`ui/textedit.go`、`ui/engine.go`、`ui/node.go`）：
+   每帧重建的视图每帧新建 `textEdit`，插入点被设回末尾、输入法的 marked text
+   （`composing`）清零 —— 中文 IME 组字被每帧丢掉，字会倒着插入（用户 2026-12 报
+   「搜索框中文输入法文字从右往左键入」）。`engine.textEditors` 按 value 信号
+   记住上一个 `textEdit`，新的一帧继承插入点、选区、undo 历史与组字状态；
+   节点退休且没被新节点接替时清掉记录。
+   回归：`ui/wheel_rebuilt_test.go::TestTextInputKeepsCompositionAcrossRebuilds`。
