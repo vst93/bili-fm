@@ -306,3 +306,25 @@ LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱
 收到 false → 撤掉恢复 true）；应用
 `TestHoverClearsWhenDrawerCoversButton`、`TestCardHoverClearsAfterPointerLeaves`
 （`internal/view/hoverstuck_test.go`）。全量 1777 项通过。
+
+## 2026-12-17 bili.14-bili.4：滚动条拇指跨重建续拖
+
+标签 `v1.0.0-beta.14-bili.4`（分支 `bili-fm-patches-1.0-b14`）。
+
+**问题**（macOS 实机）：所有滚动条都不能用鼠标拖动拇指；一按下去就停住。
+每帧重建的视图里滚动容器每帧换新节点，`barPress` 记的 `barDrag.id` 在下一帧
+`retire()` 里被清空（`if e.barDrag.id == id { e.barDrag = barDrag{} }`），
+拖动只活一帧。
+
+**补丁**（`ui/scrollbar.go`、`ui/node.go`、`ui/input.go`）：
+- `barDrag` 多存容器元素的 Key（`key: e.nodeKey(id)`）。
+- `retire()`：`rebuildCompat` 下旧节点退休时不清拖动，改为把 id 指向同 Key 的
+  新节点（新树先建后退休时就在 `e.keys` 里找活的同 Key 节点）；`setNodeKey()`
+  里也在建出同 Key 节点时认回（与 press orphan 同一手法）。
+- `dragBar()`：`id == 0` 时等重建（有 Key）或结束（无 Key）。
+- `endBarDrag` / `barDragging` 统一处理「有 Key 等重建」的状态；`input.go`
+  的几处 `barDrag.id != 0` 改走 `barDragging()`。
+- 应用侧补 Key：`home_nowplaying.go` 的 `scroll:nowplaying`、
+  `collabpicker.go` 的 `scroll:collab`（其余滚动容器早就有 `scrollKey`）。
+
+回归：框架 `ui/wheel_rebuilt_test.go::TestScrollbarDragInRebuiltView`。

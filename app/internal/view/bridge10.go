@@ -359,11 +359,16 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		reduceMotionFrame++
 		untrack(body)
 		bridgeApp = nil
-		frameAppActive = nil
 		scheduleLoopSweep(frameApp)
 		return
 	}
 	tick := ui.NewSignal(uint64(0))
+	// 一帧的 app10() 要一直有效到布局/呈现之后：虚拟列表的行在布局阶段才
+	// 构建，renderCard 里的 attachPointer / animatePose 都在那时调用 app10()，
+	// 而 body 结束时 bridgeApp 就清空了 —— 行构建会掉到按窗口的回退 App，
+	// 它那里的 requestRebuild 推不动真正的逐帧重建循环（悬停信号翻转不重建，
+	// 卡片悬停动画卡住）。frameAppActive 保留到帧末（ui.AfterFrame 清掉）。
+	ui.AfterFrame(func() { frameAppActive = nil })
 	if owner != nil {
 		c := ui.Current()
 		owner.addContext(c)
@@ -431,7 +436,6 @@ func PerFrameBodyOwner(owner *App, body func()) {
 		reduceMotionFrame++
 		untrack(body)
 		bridgeApp = nil
-		frameAppActive = nil
 		scheduleLoopSweep(frameApp)
 	})
 }
@@ -478,6 +482,11 @@ var bridgeApp *App
 func app10() *App {
 	if bridgeApp != nil {
 		return bridgeApp
+	}
+	// 布局阶段（虚拟列表的行在 layout 里构建）bridgeApp 已清空，但这一帧的
+	// App 还是它：frameAppActive 留到帧末，行构建里的桥调用才落在真实 App 上。
+	if frameAppActive != nil {
+		return frameAppActive
 	}
 	// 没有 Shell 指定 App 时（直接跑视图的无头测试），回退 App 按**窗口**分：
 	// 动画值/信号创建的帧循环绑在创建它的窗口上，全局共用一个回退 App 会把
@@ -721,9 +730,11 @@ func (a *App) pointer(key string) *pointerPos {
 	}
 	p := a.pointers[key]
 	if p == nil {
-		// over 初始为真：根元素铺满窗口，指针 0,0 就在窗内（原 PointerPosition
-		// 的首帧结论）；之后的 OnHover 事件会纠正它。
-		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(true), down: ui.NewSignal(false)}
+		// over 初始为假：真窗口里逐帧重建桥静止会停帧，指针第一次进入元素时
+		// OnHover(true) 必须真的翻转 over 才能 requestRebuild —— 初始为真的话
+		// 第一次进入不翻转、不重建，卡片悬停上浮要等指针离开再进入才生效
+		// （用户 2026-12 报「刚启动打开抽屉，卡片悬停动画卡住」）。
+		p = &pointerPos{x: ui.NewSignal(float32(0)), y: ui.NewSignal(float32(0)), over: ui.NewSignal(false), down: ui.NewSignal(false)}
 		pp := p
 		p.move = func(x, y float32) { pp.x.Set(x); pp.y.Set(y) }
 		app := a

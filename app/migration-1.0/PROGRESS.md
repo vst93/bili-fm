@@ -1059,3 +1059,18 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
   `cardHoverIntent` 底边迟滞，并用新版本自带的 `ui.AfterFrame` 在布局后快照
   `cardBounds`（`watchCardBounds` 在 `Shell()` 注册一次）。新增
   `internal/view/hoverstuck_test.go`。全量 1777 项通过。
+- 2026-12-17：修 1.0 实机四条反馈中的三条（框架 `bili.14-bili.4`）：
+  ①滚动条拇指拖动（`barDrag` 按 Key 跨重建认领，框架测试
+  `TestScrollbarDragInRebuiltView`）；
+  ②刚启动打开抽屉、第一次悬停卡片动画卡住：虚拟列表的行在布局阶段构建，
+  `app10()` 那时掉到按窗口的回退 App，行里的指针/动画通道不属于真实 App，
+  悬停信号翻转推不动逐帧重建循环。现在 `frameAppActive` 保留到帧末
+  （`ui.AfterFrame` 清掉），`app10()` 在布局阶段返回它；`pointerPos.over`
+  初值改 false（真窗口停帧时首次进入要真的翻转才能 requestRebuild）。
+  回归 `TestCardHoverInRealWindow`。
+  ③视频 3 倍速变幻灯片：主窗改倍速时视频窗空闲循环不被唤醒，`n.view()` 的
+  `prepareFastPlayback` 不跑，3 倍速留在 HLS 源上压缩时间轴。现在共享设置
+  `OnChange` 里 `v.initBridge().Update(func(){})` 唤醒重建。回归
+  `TestVideoSpeedChangeWakesChrome`。
+  ④主窗/视频窗音量与倍速弹层的间距改用 `Placement.Offset`（1.0 弹层不吃
+  Margin），测试几何同步。全量 1781 项通过。

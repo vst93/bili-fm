@@ -18,7 +18,7 @@ import (
 // （原版 @media (max-width: 680px) 把 grid 改成 1fr 并加 overflow-y:auto）。
 func (a *App) nowPlaying(l homeLayout) {
 	if l.Single {
-		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Shrink(1), style.Padding(16, nowPlayingPadX, 12, nowPlayingPadX)).Children(func() {
+		ui.ScrollView().Key("scroll:nowplaying").Style(style.Width(style.Fill), style.Grow(1), style.Shrink(1), style.Padding(16, nowPlayingPadX, 12, nowPlayingPadX)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 				a.coverDisc(l.CoverShell)
 				// 窄窗标题盒高随折行数变化，需要标题列宽：主区宽减两侧内边距

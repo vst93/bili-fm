@@ -45,7 +45,9 @@ func playerBarProbeAt(t *testing.T, period Period, mutate func(a *App)) (*App, *
 // 列左 - edgeGap、中缝对齐列中心。传音量列的矩形（无头测试里用音量键的矩形，
 // 它贴在列左侧，两者左边与中线一致）。
 func volumePopoverRect(anchor ui.Rect, w, h, edgeGap float32) ui.Rect {
-	return ui.Rect{X: anchor.X - edgeGap - w, Y: anchor.Y + anchor.H/2 - h/2, W: w, H: h}
+	// anchor 是音量键（32 宽）的矩形，弹层挂在它外面那列（ToolSlot 34 宽）上，
+	// 列左边比键左边左 1px。
+	return ui.Rect{X: anchor.X - 1 - edgeGap - w, Y: anchor.Y + anchor.H/2 - h/2, W: w, H: h}
 }
 
 // volumeTrackRect 按视图用的同一份几何算出音量弹层里的轨道矩形 ——
@@ -184,11 +186,11 @@ func TestPlayerBarVolumeSliderPaint(t *testing.T) {
 	tr := volumeTrackRect(anchor)
 	cy := int(tr.Y + tr.H/2)
 
-	// 取值区间两端各内缩 7px（滑块半径），所以 frac 沿 tr.W 分布；渐变本身
-	// 也从内缩后的起点画起，左端取样要落在 7px 之后。
-	leftInset := float32(7) / tr.W
+	// 音量条的 volumeGeom TrackInset 是 0（渐变从轨道左端起画），左端取样
+	// 落在起画后一点点即可（此前弹层被 Margin 推偏 10px，取样点靠巧合才
+	// 落在青色端；修正为 Placement.Offset 后按真实几何取样）。
 	sample := func(f float32) [3]int { return rgbAt(img, int(tr.X+tr.W*f), cy) }
-	left, mid, right := sample(leftInset+0.06), sample(0.4), sample(0.9)
+	left, mid, right := sample(0.03), sample(0.4), sample(0.9)
 	t.Logf("音量条 左端=%v 中段=%v 未播右端=%v（轨道 %+v）", left, mid, right, tr)
 
 	if tr.W <= 0 || int(tr.X) <= 0 || int(tr.X+tr.W) >= 1000 {

@@ -42,5 +42,6 @@ tool github.com/egoist/mygo/cmd/mygo
 // 要求每帧重建的视图重建（一次滚轮的滑行从 61 次整窗重建降到 1 次）。
 // bili.14-bili.3 修每帧重建视图里的悬停离开（按 Key/Label 跨重建认领，
 // 抽屉盖住按钮再关掉，白底上浮不再卡住）。
+// bili.14-bili.4 滚动条拇指跨重建续拖（每帧重建的视图里拖动不再第一帧就断）。
 // 见 MYGO_PATCHES.md 的 2026-12-15 / 2026-12-16 / 2026-12-17 三节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.3
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.4

@@ -32,9 +32,17 @@ func TestWheelGlideDoesNotRebuildShellEveryFrame(t *testing.T) {
 	l.Cards = cards
 	owner.Drawer = "feed"
 	builds := 0
+	// scrollHold 的落定窗口用挂钟：测试里把挂钟钉成测试时钟，行为才与真机
+	// 60fps 一致（否则 40 帧在几十毫秒内跑完，锁永远不解除）。
+	base := time.Now()
+	frames := 0
+	oldNow := scrollHoldNow
+	scrollHoldNow = func() time.Time { return base.Add(time.Duration(frames) * 16 * time.Millisecond) }
+	defer func() { scrollHoldNow = oldNow }()
 	tt := ui.NewTester(func() {
 		PerFrameBodyOwner(owner, func() {
 			builds++
+			frames++
 			owner.shellBody()
 		})
 	}, 800, 600)
@@ -43,7 +51,7 @@ func TestWheelGlideDoesNotRebuildShellEveryFrame(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	tt.Frame()
-	base := builds
+	baseB := builds
 	tt.Wheel(ui.Point{X: 400, Y: 300}, 0, 400, false, 0)
 	for i := 0; i < 40; i++ {
 		tt.Advance(16 * time.Millisecond)
@@ -52,8 +60,9 @@ func TestWheelGlideDoesNotRebuildShellEveryFrame(t *testing.T) {
 	if y := l.GridScroll.Y(); y < 300 {
 		t.Fatalf("滚轮滑行没有滚到位：Y=%v", y)
 	}
-	// 每帧都重建时会到 40+ 次；只允许语义点重建（悬停 / 预取窗口 / 翻页）。
-	if n := builds - base; n > 8 {
+	// 每帧都重建时会到 40+ 次；只允许语义点重建（滚动锁落定 / 预取窗口稳定 /
+	// 悬停跨卡翻转）。150ms 滑行 + 140ms 落定窗口 ≈ 18 帧。
+	if n := builds - baseB; n > 24 {
 		t.Errorf("一次滚轮的滑行重建了 %d 次整窗（应只在该重建的语义点重建）", n)
 	}
 }

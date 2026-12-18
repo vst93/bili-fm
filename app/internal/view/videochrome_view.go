@@ -293,6 +293,12 @@ func (v *VideoChrome) init(now time.Time) {
 				v.Pl.SetRate(set.Speed)
 			}
 		}
+		// 设置是主窗和视频窗共享的：主窗改倍速 / 音量时视频窗的每帧循环
+		// 可能停在空闲（控件条收着时没有进度唤醒），不唤醒就不会跑
+		// n.view() 里的 prepareFastPlayback —— 3 倍速仍留在 HLS 源上做
+		// 时间轴压缩，画面就变成幻灯片（用户 2026-12 报）。Update 走
+		// Context.Post，推 WakeEpoch 把停住的逐帧重建循环叫回来。
+		v.initBridge().Update(func() {})
 	})
 	// 每帧把共享设置下发给播放器：监听器只覆盖「设置变了」的路径，主窗
 	// 直接按帧同步的写法不经过监听器，靠监听会漏（见 TestPlayerSettingsSharedTwoWay）。

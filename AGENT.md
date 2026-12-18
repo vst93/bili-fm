@@ -520,6 +520,15 @@
   每挂一次都要新建 shortcut + 清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在
   热点上）。回调捕获 `*App`、读调用时的字段，不需要随重建重挂；`MiniShell` 共用
   同一组（别在 `shellBody`/`MiniShell` 里再调 `a.shortcuts`）。
+- **布局阶段也要拿到本帧 App**：虚拟列表的行在 layout 里构建，`bridgeApp`
+  那时已清空；`PerFrameBodyOwner` 把 `frameAppActive` 保留到帧末
+  （`ui.AfterFrame` 清掉），`app10()` 在布局阶段返回它。行里的
+  `attachPointer` / `animatePose` / `elHovered` 才落在真实 App 上
+  （否则悬停/动画信号推不动真实窗口的重建循环）。`pointerPos.over` 初值
+  为 false：真窗口停帧时首次进入必须真的翻转才会 `requestRebuild`。
+- **弹层间距用 `Placement.Offset`**：1.0 的 `AttachTo` 面板不吃 `Margin`。
+- **滚动条拖动跨重建**（mygo `bili.14-bili.4`）：`barDrag` 按容器 Key 认回
+  重建出来的新节点；新增滚动容器要有 Key。
 - **悬停离开跨重建**（2026-12-17，mygo `bili.14-bili.3`）：每帧重建的视图里，
   悬停元素每帧被退休；框架的 `retire`/`moveHover` 现在按元素 Key/Label 跨重建
   认领悬停（`hoverOrphan`），新树里没有同名元素时补 `onHover(false)`。

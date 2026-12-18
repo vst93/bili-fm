@@ -248,7 +248,7 @@ func (a *App) collabMenu(anchor ui.Element) {
 			}).Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.07)}), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.03)}))
 		panel.Children(func() {
 			// max-height 220 是**含内边距**的盒高，滚动区相应减掉上下 4。
-			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(collabMenuMaxH-2*collabMenuPad)).Children(func() {
+			ui.ScrollView().Key("scroll:collab").Style(style.Width(style.Fill), style.MaxHeight(collabMenuMaxH-2*collabMenuPad)).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(0)).Children(func() {
 					checked := a.collabChecker()
 					for _, st := range a.Info.Staff {

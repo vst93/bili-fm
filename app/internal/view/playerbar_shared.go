@@ -845,12 +845,12 @@ func playerSpeedPopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Elem
 	} else {
 		panel = ui.Row()
 	}
-	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: speedPopoverEdgeGap}, func(p ui.Element) {
 		dir := style.Horizontal
 		if columns > 0 {
 			dir = style.Vertical
 		}
-		panel = p.Style(style.Direction(dir), style.Margin(0, speedPopoverEdgeGap, 0, 0), style.Padding(4), style.Gap(2), style.Radius(speedPopoverRadius), style.Shadow(style.BoxShadow{X: 0, Y: pick[float32](t.Dark, 10, 8), Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))}), style.Align(style.Center))
+		panel = p.Style(style.Direction(dir), style.Padding(4), style.Gap(2), style.Radius(speedPopoverRadius), style.Shadow(style.BoxShadow{X: 0, Y: pick[float32](t.Dark, 10, 8), Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.14, 0.12))}), style.Align(style.Center))
 		border := playerPopoverBorder(t, style.Hex("#ffffff").Alpha(0.72))
 		panel = playerPopoverMaterial(t, panel,
 			border,
@@ -927,8 +927,11 @@ func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func())
 func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, held *bool, justOpened bool, onRelease func()) ui.Element {
 	lift := playerPopoverLiftSpec(t)
 	var panel ui.Element
-	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center}, func(p ui.Element) {
-		panel = p.Style(style.Direction(style.Horizontal), style.Origin(1, 0.5), style.Margin(0, volumePopoverEdgeGap, 0, 0), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
+	// 1.0 的弹层定位不吃 Margin：间距用 Placement.Offset 给（同迷你窗
+	// volumePopoverAt）。此前写 Margin 时弹层贴着锚点（间距被吞），
+	// 与测试按 edgeGap 算的几何差 10px。
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: volumePopoverEdgeGap}, func(p ui.Element) {
+		panel = p.Style(style.Direction(style.Horizontal), style.Origin(1, 0.5), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
 		border := playerPopoverBorder(t, t.GlassBorder)
 		panel = playerPopoverMaterial(t, panel,
 			border,
