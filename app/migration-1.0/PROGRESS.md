@@ -1040,3 +1040,15 @@ fork 补丁分支：`bili-fm-patches-1.0`，最终标签 `v1.0.0-beta.12-bili.7`
 - 2026-12-16：交互信号表改结构体键（`App.interactions`），drawer 稳态帧 2692 → 2518 allocs。全量通过。
 - 2026-12-16：`state.go` → `state{,_methods,_util}.go`；`flattenCode` / 源码级测试按前缀拼回。
 - 2026-12-17：抽屉稳态帧分配：`shortcuts` 移到每帧重建之外、`renderCard` 不捕获 Theme 值、`pubdateFit` 加快路径。2518 → 2457 allocs。
+- 2026-12-17：适配官方 mygo `v1.0.0-beta.14`（fork 标签 `v1.0.0-beta.14-bili.2`，
+  分支 `bili-fm-patches-1.0-b14`，提交 `5bc00ed2`；`-bili.1` = `087421b4`）。
+  官方 beta.13/14 本身
+  **没有**解决抽屉滚动逐帧整窗重建的问题（实测仍 61 次/次滚轮）；重放补丁时
+  顺手把 `FrameBuildWork()` 里的 `len(e.wheels) > 0` 去掉，滑行不再要求每帧
+  重建的视图重建 → 61 次降到 1 次（往返另一趟 21 次来自 scrollHold 落定窗口
+  与悬停信号翻转，是语义重建）。应用侧只改 `go.mod`/`go.sum` 指到新标签，
+  新增 `wheelglide_test.go`（`TestWheelGlideDoesNotRebuildShellEveryFrame`）与
+  `wheelglide_bench_test.go`。`go vet ./...` 通过，全量 1775 项通过。
+  合并后跑框架 `./ui/` 测试，`TestDisabledDragSource` 暴露 `dragSource` 合并
+  丢了祖先级禁用级联（`-bili.2` 修好）；另有 4 项（`TestSpan*`/`TestTable*`）
+  在官方 beta.14 上本身就失败。

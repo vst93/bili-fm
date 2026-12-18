@@ -238,3 +238,34 @@ LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱
 卡片光晕改用 `Draw(Peek)+Effect(Repaint)` 自己重绘。于是鼠标在静态界面上
 移动不再每帧重跑整棵主窗。回归：应用侧
 `TestPointerMoveOnlyRebuildsOnHoverChange`。
+
+## 2026-12-17 bili.14-bili.2：跟上官方 v1.0.0-beta.14；滚轮滑行不重建整窗
+
+标签 `v1.0.0-beta.14-bili.2`（分支 `bili-fm-patches-1.0-b14`，提交 `5bc00ed2`；
+`bili.14-bili.1` 是同一基线的滚动补丁 `087421b4`，`-bili.2` 只是补上下面
+那条合并修复），基于官方 `v1.0.0-beta.14` = `de401c21`。
+
+- **重放**：从官方 `v1.0.0-beta.12` 到 `v1.0.0-beta.14` 上游改了 `ui/input.go`、
+  `ui/virtual.go`、`ui/wheel.go`、`ui/engine.go` 等 16 个与补丁重叠的文件。
+  以 `git diff beta.12..bili.13` 做三方重放到 beta.14，只有 `ui/dragdrop.go`
+  与 `ui/input.go` 三处冲突。`dragSource` 的 `disabledIn(id, 0)` 祖上级禁用
+  判断在 `-bili.1` 里被 fork 的按键收养路径提前 return 吞掉了（框架测试
+  `TestDisabledDragSource` 不过），`-bili.2` 把它提到函数开头：
+  `if d.e.disabledIn(id, 0) { return nil }`；`scroll()` 保留上游新引入的
+  `aroundDisabled(deepHit)`（我们原来那处正好被上游收了）；`scrollBy` 保留
+  上游新加的 `flashBars(id)` 同时保留 compat 的 `tracks.wrote(id)`。其余补丁
+  （1.0 的三条视频补丁、重建兼容、按键/悬停跨重建、FrameBuildWork、
+  `Pointer()` 等）原样落地。
+- **本轮唯一新补丁**（`ui/engine.go`）：`FrameBuildWork()` 不再把
+  `len(e.wheels) > 0` 算作「每帧重建的视图必须再建一次」的工作。滚轮滑行滚的
+  是这一帧已经持有的容器（框架自己驱动 scroll offset），视图体不需要为滑行
+  的每一帧重跑；需要跟着新偏移做事的（封面预取 / 自动翻页 / 悬停）由它们
+  自身的语义触发（悬停信号翻转、`framePending`、预取闸门）。
+  实测 bili-fm 的抽屉卡片网格一次滚轮（150ms 滑行）：整窗重建
+  **61 次 → 1 次**（往返滚动的「往上」那一趟是 21 次，来自 `scrollHold` 的
+  140ms 落定窗口 + 悬停信号翻转，属于语义重建）。
+  `needsFrame()`/`moves()` 里的 `len(e.wheels) > 0` **保留**（滑行期间框架仍要
+  逐帧画，只是不再要求重建）。
+  回归：应用侧 `TestWheelGlideDoesNotRebuildShellEveryFrame`（真窗口语义下
+  一次滚轮 + 40 帧滑行重建次数 ≤ 8，且确实滚到位）；
+  `BenchmarkWheelGlideFrame`（`-tags perfmeasure`）。

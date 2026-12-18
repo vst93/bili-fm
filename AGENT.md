@@ -520,10 +520,19 @@
   每挂一次都要新建 shortcut + 清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在
   热点上）。回调捕获 `*App`、读调用时的字段，不需要随重建重挂；`MiniShell` 共用
   同一组（别在 `shellBody`/`MiniShell` 里再调 `a.shortcuts`）。
-- **尚未组件化的高频重建点**（继续推进时的入口）：滚动 / 虚拟列表布局（按语义
-  需要重建）。滑块悬停时间气泡（`sliderBridge.px` + `style.Dynamic` +
-  `numericTextFunc`）、抽屉入退场/拖拽回弹（`drawerAnim` + `style.Dynamic` +
-  Effect 镜像）与视频窗控件可见时进度（250ms 节拍唤醒）已不再逐帧重建。
+- **滚动 / 虚拟列表布局**（2026-12-17 解决）：滚轮滑行期间不再要求每帧重建的
+  视图重建（mygo `bili.14-bili.2`：`FrameBuildWork()` 去掉 `len(e.wheels) > 0`；
+  `needsFrame()`/`moves()` 保留，滑行照常逐帧画）。一次滚轮 + 150ms 滑行整窗
+  重建 61 → 1 次（往返另一趟 21 次来自 `scrollHold` 140ms 落定窗口 + 悬停信号
+  翻转，属语义重建）。预取 / 自动翻页 / 悬停靠各自的信号与 `framePending` 触发。
+  回归：`TestWheelGlideDoesNotRebuildShellEveryFrame`、
+  `BenchmarkWheelGlideFrame`（`-tags perfmeasure`）。**注意**：以后改滚动相关
+  的构建期状态（预取闸门、滚动锁、翻页判定）时要确认它们在「滑行期间不重建」
+  下仍会被语义触发（悬停信号翻转 / `framePending` / 列表滚动到底回调）。
+- **其余原「逐帧重建」点均已信号化 / 绘制化**：滑块悬停时间气泡
+  （`sliderBridge.px` + `style.Dynamic` + `numericTextFunc`）、抽屉入退场/拖拽
+  回弹（`drawerAnim` + `style.Dynamic` + Effect 镜像）、视频窗控件可见时进度
+  （250ms 节拍唤醒）。
   其余 body 内读值的动画（标题栏/迷你窗/导航/顶部工具/表头/tab/视频键/
   播放栏/卡片/播放列表行/封面投影/分区搜索框/头像玻璃罩/时间气泡/删除键/
   toast/音量弹层/滑块缩放/环境光/时段光场）均已改为 `paintColors`/`elPoses` +
