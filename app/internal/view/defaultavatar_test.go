@@ -218,8 +218,8 @@ func TestPlaylistRowPlaceholderWhenNoThumb(t *testing.T) {
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Images = newRecordingCache()                              // 永不返回位图
-	a.Playlist = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}} // FirstFrame / Pic 都空
+	a.Images = newRecordingCache()                                                // 永不返回位图
+	testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}} // FirstFrame / Pic 都空
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
 	tt.Frame()

@@ -96,36 +96,35 @@ func TestStatText(t *testing.T) {
 	}
 }
 
-// TestPlaylistBadgeInk 钉住角标底色：只有正在放合集才是紫色，其余是原版
-// .nav-badge 的玫红（之前默认给了蓝色）。
+// TestPlaylistBadgeInk 钉住角标底色：多列表统一后不再区分合集来源，统一用
+// 原版 .nav-badge 的玫红。
 func TestPlaylistBadgeInk(t *testing.T) {
-	a := &App{Theme: Theme{Rose: s.Hex("#e11d48")}}
+	a := NewApp(func() {})
+	a.Theme = Theme{Rose: s.Hex("#e11d48")}
 	if got := a.playlistBadgeInk(); got != s.Hex("#e11d48").Alpha(0.72) {
 		t.Errorf("默认角标色 = %v，应为玫红 72%%", got)
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	if got := a.playlistBadgeInk(); got != s.Hex("#e11d48").Alpha(0.72) {
-		t.Errorf("我的列表角标色 = %v，应为玫红", got)
-	}
-	a.PlayingPlaylist = ListSeries
-	if got := a.playlistBadgeInk(); got != s.Hex("#a855f7") {
-		t.Errorf("合集角标色 = %v，应为紫", got)
+		t.Errorf("播放列表角标色 = %v，应为玫红", got)
 	}
 }
 
-// TestPlaylistBadgeCount 角标数字来源：正在放合集用合集列表长度，其余用
-// 我的列表长度（原版 playingPlaylistType === "series" ? series : user）。
+// TestPlaylistBadgeCount 角标数字来源：正在从某个列表播放时用那个列表的长度，
+// 否则用抽屉当前查看的列表长度。
 func TestPlaylistBadgeCount(t *testing.T) {
-	a := &App{Playlist: []PlayItem{{ID: "u1"}, {ID: "u2"}}, SeriesPlaylist: []PlayItem{{ID: "s1"}}}
+	a := NewApp(func() {})
+	setTestPlaylist(a, []PlayItem{{ID: "u1"}, {ID: "u2"}})
 	if got := a.playlistBadgeCount(); got != 2 {
 		t.Errorf("默认角标数 = %d，want 2", got)
 	}
 	if got := a.playlistBadgeText(); got != "2" {
 		t.Errorf("默认角标文案 = %q，want 2", got)
 	}
-	a.PlayingPlaylist = ListSeries
+	addTestPlaylist(a, "s", "合集列表", []PlayItem{{ID: "s1"}})
+	a.PlayingPlaylist = "s"
 	if got := a.playlistBadgeCount(); got != 1 {
-		t.Errorf("合集角标数 = %d，want 1", got)
+		t.Errorf("播放中列表角标数 = %d，want 1", got)
 	}
 }
 
@@ -152,20 +151,20 @@ func TestAvatarInitial(t *testing.T) {
 }
 
 func TestPlaylistActive(t *testing.T) {
-	a := &App{
-		Playlist:       []PlayItem{{ID: "u1"}},
-		SeriesPlaylist: []PlayItem{{ID: "s1"}},
+	a := NewApp(func() {})
+	setTestPlaylist(a, []PlayItem{{ID: "u1"}})
+	addTestPlaylist(a, "s", "合集列表", []PlayItem{{ID: "s1"}})
+	if got := a.playlistActive(DefaultPlaylistID); len(got) != 1 || got[0].ID != "u1" {
+		t.Errorf("default list = %v", got)
 	}
-	if got := a.playlistActive(ListUser); len(got) != 1 || got[0].ID != "u1" {
-		t.Errorf("user list = %v", got)
-	}
-	if got := a.playlistActive(ListSeries); len(got) != 1 || got[0].ID != "s1" {
-		t.Errorf("series list = %v", got)
+	if got := a.playlistActive("s"); len(got) != 1 || got[0].ID != "s1" {
+		t.Errorf("second list = %v", got)
 	}
 }
 
 func TestPlaylistHas(t *testing.T) {
-	a := &App{Playlist: []PlayItem{{Cid: 111}, {Cid: 222}}}
+	a := NewApp(func() {})
+	setTestPlaylist(a, []PlayItem{{Cid: 111}, {Cid: 222}})
 	if !a.playlistHas(111) || !a.playlistHas(222) {
 		t.Error("playlistHas should find existing cids")
 	}

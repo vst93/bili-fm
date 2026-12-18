@@ -580,12 +580,13 @@ func main() {
 					Title: fmt.Sprintf("假视频标题 %d", i+1),
 				}
 			}
-			app.Playlist = items
-			app.PlaylistTab = view.ListUser
+			app.Playlists = []view.Playlist{{ID: view.DefaultPlaylistID, Name: view.DefaultPlaylistFallback, Items: items}}
+			app.PlaylistTab = view.DefaultPlaylistID
+			app.PlaylistAddTarget = view.DefaultPlaylistID
 			app.Drawer = view.DrawerPlaylist
 			// 让某一条成为「当前播放」以检查选中项布局（-play 指定下标）。
 			if *playOnStart >= 0 && *playOnStart < len(items) {
-				app.PlayingPlaylist = view.ListUser
+				app.PlayingPlaylist = view.DefaultPlaylistID
 				app.Index = *playOnStart
 				app.Playing = true
 			}
@@ -947,22 +948,32 @@ func (c *controller) wireActions() {
 		TogglePremium:     c.togglePremium,
 		PersistAppearance: c.persistAppearance,
 		// 从播放列表抽屉里点某一行：播完保持抽屉打开（要接着挑）。
-		PlayPlaylist:       func(list string, index int) { c.playPlaylist(list, index, true) },
-		DeletePlaylistItem: c.deletePlaylistItem,
-		ReorderPlaylist:    c.reorderPlaylist,
-		ClearPlaylist:      c.clearPlaylist,
-		CyclePlayMode:      c.cyclePlayMode,
-		SwitchPlaylistTab:  c.switchPlaylistTab,
-		AddToPlaylist:      c.addToPlaylist,
-		AddAllToPlaylist:   c.addAllToPlaylist,
-		SeriesPlayAll:      c.seriesPlayAll,
-		SwitchDanmakuTab:   c.switchDanmakuTab,
-		LoadComments:       c.loadComments,
-		RemoveWatchLater:   c.removeWatchLater,
-		SetMini:            c.setMini,
-		TogglePin:          c.togglePin,
-		Quit:               c.quit,
-		Minimize:           c.minimizeWindow,
+		PlayPlaylist:           func(list string, index int) { c.playPlaylist(list, index, true) },
+		DeletePlaylistItem:     c.deletePlaylistItem,
+		ReorderPlaylist:        c.reorderPlaylist,
+		ClearPlaylist:          c.clearPlaylist,
+		CyclePlayMode:          c.cyclePlayMode,
+		SelectPlaylist:         c.selectPlaylist,
+		SetPlaylistTarget:      c.setPlaylistTarget,
+		CreatePlaylist:         c.createPlaylist,
+		RenamePlaylist:         c.renamePlaylist,
+		DeletePlaylist:         c.deletePlaylist,
+		MovePlaylistItem:       c.movePlaylistItem,
+		AddToPlaylist:          c.addToPlaylist,
+		AddAllToPlaylist:       c.addAllToPlaylist,
+		SeriesPlayAll:          c.seriesPlayAll,
+		OpenPlaylistIO:         c.openPlaylistIO,
+		PlaylistExportSelected: c.playlistExportSelected,
+		PlaylistChooseImport:   c.playlistChooseImport,
+		PlaylistImportFiles:    c.playlistImportPaths,
+		PlaylistImportSelected: c.playlistImportSelected,
+		SwitchDanmakuTab:       c.switchDanmakuTab,
+		LoadComments:           c.loadComments,
+		RemoveWatchLater:       c.removeWatchLater,
+		SetMini:                c.setMini,
+		TogglePin:              c.togglePin,
+		Quit:                   c.quit,
+		Minimize:               c.minimizeWindow,
 		// 「隐藏窗口」：与关窗的 OnClose（隐藏到托盘）同一条路径。原版标题栏
 		// 的隐藏键调 hide_window，等价于这里 Hide()。
 		HideWindow: c.hideMainWindow,
@@ -3760,8 +3771,8 @@ func runStartPlayback(c *controller) {
 // 两个列表都空时什么也不做（播放键那时本来就是禁用态）。
 func (c *controller) resumePlaylist() {
 	a := c.app
-	list, index, ok := view.PlaylistStart(a.PlaylistTab, view.ListUser,
-		len(a.Playlist), len(a.SeriesPlaylist))
+	c.ensurePlaylists()
+	list, index, ok := view.PlaylistStart(a.PlaylistTab, a.Playlists)
 	if !ok {
 		return
 	}

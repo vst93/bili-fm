@@ -271,7 +271,7 @@ func TestIconParkSecondBatchWiring(t *testing.T) {
 		{"drawer.go", "pick(a.Incognito, iconMaskFilled, iconMask)", "隐身开关的 filled 变体"},
 		{"drawer.go", "icon := iconViews", "卡片 meta 播放量图标"},
 		{"playlist.go", "iconPlayFilled", "播放列表当前行的 filled Play"},
-		{"drawer.go", "iconPlayFilled", "合集「播放全部」的 filled Play"},
+		{"drawer.go", "ui.Icon(iconAdd).Style(style.Width(16), style.Height(16)", "合集「全部添加」用 AddOne"},
 		{"drawer.go", "pick(inList, iconCheck, iconAdd)", "选集卡片已添加/添加"},
 		{"drawer.go", "ui.Icon(iconAdd).Style(style.Width(16), style.Height(16)", "「全部添加」用 AddOne"},
 		{"toast.go", "iconCheckOne", "toast 成功图标"},

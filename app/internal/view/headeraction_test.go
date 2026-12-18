@@ -127,9 +127,9 @@ func headerScenarios(mode string) []headerScenario {
 	return []headerScenario{
 		{"playlist", "清空播放列表", func() *App {
 			a := headerApp(mode)
-			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
+			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
 			a.Index = 0
-			a.Playlist = []PlayItem{{ID: "a", Part: "第一集", Title: "午后音乐会"}, {ID: "b", Part: "第二集", Title: "现场演奏"}}
+			testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "第一集", Title: "午后音乐会"}, {ID: "b", Part: "第二集", Title: "现场演奏"}}
 			return a
 		}},
 		{"history", "隐身", func() *App {
@@ -173,7 +173,7 @@ func headerScenarios(mode string) []headerScenario {
 			a.ListFor(DrawerUp).Cards = []Card{{Bvid: "BV1", Title: "视频"}}
 			return a
 		}},
-		{"series", "播放全部", func() *App {
+		{"series", "全部添加", func() *App {
 			a := headerApp(mode)
 			a.Drawer, a.SeriesName = DrawerSeries, "合辑"
 			a.ListFor(DrawerSeries).Cards = []Card{{Bvid: "BV1", Title: "第一集"}}
@@ -192,9 +192,9 @@ func TestHeaderActionStatesDifferInBothModes(t *testing.T) {
 		for _, sc := range []headerScenario{
 			{"playlist", "清空播放列表", func() *App {
 				a := headerApp(mode)
-				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
+				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
 				a.Index = 0
-				a.Playlist = []PlayItem{{ID: "a", Title: "午后音乐会"}}
+				testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Title: "午后音乐会"}}
 				return a
 			}},
 			{"danmaku", "关闭弹幕热力", func() *App {
@@ -232,7 +232,7 @@ func TestHeaderActionStatesDifferInBothModes(t *testing.T) {
 	}
 }
 
-// TestHeaderActionDisabledHasNoFeedback 禁用键（合集为空时的「播放全部」）
+// TestHeaderActionDisabledHasNoFeedback 禁用键（合集为空时的「全部添加」）
 // 悬停 / 按下都不给反馈：像素必须与常态逐点一致。
 func TestHeaderActionDisabledHasNoFeedback(t *testing.T) {
 	for _, mode := range []string{"light", "dark"} {
@@ -241,14 +241,14 @@ func TestHeaderActionDisabledHasNoFeedback(t *testing.T) {
 			a.Drawer, a.SeriesName = DrawerSeries, "空合辑"
 			// 列表为空 → seriesPlayAllSpec 给出「禁用」。
 			tst := headerProbe(t, a)
-			rest := headerRender(t, tst, "播放全部", "rest")
-			hover := headerRender(t, tst, "播放全部", "hover")
-			press := headerRender(t, tst, "播放全部", "press")
+			rest := headerRender(t, tst, "全部添加", "rest")
+			hover := headerRender(t, tst, "全部添加", "hover")
+			press := headerRender(t, tst, "全部添加", "press")
 			if n := headerChanged(rest, hover); n != 0 {
-				t.Errorf("%s：禁用的「播放全部」悬停变了 %d 个像素", mode, n)
+				t.Errorf("%s：禁用的「全部添加」悬停变了 %d 个像素", mode, n)
 			}
 			if n := headerChanged(rest, press); n != 0 {
-				t.Errorf("%s：禁用的「播放全部」按下变了 %d 个像素", mode, n)
+				t.Errorf("%s：禁用的「全部添加」按下变了 %d 个像素", mode, n)
 			}
 		})
 	}
@@ -276,7 +276,7 @@ func TestHeaderActionReducedMotionSnaps(t *testing.T) {
 	sample := func(tst *ui.Tester) float64 {
 		tst.MoveTo(ui.Point{X: -1, Y: -1})
 		tst.Advance(250 * time.Millisecond)
-		r := mustFind(t, tst, "播放全部")
+		r := mustFind(t, tst, "全部添加")
 		tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tst.Frame() // 只推一帧：过渡曲线 t=0
 		return headerBand(t, headerShot{img: tst.Image(), r: r}, 0.45, 0.55)

@@ -149,6 +149,17 @@ func (a *App) toastViewport() {
 				// 原版：text-sm（14）font-medium text-slate-800。
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(s.Hex("#1e293b"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(t.Title).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(a.Theme.text(s.Hex("#1e293b"))))
+				if t.Action != "" {
+					// 动作按钮（「更改」「去播放」）：沿用提示条的玻璃语言，尺寸小而
+					// 明确；ActionButton 自己负责关闭提示并执行 OnAction。
+					act := p.ActionButton().Style(s.Height(24), s.Padding(0, 9), s.Radius(6), s.Background(s.Hex("#ffffff").Alpha(0.28)), s.BorderWidth(1), s.BorderColor(s.Hex("#0ea5e9").Alpha(0.35)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+					if a.Theme.Mode == "dark" {
+						act.Style(s.Background(s.Hex("#ffffff").Alpha(0.10)), s.BorderColor(a.Theme.GlassBorder))
+					}
+					act.Children(func() {
+						ui.Text(t.Action).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(a.Theme.text(s.Hex("#0369a1"))))
+					})
+				}
 				// `.toast-glass::after`（globals.css:5345）的 `--glass-sheen-static`：
 				// 左上径向热点（白 .24 @22% -5%，48% 归零）+ 170° 斜向洗光。
 				// 伪元素是**定位**元素，CSS 的绘制顺序把它排在流式子元素（图标 /

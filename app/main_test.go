@@ -584,21 +584,24 @@ func TestReorderPlaylistTracksCurrent(t *testing.T) {
 				t.Fatalf("store.Open: %v", err)
 			}
 			a := &view.App{
-				Playlist: []view.PlayItem{
-					{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"},
-				},
-				PlayingPlaylist: view.ListUser,
-				PlaylistTab:     view.ListUser,
-				Index:           tc.cur,
+				Playlists: []view.Playlist{{
+					ID: view.DefaultPlaylistID, Name: "默认列表",
+					Items: []view.PlayItem{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}},
+				}},
+				PlayingPlaylist:   view.DefaultPlaylistID,
+				PlaylistTab:       view.DefaultPlaylistID,
+				PlaylistAddTarget: view.DefaultPlaylistID,
+				Index:             tc.cur,
 			}
-			curID := a.Playlist[tc.cur].ID
+			list := a.Playlists[0].Items
+			curID := list[tc.cur].ID
 			c := &controller{app: a, kv: kv}
-			c.reorderPlaylist(view.ListUser, tc.from, tc.to)
+			c.reorderPlaylist(view.DefaultPlaylistID, tc.from, tc.to)
 			if a.Index != tc.want {
 				t.Fatalf("Index = %d，应为 %d", a.Index, tc.want)
 			}
-			if got := a.Playlist[a.Index].ID; got != curID {
-				t.Errorf("Index 指向 %q，应为正在播的 %q（列表 %v）", got, curID, ids(a.Playlist))
+			if got := a.Playlists[0].Items[a.Index].ID; got != curID {
+				t.Errorf("Index 指向 %q，应为正在播的 %q（列表 %v）", got, curID, ids(a.Playlists[0].Items))
 			}
 		})
 	}
@@ -612,20 +615,25 @@ func TestReorderPlaylistIgnoresIndexWhenNotPlayingFromUserList(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	a := &view.App{
-		Playlist:        []view.PlayItem{{ID: "a"}, {ID: "b"}, {ID: "c"}},
-		SeriesPlaylist:  []view.PlayItem{{ID: "s1"}, {ID: "s2"}},
-		PlayingPlaylist: view.ListSeries,
+		Playlists: []view.Playlist{
+			{ID: view.DefaultPlaylistID, Name: "默认列表", Items: []view.PlayItem{{ID: "a"}, {ID: "b"}, {ID: "c"}}},
+			{ID: "pl-2", Name: "通勤", Items: []view.PlayItem{{ID: "s1"}, {ID: "s2"}}},
+		},
+		PlayingPlaylist: "pl-2",
 		Index:           1,
 	}
 	c := &controller{app: a, kv: kv}
-	c.reorderPlaylist(view.ListUser, 0, 2)
+	c.reorderPlaylist(view.DefaultPlaylistID, 0, 2)
 	if a.Index != 1 {
-		t.Errorf("播合集时拖我的列表：Index = %d，应保持 1", a.Index)
+		t.Errorf("播另一个列表时拖默认列表：Index = %d，应保持 1", a.Index)
 	}
-	// 合集列表本身也不该被拖（原版 series 行 draggable=false）。
-	c.reorderPlaylist(view.ListSeries, 0, 1)
-	if ids(a.SeriesPlaylist)[0] != "s1" {
-		t.Errorf("合集列表被改动了：%v", ids(a.SeriesPlaylist))
+	// 所有列表都支持拖拽；被拖的是正在播放的列表时才跟随调整 Index。
+	c.reorderPlaylist("pl-2", 0, 1)
+	if got := ids(a.Playlists[1].Items); len(got) != 2 || got[1] != "s1" {
+		t.Errorf("第二个列表没按 (0 -> 1) 重排：%v", got)
+	}
+	if a.Index != 0 {
+		t.Errorf("拖正在播放的列表：Index = %d，应跟随到 0", a.Index)
 	}
 }
 
@@ -1108,16 +1116,16 @@ func TestAddToPlaylistUsesBrowseInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	a := &view.App{
-		Info:       &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中"},
-		BrowseInfo: &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中"},
-	}
+	a := view.NewApp(func() {})
+	a.Info = &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中"}
+	a.BrowseInfo = &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中"}
 	c := &controller{app: a, kv: kv}
 	c.addToPlaylist(view.Part{Cid: 42, Part: "P1"})
-	if len(a.Playlist) != 1 {
-		t.Fatalf("应加入 1 条记录，得到 %d", len(a.Playlist))
+	items := a.Playlists[0].Items
+	if len(items) != 1 {
+		t.Fatalf("应加入 1 条记录，得到 %d", len(items))
 	}
-	it := a.Playlist[0]
+	it := items[0]
 	if it.Bvid != "BVbrowsed" || it.Aid != 2 || it.Title != "浏览中" {
 		t.Errorf("记录应来自浏览中那条：%+v", it)
 	}
@@ -1129,18 +1137,18 @@ func TestAddAllToPlaylistUsesBrowseInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	a := &view.App{
-		Info: &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中", Parts: []view.Part{{Cid: 9}}},
-		BrowseInfo: &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中", Parts: []view.Part{
-			{Cid: 11, Part: "P1"}, {Cid: 12, Part: "P2"},
-		}},
-	}
+	a := view.NewApp(func() {})
+	a.Info = &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中", Parts: []view.Part{{Cid: 9}}}
+	a.BrowseInfo = &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中", Parts: []view.Part{
+		{Cid: 11, Part: "P1"}, {Cid: 12, Part: "P2"},
+	}}
 	c := &controller{app: a, kv: kv}
 	c.addAllToPlaylist()
-	if len(a.Playlist) != 2 {
-		t.Fatalf("应加入 2 条记录，得到 %d", len(a.Playlist))
+	items := a.Playlists[0].Items
+	if len(items) != 2 {
+		t.Fatalf("应加入 2 条记录，得到 %d", len(items))
 	}
-	for _, it := range a.Playlist {
+	for _, it := range items {
 		if it.Bvid != "BVbrowsed" || it.Aid != 2 || it.Title != "浏览中" {
 			t.Errorf("记录应来自浏览中那条：%+v", it)
 		}

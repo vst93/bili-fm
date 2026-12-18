@@ -498,10 +498,11 @@ const (
 	PlayModeShuffle  = "shuffle"
 )
 
-// 播放列表的来源（原版 activePlaylistType）。
+// 播放列表选择器模式（已不再是旧的「user / series」两个固定来源）。
 const (
-	ListUser   = "user"
-	ListSeries = "series"
+	PickerModeSelect = "select"
+	PickerModeTarget = "target"
+	PickerModeMove   = "move"
 )
 
 // 弹幕/评论抽屉的两个 tab。
@@ -565,6 +566,8 @@ type Modal struct {
 	// Buttons 是底部按钮（原版 DialogConfig.buttons）；留空则默认一个主按钮
 	// 「确定」。
 	Buttons []ModalButton
+	// PlaylistIO 是 Kind == "playlistio" 的导入 / 导出弹窗状态。
+	PlaylistIO *PlaylistIOModal
 }
 
 // ModalButton 是对话框底部的一个按钮。Label 是文案，Primary 决定它是不是
@@ -678,10 +681,21 @@ type Actions struct {
 	ReorderPlaylist    func(list string, from, to int)
 	ClearPlaylist      func(list string)
 	CyclePlayMode      func()
-	SwitchPlaylistTab  func(list string)
+	SelectPlaylist     func(list string)
+	SetPlaylistTarget  func(list string)
+	CreatePlaylist     func(name string) string
+	RenamePlaylist     func(id, name string)
+	DeletePlaylist     func(id string)
+	MovePlaylistItem   func(from, id, to string)
 	AddToPlaylist      func(part Part)
 	AddAllToPlaylist   func()
 	SeriesPlayAll      func()
+	// 播放列表导入 / 导出
+	OpenPlaylistIO         func()
+	PlaylistExportSelected func()
+	PlaylistChooseImport   func()
+	PlaylistImportFiles    func(paths []string)
+	PlaylistImportSelected func()
 	// 弹幕/评论
 	SwitchDanmakuTab func(tab string)
 	LoadComments     func(page int)
@@ -1071,19 +1085,25 @@ type App struct {
 	danmakuVisibleLast   int
 	danmakuListReady     bool
 
-	// 播放列表（原版 playlist / seriesPlaylist）。
-	//
-	// Playlist 是「我的列表」（用户从选集面板手动添加的）；SeriesPlaylist 是
-	// 「合集列表」（从合集「播放全部」加载的）。两者都落盘。
-	Playlist       []PlayItem
-	SeriesPlaylist []PlayItem
-	// PlayingPlaylist 是当前正在播放的来源：ListUser / ListSeries / ""（从
-	// 普通列表或选集进入时为空）。
-	PlayingPlaylist string
+	// 播放列表：统一成可自定义的多个列表（旧的两个固定来源由 loadPlaylists
+	// 迁移进来）。PlaylistTab 是抽屉当前查看的列表 ID，PlaylistAddTarget 是
+	// 「当前添加目标」的列表 ID（最后一次选择即下一次默认）。
+	Playlists         []Playlist
+	PlaylistTab       string
+	PlaylistAddTarget string
+	PlayingPlaylist   string // 正在播放队列对应的播放列表 ID；"" 表示普通队列
 	// PlayMode 是播放模式（sequence / single / shuffle）。
 	PlayMode string
-	// PlaylistTab 是播放列表抽屉当前显示的 tab。
-	PlaylistTab string
+	// 列表选择/管理弹层状态（见 playlist_picker.go）。
+	PlaylistPickerOpen      bool
+	PlaylistPickerMode      string
+	PlaylistPickerItem      string // move 模式下要移动的记录 ID
+	PlaylistPickerFrom      string // move 模式的来源列表 ID
+	PlaylistPickerInputMode string // "" / "create" / "rename"
+	PlaylistPickerRenameID  string
+	PlaylistPickerConfirm   string // 正在确认删除的列表 ID
+	PlaylistPickerInput     string
+	playlistNameSig         *ui.Signal[string]
 	// PlaybackRequestID 是起播请求的代号：慢的旧响应不得覆盖新的起播
 	// （原版 playbackRequestIdRef）。
 	PlaybackRequestID int
@@ -1406,9 +1426,11 @@ func NewApp(repaint func()) *App {
 		CoverMode: "disc",
 		Ambient:   true,
 		Premium:   true,
-		// 播放列表默认：顺序播放、我的列表页签。
-		PlayMode:    PlayModeSequence,
-		PlaylistTab: ListUser,
+		// 播放列表默认：顺序播放、一个空的「默认列表」。
+		PlayMode:          PlayModeSequence,
+		Playlists:         []Playlist{{ID: DefaultPlaylistID, Name: DefaultPlaylistFallback}},
+		PlaylistTab:       DefaultPlaylistID,
+		PlaylistAddTarget: DefaultPlaylistID,
 		// 弹幕/评论抽屉默认弹幕 tab、自动跟随。
 		DanmakuTab:        TabDanmaku,
 		SubtitleFollow:    true,
@@ -1642,8 +1664,10 @@ var (
 	iconList   = iconPark(parkDoubleUp)
 	iconSearch = iconPark(parkSearch)
 	// 关窗 / 抽屉关闭 / 播放列表行删除（原版 Close）/ 登录面板关闭（原版 CloseSmall）。
-	iconClose      = iconPark(parkClose)
-	iconCloseSmall = iconPark(parkCloseSmall)
+	iconEdit        = icon(`<path d="M9.6 3.4l3 3L5.1 13.9H2.1v-3z"/><path d="M8.2 4.8l3 3"/>`)
+	iconChevronDown = icon(`<path d="M4 6l4 4 4-4"/>`)
+	iconClose       = iconPark(parkClose)
+	iconCloseSmall  = iconPark(parkCloseSmall)
 	// 标题栏自绘的最小化键图标（原版 titleBar.tsx 的 Minus，48 画布正中一横）。
 	iconMinus = iconPark(parkMinus)
 	// 全屏 / 退出全屏：icon-park 的四角括号（FullScreenOne / OffScreenOne），

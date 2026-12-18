@@ -64,7 +64,7 @@ func sponsorStatusTitle(status string, count int, reason string) string {
 // 里**有条目**也算有源：此时按播放键从列表第一条开始放（见 app 的
 // TogglePlay：Current() 为空时走 resumePlaylist）。
 func (a *App) hasSource() bool {
-	return a.Current() != nil || playlistPlayable(len(a.Playlist), len(a.SeriesPlaylist))
+	return a.Current() != nil || AnyPlaylistHasItems(a.Playlists)
 }
 
 // playerBusy 是主窗/迷你窗播放键的忙态。**输出归属优先于音频初始化**：
@@ -88,30 +88,4 @@ func (a *App) playerBusy() PlayerBusy {
 		return PlayerBuffering
 	}
 	return PlayerIdle
-}
-
-// playlistPlayable 报告「播放列表里有没有可播的东西」：我的列表与合集列表
-// 任一非空即可（用户可能停在空的「合集列表」tab 上，而「我的列表」有歌）。
-// 抽成纯函数便于测试直接钉住 issue #37 ② 的判据。
-func playlistPlayable(userN, seriesN int) bool { return userN > 0 || seriesN > 0 }
-
-// playlistStart 返回「播放键直接起播」应该从哪个列表、第几条开始：当前 tab
-// 非空就用它，否则退到另一个非空的列表。两个都空时 ok 为假。
-func PlaylistStart(tab, userTab string, userN, seriesN int) (list string, index int, ok bool) {
-	// 当前 tab 非空就用它（用户看到的就是这个列表，播它最不意外）。
-	if tab == userTab && userN > 0 {
-		return userTab, 0, true
-	}
-	if tab != userTab && seriesN > 0 {
-		return tab, 0, true
-	}
-	// 当前 tab 空：退到另一个非空的列表。
-	if userN > 0 {
-		return userTab, 0, true
-	}
-	if seriesN > 0 {
-		// 走到这里 tab 一定等于 userTab（另一个分支已覆盖），所以非空的是合集。
-		return ListSeries, 0, true
-	}
-	return "", 0, false
 }

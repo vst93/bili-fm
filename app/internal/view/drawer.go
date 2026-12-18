@@ -666,38 +666,33 @@ func (a *App) drawerTabs() {
 	case DrawerDanmaku:
 		a.danmakuTabs()
 	case DrawerPlaylist:
-		a.playlistTabs()
+		a.playlistHeader()
 	case DrawerSeries:
+		// 合集抽屉表头：合集名 + 「添加到：X」目标芯片 + 「全部添加」。
+		// 原版这里是「播放全部」；本 fork 统一播放列表后改为把合集全部加入
+		// 当前添加目标（不自动起播，提示条里给「去播放」）。
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(a.seriesLabel()).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true))
-		// 旧版的「播放全部」：把整个合集当队列从第一条开始放。
-		// 原版 seriesList 的按钮有二态：列表为空或正在拉取时禁用
-		//（isDisabled / isLoading），拉取中画 Spinner 替代播放图标。
+		ui.Text(a.seriesLabel()).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true), style.MinWidth(0), style.Ellipsis("…"))
+		a.addTargetChip()
 		spinner, enabled := seriesPlayAllSpec(a.SeriesPlayAllPending,
 			len(a.ListFor(DrawerSeries).Cards) > 0)
-		b := ui.ButtonBase().Key("series-play-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("播放全部")
-		// 禁用键不挂 tooltip：0.11 的禁用元素收不到指针，1.0 里 tooltip 仍会弹，
-		// 就成了「禁用键也有悬停反馈」（TestHeaderActionDisabledHasNoFeedback）。
+		tip := fmt.Sprintf("将合集中的全部视频添加到《%s》", a.AddTargetName())
+		b := ui.ButtonBase().Key("series-add-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("全部添加").Tooltip(tip)
+		// 禁用键不挂 tooltip（与其它禁用键同一约定）。
 		b.Disabled(!enabled)
-		if enabled {
-			b.Tooltip("播放合集中的全部视频")
-		}
 		{
 			a.Theme.headerAction(b, false, Radius)
 			b.Children(func() {
-				ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Gap(5), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 					if spinner {
-						// 原版 isLoading 时 HeroUI 画 Spinner 替代 <Play />。
-						// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#2563eb"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// 拉取在途：转圈 + 禁用（沿用原版 isLoading 形态）。
 						ui.Spinner().Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(style.Hex("#2563eb"))))
 					} else {
-						// 原版 <Play fill="#666" size={16} theme="filled" />：灰色圆盘
-						// + 挖白三角（逐色 Image）。
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#666666"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Image(iconPlayFilled).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(style.Hex("#666666"))))
+						ui.Icon(iconAdd).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(style.Hex("#666666"))))
 					}
 					// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#475569"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text("播放全部").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex("#475569"))))
+					ui.Text("全部添加").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex("#475569"))))
 				})
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })

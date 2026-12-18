@@ -229,8 +229,8 @@ func TestAppearanceDarkSurfaces(t *testing.T) {
 				if scenario == "light-playlist" {
 					a.SetAppearance("light", .4)
 				}
-				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
-				a.Playlist = []PlayItem{{ID: "a", Part: "第一集 · 钢琴", Title: "午后音乐会"}, {ID: "b", Part: "第二集 · 小提琴", Title: "现场演奏"}}
+				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
+				testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "第一集 · 钢琴", Title: "午后音乐会"}, {ID: "b", Part: "第二集 · 小提琴", Title: "现场演奏"}}
 			case "modal":
 				a.Modal = &Modal{Kind: "message", Type: "question", Title: "发现新版本", Message: "新版本已准备好，是否现在更新？", Buttons: []ModalButton{{Label: "立即更新", Primary: true}, {Label: "稍后再说"}}}
 				a.modalOpenedAt = time.Now().Add(-time.Second)
@@ -238,8 +238,8 @@ func TestAppearanceDarkSurfaces(t *testing.T) {
 				a.Modal = &Modal{Kind: "login"}
 				a.modalOpenedAt = time.Now().Add(-time.Second)
 			case "controls":
-				a.Playlist = []PlayItem{{ID: "a", Title: "喜欢的声音"}, {ID: "b", Title: "继续聆听"}}
-				a.PlayingPlaylist = ListUser
+				testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Title: "喜欢的声音"}, {ID: "b", Title: "继续聆听"}}
+				a.PlayingPlaylist = DefaultPlaylistID
 				a.Info = &Info{Title: "喜欢的声音", OwnerName: "音乐现场", Desc: "一段旋律，一点日常。"}
 			case "mini":
 				a.Mini = true

@@ -194,8 +194,10 @@ func (a *App) MiniShell() {
 					status := a.partTitle()
 					idle := a.idle()
 					if idle {
-						if n := len(a.Playlist); n > 0 {
+						if n := a.SelectedPlaylistItemCount(); n > 0 {
 							status = fmt.Sprintf("播放列表 %d 首", n)
+						} else if AnyPlaylistHasItems(a.Playlists) {
+							status = "播放列表里有内容"
 						} else {
 							status = "回到主窗开始搜索"
 						}

@@ -28,7 +28,7 @@ func TestPartPillDotSizeAndTitleInk(t *testing.T) {
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.PlayingPlaylist = ListUser // 播放列表来源 → 圆点玫红（与蓝色文字区分开）
+	a.PlayingPlaylist = DefaultPlaylistID // 播放列表来源 → 圆点玫红（与蓝色文字区分开）
 	a.Track = &Track{Bvid: "BV1", Part: "第一集"}
 	img := ui.Render(func() {
 		// 白底：玫红圆点与蓝色/灰色文字都不掺白。

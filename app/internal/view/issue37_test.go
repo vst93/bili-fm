@@ -160,21 +160,27 @@ func TestPartsBackKeyAppears(t *testing.T) {
 }
 
 // TestPlaylistStart 钉住 issue #37 ② 的起播判据：播放列表里有东西时播放键可用。
+// 多列表统一后：优先当前查看的非空列表，否则按顺序退到第一个非空列表。
 func TestPlaylistStart(t *testing.T) {
+	lists := func(a, b int) []Playlist {
+		return []Playlist{
+			{ID: "A", Name: "A", Items: make([]PlayItem, a)},
+			{ID: "B", Name: "B", Items: make([]PlayItem, b)},
+		}
+	}
 	for _, tc := range []struct {
-		name           string
-		tab            string
-		userN, seriesN int
-		wantList       string
-		wantOK         bool
+		name     string
+		selected string
+		ps       []Playlist
+		wantList string
+		wantOK   bool
 	}{
-		{"当前 tab 是「我的列表」且非空", ListUser, 3, 0, ListUser, true},
-		{"当前 tab 是「合集列表」且非空", ListSeries, 3, 2, ListSeries, true},
-		{"停在空的合集 tab，我的列表有歌", ListSeries, 2, 0, ListUser, true},
-		{"停在空的我列表 tab，合集有歌", ListUser, 0, 2, ListSeries, true},
-		{"两个都空", ListUser, 0, 0, "", false},
+		{"当前列表非空", "B", lists(2, 3), "B", true},
+		{"当前列表为空，退到第一个非空", "B", lists(2, 0), "A", true},
+		{"当前列表为空，退到另一个非空", "A", lists(0, 3), "B", true},
+		{"全空", "A", lists(0, 0), "", false},
 	} {
-		list, index, ok := PlaylistStart(tc.tab, ListUser, tc.userN, tc.seriesN)
+		list, index, ok := PlaylistStart(tc.selected, tc.ps)
 		if ok != tc.wantOK {
 			t.Errorf("%s：ok = %v，想 %v", tc.name, ok, tc.wantOK)
 			continue
@@ -191,12 +197,12 @@ func TestPlaylistStart(t *testing.T) {
 	}
 }
 
-// TestPlaylistPlayable 钉住「播放键该不该可操作」的判据。
+// TestPlaylistPlayable 钉住「播放键该不该可操作」的判据：任意列表非空即可。
 func TestPlaylistPlayable(t *testing.T) {
-	if playlistPlayable(0, 0) {
-		t.Fatal("两个列表都空时不该可播")
+	if AnyPlaylistHasItems(nil) || AnyPlaylistHasItems([]Playlist{{ID: "A"}}) {
+		t.Fatal("全都空时不该可播")
 	}
-	if !playlistPlayable(1, 0) || !playlistPlayable(0, 1) {
+	if !AnyPlaylistHasItems([]Playlist{{ID: "A", Items: []PlayItem{{}}}}) {
 		t.Fatal("任一列表非空就该可播")
 	}
 }
@@ -208,15 +214,15 @@ func TestHasSourceWithPlaylistOnly(t *testing.T) {
 	if a.hasSource() {
 		t.Fatal("空队列 + 空播放列表：不该有源")
 	}
-	a.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
+	testDefaultPlaylist(a).Items = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	if !a.hasSource() {
 		t.Fatal("播放列表有 1 条但队列为空：播放键应可操作（issue #37 ②）")
 	}
-	// 合集列表同理（用户可能停在空的「我的列表」tab 上）。
-	a.Playlist = nil
-	a.SeriesPlaylist = []PlayItem{{Bvid: "BV2", Cid: 2, Title: "标题"}}
+	// 第二个列表同理（用户可能停在空的第一个列表上）。
+	testDefaultPlaylist(a).Items = nil
+	addTestPlaylist(a, "pl-2", "稍后再听", []PlayItem{{Bvid: "BV2", Cid: 2, Title: "标题"}})
 	if !a.hasSource() {
-		t.Fatal("合集列表有 1 条但队列为空：播放键应可操作")
+		t.Fatal("任意播放列表有 1 条但队列为空：播放键应可操作")
 	}
 }
 
@@ -225,7 +231,7 @@ func TestHasSourceWithPlaylistOnly(t *testing.T) {
 func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
+	testDefaultPlaylist(a).Items = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	plays := 0
 	a.Act.TogglePlay = func() { plays++ }
 
@@ -260,7 +266,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	// 对照：同一个只有播放栏的窗口，播放列表有条目时点下去真的切播放。
 	withList := NewApp(func() {})
 	withList.Theme = ThemeFor(PeriodAt(12))
-	withList.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
+	testDefaultPlaylist(withList).Items = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	withPlays := 0
 	withList.Act.TogglePlay = func() { withPlays++ }
 	tt3 := settleTester(perFrameTester(func() { withList.playerBar() }, 800, 600))

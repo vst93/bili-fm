@@ -40,7 +40,7 @@ func emptyStateRects(t *testing.T, winW, winH int) (l1, l2 ui.Rect) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.LoggedIn = true
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
+	a.PlaylistTab = DefaultPlaylistID
 	tt := ui.NewTester(func() { a.Shell() }, float32(winW), float32(winH))
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
@@ -100,23 +100,27 @@ func TestPlaylistEmptyLineBoxes(t *testing.T) {
 	}
 }
 
-// TestPlaylistEmptySeriesTabCentered 钉住合集 tab 的空态也走同一个「正文居中」
-// 容器：这一支是本 fork 自己写的一句文案（原版两个 tab 共用「播放列表为空」），
-// 但位置与主列表空态一致。
-func TestPlaylistEmptySeriesTabCentered(t *testing.T) {
+// TestPlaylistEmptySecondListCentered 钉住自定义列表为空时也走同一个「正文
+// 居中」空态（不再有合集 tab 的专属文案）。
+func TestPlaylistEmptySecondListCentered(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.LoggedIn = true
+	addTestPlaylist(a, "pl-2", "通勤", nil)
+	a.PlaylistTab = "pl-2"
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListSeries
 	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
-	r, ok := tt.Find("合集列表为空（在合集里点「播放全部」加载）")
+	l1, ok := tt.Find("播放列表为空")
 	if !ok {
-		t.Fatal("找不到合集 tab 的空态文案")
+		t.Fatal("找不到第二个空列表的空态首行")
+	}
+	l2, ok := tt.Find("从选集列表中点击 + 添加选集到播放列表")
+	if !ok {
+		t.Fatal("找不到第二个空列表的空态副行")
 	}
 	top, bottom := emptyDrawerBodyTop(600)
-	got, want := r.Y+r.H/2, (top+bottom)/2
+	got, want := (l1.Y+l2.Y+l2.H)/2, (top+bottom)/2
 	if d := math.Abs(float64(got - want)); d > 2 {
-		t.Errorf("合集 tab 空态中心 = %.1f，应约 %.1f（差 %.1f）", got, want, d)
+		t.Errorf("空列表空态中心 = %.1f，应约 %.1f（差 %.1f）", got, want, d)
 	}
 }

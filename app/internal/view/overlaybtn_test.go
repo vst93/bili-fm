@@ -95,7 +95,7 @@ func TestPartAddButtonRendered(t *testing.T) {
 	a.Drawer = DrawerParts
 	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
-	r, ok := tst.Find("添加到播放列表")
+	r, ok := tst.Find("添加到《默认列表》")
 	if !ok {
 		t.Fatal("找不到选集添加键")
 	}

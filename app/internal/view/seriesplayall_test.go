@@ -45,18 +45,18 @@ func TestSeriesPlayAllButtonDisabled(t *testing.T) {
 		a.Act.SeriesPlayAll = func() { n++ }
 		tt := shellTester(t, a)
 		// 禁用时点不到（Click 返回错误），忽略返回值。
-		_ = tt.Click("播放全部")
+		_ = tt.Click("全部添加")
 		tt.Frame()
 		return n
 	}
 
 	if n := render(false, false); n != 0 {
-		t.Fatalf("合集列表为空时点击「播放全部」触发了加载：n=%d，想 0", n)
+		t.Fatalf("合集列表为空时点击「全部添加」触发了加载：n=%d，想 0", n)
 	}
 	if n := render(true, true); n != 0 {
-		t.Fatalf("拉取在途时点击「播放全部」重复触发了加载：n=%d，想 0", n)
+		t.Fatalf("拉取在途时点击「全部添加」重复触发了加载：n=%d，想 0", n)
 	}
 	if n := render(false, true); n != 1 {
-		t.Fatalf("常态点击「播放全部」：n=%d，想 1", n)
+		t.Fatalf("常态点击「全部添加」：n=%d，想 1", n)
 	}
 }

@@ -218,8 +218,11 @@ func (a *App) partsHeader() {
 		box = partSearchGlassLive(box, partSearchRimLive(box, paint.Rim, partSearchAnim))
 	}
 
+	a.addTargetChip()
+
 	if n > 0 {
-		b := ui.ButtonBase().Key("parts-add-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("全部添加").Tooltip(partsAddAllTip)
+		tip := fmt.Sprintf("将全部选集添加到《%s》", a.AddTargetName())
+		b := ui.ButtonBase().Key("parts-add-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("全部添加").Tooltip(tip)
 		a.Theme.headerAction(b, false, Radius)
 		b.Children(func() {
 			ui.Row().Style(style.Gap(5), style.Align(style.Center)).Children(func() {
@@ -579,9 +582,11 @@ func (a *App) partCard(index int, p Part) {
 		Cover2: func() {
 			// 右上角的添加键（原版 pageList 的 className：absolute top-1
 			// right-1 min-w-6 w-6 h-6 rounded-full bg-black/30 border-0）。
-			label := "添加到播放列表"
+			// ✓ / + 表示「是否已在当前添加目标」；切换目标后跟着刷新。
+			targetName := a.AddTargetName()
+			label := "添加到《" + targetName + "》"
 			if inList {
-				label = "已在播放列表中"
+				label = "已在《" + targetName + "》中"
 			}
 			add := ui.ButtonBase().Key(fmt.Sprintf("part-add-%d", p.Cid)).
 				Style(style.Width(partAddSize), style.Height(partAddSize), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center)).Label(label).Tooltip(label)
@@ -619,14 +624,4 @@ func (a *App) partCard(index int, p Part) {
 		},
 	}
 	a.renderCard(spec)
-}
-
-// playlistHas 返回这一集是否已在「我的列表」里。
-func (a *App) playlistHas(cid int64) bool {
-	for _, it := range a.Playlist {
-		if it.Cid == cid {
-			return true
-		}
-	}
-	return false
 }

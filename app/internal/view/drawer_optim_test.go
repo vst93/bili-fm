@@ -65,7 +65,7 @@ func TestDrawerCardCursorIsDefault(t *testing.T) {
 func TestPlaylistRowCursorIsDefault(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Playlist = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}}
+	testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}}
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
 	r, ok := tt.Find("P0")
@@ -168,9 +168,9 @@ func TestPlaylistTabWidthTracksCount(t *testing.T) {
 	width := func(n int) float32 {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		a.Playlist = make([]PlayItem, n)
-		for i := range a.Playlist {
-			a.Playlist[i] = PlayItem{ID: fmt.Sprintf("x%d", i), Part: "P", Title: "T"}
+		testDefaultPlaylist(a).Items = make([]PlayItem, n)
+		for i := range testDefaultPlaylist(a).Items {
+			testDefaultPlaylist(a).Items[i] = PlayItem{ID: fmt.Sprintf("x%d", i), Part: "P", Title: "T"}
 		}
 		a.Drawer = DrawerPlaylist
 		tt := shellTester(t, a)
@@ -190,9 +190,9 @@ func TestPlaylistTabWidthTracksCount(t *testing.T) {
 	}
 }
 
-// tabLabelForTest 拼出播放列表抽屉「我的列表」tab 的文案（与 playlistTabs 一致）。
+// tabLabelForTest 拼出播放列表抽屉当前列表切换器的文案（与 playlistHeader 一致）。
 func tabLabelForTest(n int) string {
-	return fmt.Sprintf("我的列表(%d)", n)
+	return fmt.Sprintf("默认列表(%d)", n)
 }
 
 // TestPlaylistRowsVirtualized 钉住播放列表记录行也走虚拟化 ui.List：上百条
@@ -204,7 +204,7 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 	a := NewApp(func() {})
 	a.Images = newRecordingCache()
 	for i := 0; i < 200; i++ {
-		a.Playlist = append(a.Playlist, PlayItem{
+		testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items, PlayItem{
 			ID:    fmt.Sprintf("p%d", i),
 			Bvid:  fmt.Sprintf("BV%d", i),
 			Part:  fmt.Sprintf("记录%d", i),
@@ -213,7 +213,7 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 		})
 	}
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
+	a.PlaylistTab = DefaultPlaylistID
 
 	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("记录0") {
@@ -252,7 +252,7 @@ func TestPlaylistCoverPrefetchVisibleOnly(t *testing.T) {
 	cs := newCoverServer(t)
 	a := NewApp(func() {})
 	for i := 0; i < 120; i++ {
-		a.Playlist = append(a.Playlist, PlayItem{
+		testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items, PlayItem{
 			ID:   fmt.Sprintf("p%d", i),
 			Bvid: fmt.Sprintf("BV%d", i),
 			Part: fmt.Sprintf("记录%d", i),
@@ -260,7 +260,7 @@ func TestPlaylistCoverPrefetchVisibleOnly(t *testing.T) {
 		})
 	}
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
+	a.PlaylistTab = DefaultPlaylistID
 
 	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	deadline := time.Now().Add(5 * time.Second)

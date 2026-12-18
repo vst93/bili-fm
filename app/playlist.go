@@ -5,89 +5,145 @@ import (
 	"fmt"
 	"math/rand"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/vst93/bili-fm/app/internal/bilibili"
 	"github.com/vst93/bili-fm/app/internal/view"
 )
 
-// 播放列表（原版 playlist / seriesPlaylist）。
+// 播放列表（统一为可自定义的多个列表）。
 //
-// 「我的列表」是用户从选集面板手动添加的；「合集列表」是从合集「播放全部」
-// 加载的。两者都落盘；播放模式（顺序 / 单曲循环 / 随机）也落盘。
+// 旧的「我的列表 / 合集列表」两个固定来源在 loadPlaylists 里迁移成普通列表：
+// 旧我的列表 -> ID=default 的「默认列表」，旧合集列表非空时 -> 独立的
+// 「合集列表」。之后所有列表平权：抽屉里用列表切换器查看/重命名/删除，
+// 添加时加入「当前添加目标」（最后一次选择即下一次默认）。
 const (
+	kvPlaylists         = "playlists"
+	kvPlaylistAddTarget = "playlistAddTarget"
+	kvPlaylistSelected  = "playlistSelected"
+	kvPlayMode          = "playlistPlayMode"
+	kvPlayingPlaylistID = "playingPlaylistID"
+	kvPlayingIndex      = "playingPlaylistIndex"
+
+	// 旧版键名：仅用于从当前原生版 / 旧版迁移读取。
 	kvUserPlaylist   = "userPlaylist"
 	kvSeriesPlaylist = "seriesPlaylist"
-	kvPlayMode       = "playlistPlayMode"
 	kvPlayingList    = "playingPlaylistType"
-	kvPlayingIndex   = "playingPlaylistIndex"
 )
 
-// loadPlaylists 启动时读回播放列表与播放模式（原版从 dkv / localStorage 读）。
+// loadPlaylists 启动时读回播放列表与播放模式。
 func (c *controller) loadPlaylists() {
 	a := c.app
-	if raw := c.kv.String(kvUserPlaylist); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &a.Playlist)
+	loadedNew := false
+	if raw := c.kv.String(kvPlaylists); raw != "" {
+		var ps []view.Playlist
+		if err := json.Unmarshal([]byte(raw), &ps); err == nil && len(ps) > 0 {
+			a.Playlists = ps
+			loadedNew = true
+		}
 	}
-	if raw := c.kv.String(kvSeriesPlaylist); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &a.SeriesPlaylist)
+	if !loadedNew {
+		// 从旧的「我的列表 / 合集列表」迁移：旧数据保留在旧键里不删除。
+		def := view.Playlist{ID: view.DefaultPlaylistID, Name: view.DefaultPlaylistFallback}
+		if raw := c.kv.String(kvUserPlaylist); raw != "" {
+			_ = json.Unmarshal([]byte(raw), &def.Items)
+		}
+		a.Playlists = []view.Playlist{def}
+		var series []view.PlayItem
+		if raw := c.kv.String(kvSeriesPlaylist); raw != "" {
+			_ = json.Unmarshal([]byte(raw), &series)
+		}
+		if len(series) > 0 {
+			a.Playlists = append(a.Playlists, view.Playlist{
+				ID: view.LegacySeriesPlaylistID, Name: "合集列表", Items: series,
+			})
+		}
 	}
+	c.ensurePlaylists()
 	if m := c.kv.String(kvPlayMode); m == view.PlayModeSingle || m == view.PlayModeShuffle {
 		a.PlayMode = m
 	}
-	// 正在播放的来源/下标：只在不与恢复的队列冲突时用（恢复队列后 Index 已指向那条）。
-	if src := c.kv.String(kvPlayingList); src == view.ListUser || src == view.ListSeries {
-		a.PlayingPlaylist = src
-		if idx, err := strconv.Atoi(c.kv.String(kvPlayingIndex)); err == nil {
+	// 选中列表 / 添加目标：新键优先，无效回退到第一个列表。
+	a.PlaylistTab = c.kv.String(kvPlaylistSelected)
+	if a.PlaylistByID(a.PlaylistTab) == nil {
+		a.PlaylistTab = a.Playlists[0].ID
+	}
+	a.PlaylistAddTarget = c.kv.String(kvPlaylistAddTarget)
+	if a.PlaylistByID(a.PlaylistAddTarget) == nil {
+		a.PlaylistAddTarget = a.Playlists[0].ID
+	}
+	// 正在播放的列表：新键优先，否则映射旧的 user / series。
+	src := c.kv.String(kvPlayingPlaylistID)
+	if src == "" {
+		switch c.kv.String(kvPlayingList) {
+		case "user":
+			src = view.DefaultPlaylistID
+		case "series":
+			src = view.LegacySeriesPlaylistID
+		}
+	}
+	a.PlayingPlaylist = ""
+	if src != "" {
+		if p := a.PlaylistByID(src); p != nil {
+			a.PlayingPlaylist = src
 			a.PlaylistTab = src
-			if idx >= 0 && idx < len(c.playlistOf(src)) {
+			if idx, err := strconv.Atoi(c.kv.String(kvPlayingIndex)); err == nil && idx >= 0 && idx < len(p.Items) {
 				a.Index = idx
 			}
 		}
 	}
 }
 
-// savePlaylists 把两个列表写盘（含各自正在播放的下标，原版也一并持久化）。
+// ensurePlaylists 保证至少有一个列表，并把无效的选中 / 添加目标修正到第一个。
+func (c *controller) ensurePlaylists() {
+	a := c.app
+	if len(a.Playlists) == 0 {
+		a.Playlists = []view.Playlist{{ID: view.DefaultPlaylistID, Name: view.DefaultPlaylistFallback}}
+	}
+	if a.PlaylistByID(a.PlaylistTab) == nil {
+		a.PlaylistTab = a.Playlists[0].ID
+	}
+	if a.PlaylistByID(a.PlaylistAddTarget) == nil {
+		a.PlaylistAddTarget = a.Playlists[0].ID
+	}
+}
+
+// savePlaylists 把播放列表、添加目标、抽屉选中项、播放模式与正在播放来源写盘。
 func (c *controller) savePlaylists() {
 	a := c.app
-	if b, err := json.Marshal(a.Playlist); err == nil {
-		_ = c.kv.SetString(kvUserPlaylist, string(b))
+	if b, err := json.Marshal(a.Playlists); err == nil {
+		_ = c.kv.SetString(kvPlaylists, string(b))
 	}
-	if b, err := json.Marshal(a.SeriesPlaylist); err == nil {
-		_ = c.kv.SetString(kvSeriesPlaylist, string(b))
-	}
+	_ = c.kv.SetString(kvPlaylistAddTarget, a.PlaylistAddTarget)
+	_ = c.kv.SetString(kvPlaylistSelected, a.PlaylistTab)
 	_ = c.kv.SetString(kvPlayMode, a.PlayMode)
-	// 正在播放的来源与下标：恢复时播放列表抽屉能标记到当时那条。
-	_ = c.kv.SetString(kvPlayingList, a.PlayingPlaylist)
+	_ = c.kv.SetString(kvPlayingPlaylistID, a.PlayingPlaylist)
 	_ = c.kv.SetString(kvPlayingIndex, strconv.Itoa(a.Index))
 }
 
-// playlistOf 返回某个来源的记录切片。
+// playlistOf 返回某个列表 ID 的记录。
 func (c *controller) playlistOf(list string) []view.PlayItem {
-	if list == view.ListSeries {
-		return c.app.SeriesPlaylist
+	if p := c.app.PlaylistByID(list); p != nil {
+		return p.Items
 	}
-	return c.app.Playlist
+	return nil
 }
 
 // playPlaylist 播放某个列表里的第 index 条：把整个列表作为播放队列。
-//
-// 原版是「播放列表模式」（isPlaylistMode），上一首/下一首和播完自动续播都
-// 在这个列表里走。这里用 App.PlayingPlaylist 表示当前来源。
-// keepDrawer 表示「播完保持播放列表抽屉打开」—— 只有用户**在抽屉里点某一行**
-// 时才是这样（他要接着往下挑）。自动切下一首、合集播放全部这些都不该弹抽屉。
+// keepDrawer 表示播完保持播放列表抽屉打开（用户从抽屉里点某一行时）。
 func (c *controller) playPlaylist(list string, index int, keepDrawer bool) {
 	a := c.app
-	items := c.playlistOf(list)
-	if index < 0 || index >= len(items) {
+	p := a.PlaylistByID(list)
+	if p == nil || index < 0 || index >= len(p.Items) {
 		return
 	}
+	items := p.Items
 	queue := make([]view.Track, 0, len(items))
 	for _, it := range items {
 		queue = append(queue, trackFromPlayItem(it))
 	}
-	// 从播放列表开始播放时退出「顺着听」：电台和播放列表是两种互斥的
-	// 队列来源，保留 RadioOn 会让界面显示开启但实际走不到电台分支。
+	// 从播放列表开始播放时退出「顺着听」：两种互斥的队列来源。
 	a.RadioOn = false
 	a.RadioLoading = false
 	c.radioReqID++
@@ -95,11 +151,8 @@ func (c *controller) playPlaylist(list string, index int, keepDrawer bool) {
 	c.radioSeen = nil
 	a.Queue = queue
 	a.Index = index
-	a.PlayingPlaylist = list
-	a.PlaylistTab = list
-	// 手动从播放列表点一条：原版 handlePlaylistVideoSelect 在 !preserveUi 时
-	// setVideoInfo（浏览中 = 这条），弹幕 / 评论抽屉与选集抽屉都跟着它。
-	// 自动切歌（preserveUi，keepDrawer=false）不动 videoInfo，这里也不动。
+	a.PlayingPlaylist = p.ID
+	a.PlaylistTab = p.ID
 	if keepDrawer {
 		it := items[index]
 		a.BrowseInfo = browseInfoFromPlayItem(it)
@@ -109,7 +162,7 @@ func (c *controller) playPlaylist(list string, index int, keepDrawer bool) {
 		// startCurrent 会把抽屉关掉；从抽屉点进来的要让它保持打开。
 		a.Drawer = view.DrawerPlaylist
 	}
-	if a.Win != nil { // 无头测试没有窗口
+	if a.Win != nil {
 		a.Update(func() {})
 	}
 }
@@ -122,9 +175,7 @@ func trackFromPlayItem(it view.PlayItem) view.Track {
 	}
 }
 
-// browseInfoFromPlayItem 把播放列表记录转成「浏览中」的信息。手动从播放列表
-// 点一条时写 BrowseInfo（原版 handlePlaylistVideoSelect 的 setVideoInfo），
-// 弹幕 / 评论抽屉与选集抽屉都跟着它；自动切歌不写。
+// browseInfoFromPlayItem 把播放列表记录转成「浏览中」的信息。
 func browseInfoFromPlayItem(it view.PlayItem) *view.Info {
 	return &view.Info{
 		Bvid: it.Bvid, Aid: it.Aid, Cid: it.Cid,
@@ -132,22 +183,41 @@ func browseInfoFromPlayItem(it view.PlayItem) *view.Info {
 	}
 }
 
-// addToPlaylist 把一集加入「我的列表」（已存在则提示）。
-// part 属于「浏览中」的那条视频（选集抽屉里的卡片），所以 bvid / 标题
-// 取 Browse() 而不是正在播放的 a.Info。
+// notifyAdded 弹「已添加到《X》」提示条：单条给「更改」（移至其他列表），
+// 批量给「去播放」（从第一条新加的开始播）。
+func (c *controller) notifyAdded(listID, listName, itemID string, n, firstIndex int) {
+	a := c.app
+	if n <= 0 {
+		return
+	}
+	msg := fmt.Sprintf("已添加 %d 集到《%s》", n, listName)
+	if n == 1 {
+		msg = fmt.Sprintf("已添加到《%s》", listName)
+		a.NotifyAction("success", msg, "更改", func() {
+			a.OpenPlaylistPicker(view.PickerModeMove, listID, itemID)
+			a.Update(func() {})
+		})
+		return
+	}
+	a.NotifyAction("success", msg, "去播放", func() {
+		c.playPlaylist(listID, firstIndex, false)
+	})
+}
+
+// addToPlaylist 把一集加入「当前添加目标」（同一列表内按 cid 去重）。
 func (c *controller) addToPlaylist(part view.Part) {
+	c.ensurePlaylists()
 	a := c.app
 	bi := a.Browse()
 	if bi == nil || part.Cid == 0 {
 		return
 	}
-	for _, it := range a.Playlist {
-		if it.Cid == part.Cid {
-			a.Notify("该选集已在播放列表中")
-			return
-		}
+	target := a.AddTargetPlaylist()
+	if target == nil {
+		return
 	}
-	a.Playlist = append(a.Playlist, view.PlayItem{
+	listID, listName := target.ID, target.Name
+	item := view.PlayItem{
 		ID:         fmt.Sprintf("%s-%d", bi.Bvid, part.Cid),
 		Bvid:       bi.Bvid,
 		Aid:        bi.Aid,
@@ -156,30 +226,54 @@ func (c *controller) addToPlaylist(part view.Part) {
 		FirstFrame: part.FirstFrame,
 		Title:      bi.Title,
 		Pic:        bi.Pic,
-	})
+	}
+	existingID := ""
+	for _, it := range target.Items {
+		if it.Cid == part.Cid {
+			existingID = it.ID
+			break
+		}
+	}
+	if existingID != "" {
+		// 已在目标里：仍然允许「更改」把它移到别的列表（用已有记录的 ID，
+		// 旧迁移数据的 ID 不一定是 bvid-cid 格式）。
+		a.NotifyAction("info", fmt.Sprintf("已在《%s》中", listName), "更改", func() {
+			a.OpenPlaylistPicker(view.PickerModeMove, listID, existingID)
+			a.Update(func() {})
+		})
+		return
+	}
+	target.Items = append(target.Items, item)
 	c.savePlaylists()
-	a.NotifyType("success", "已添加到播放列表")
+	c.notifyAdded(listID, listName, item.ID, 1, 0)
 	a.Update(func() {})
 }
 
-// addAllToPlaylist 把当前视频的全部选集加入「我的列表」（自动去重）。
-// 选集来自「浏览中」的那条（BrowseInfo），与选集抽屉一致。
+// addAllToPlaylist 把当前视频的全部选集加入当前添加目标（去重）。
 func (c *controller) addAllToPlaylist() {
+	c.ensurePlaylists()
 	a := c.app
 	bi := a.Browse()
 	if bi == nil || len(bi.Parts) == 0 {
 		return
 	}
+	target := a.AddTargetPlaylist()
+	if target == nil {
+		return
+	}
+	listID, listName := target.ID, target.Name
 	existing := map[int64]bool{}
-	for _, it := range a.Playlist {
+	for _, it := range target.Items {
 		existing[it.Cid] = true
 	}
+	firstIndex := len(target.Items)
 	added := 0
 	for _, p := range bi.Parts {
 		if existing[p.Cid] {
 			continue
 		}
-		a.Playlist = append(a.Playlist, view.PlayItem{
+		existing[p.Cid] = true
+		target.Items = append(target.Items, view.PlayItem{
 			ID:         fmt.Sprintf("%s-%d", bi.Bvid, p.Cid),
 			Bvid:       bi.Bvid,
 			Aid:        bi.Aid,
@@ -192,22 +286,23 @@ func (c *controller) addAllToPlaylist() {
 		added++
 	}
 	if added == 0 {
-		a.Notify("所有选集已在播放列表中")
+		a.Notify(fmt.Sprintf("所有选集已在《%s》中", listName))
 		return
 	}
 	c.savePlaylists()
-	a.NotifyType("success", fmt.Sprintf("已添加 %d 集到播放列表", added))
+	c.notifyAdded(listID, listName, "", added, firstIndex)
 	a.Update(func() {})
 }
 
-// deletePlaylistItem 从「我的列表」删一条。
+// deletePlaylistItem 从指定列表删一条。
 func (c *controller) deletePlaylistItem(list, id string) {
 	a := c.app
-	if list != view.ListUser {
+	p := a.PlaylistByID(list)
+	if p == nil {
 		return
 	}
 	idx := -1
-	for i, it := range a.Playlist {
+	for i, it := range p.Items {
 		if it.ID == id {
 			idx = i
 			break
@@ -216,13 +311,13 @@ func (c *controller) deletePlaylistItem(list, id string) {
 	if idx < 0 {
 		return
 	}
-	a.Playlist = append(a.Playlist[:idx:idx], a.Playlist[idx+1:]...)
-	// 正在播的就是这条：退出播放列表模式。
-	if a.PlayingPlaylist == view.ListUser && a.Index == idx {
-		a.PlayingPlaylist = ""
-	}
-	if a.Index > idx {
-		a.Index--
+	p.Items = append(p.Items[:idx:idx], p.Items[idx+1:]...)
+	if a.PlayingPlaylist == list {
+		if a.Index == idx {
+			a.PlayingPlaylist = ""
+		} else if a.Index > idx {
+			a.Index--
+		}
 	}
 	c.savePlaylists()
 	a.Update(func() {})
@@ -235,9 +330,6 @@ func (c *controller) deletePlaylistItem(list, id string) {
 //	if (from < prevIdx && to >= prevIdx) return prevIdx - 1;
 //	if (from > prevIdx && to <= prevIdx) return prevIdx + 1;
 //	return prevIdx;
-//
-// 正在播的那条被拖走 → 下标跟着它到新位置；只是被别的记录跨过 → 顺势前后
-// 挪一格；没被碰到就不动。
 func reorderIndex(cur, from, to int) int {
 	switch {
 	case cur == from:
@@ -250,42 +342,37 @@ func reorderIndex(cur, from, to int) int {
 	return cur
 }
 
-// reorderPlaylist 把「我的列表」第 from 条移到 to。
+// reorderPlaylist 把指定列表第 from 条移到 to。
 func (c *controller) reorderPlaylist(list string, from, to int) {
 	a := c.app
-	if list != view.ListUser {
+	p := a.PlaylistByID(list)
+	if p == nil {
 		return
 	}
-	n := len(a.Playlist)
+	n := len(p.Items)
 	if from < 0 || from >= n || to < 0 || to >= n || from == to {
 		return
 	}
-	it := a.Playlist[from]
-	a.Playlist = append(a.Playlist[:from:from], a.Playlist[from+1:]...)
-	rest := append(a.Playlist[:to:to], it)
-	a.Playlist = append(rest, a.Playlist[to:]...)
-	// 与原版一致：当前播放的那条要跟着这次移动改下标。只有当前播放来源就是
-	// 「我的列表」时 a.Index 才是这个列表的下标（播合集 / 单集时它是队列下标，
-	// 拖我的列表与它无关）。缺这一步的表现：拖完行，「当前播放」高亮停在旧
-	// 下标（那里已经是另一条记录），下一首/上一首与「定位当前」都跟着走错。
-	if a.PlayingPlaylist == view.ListUser {
+	it := p.Items[from]
+	p.Items = append(p.Items[:from:from], p.Items[from+1:]...)
+	rest := append(p.Items[:to:to], it)
+	p.Items = append(rest, p.Items[to:]...)
+	// 正在播的就是这个列表：当前下标跟着被拖的那条 / 被跨过的位置调整。
+	if a.PlayingPlaylist == list {
 		a.Index = reorderIndex(a.Index, from, to)
 	}
 	c.savePlaylists()
 	a.Update(func() {})
 }
 
-// clearPlaylist 清空「我的列表」。
+// clearPlaylist 清空指定列表（保留列表本身）。
 func (c *controller) clearPlaylist(list string) {
 	a := c.app
-	switch list {
-	case view.ListUser:
-		a.Playlist = nil
-	case view.ListSeries:
-		a.SeriesPlaylist = nil
-	default:
+	p := a.PlaylistByID(list)
+	if p == nil {
 		return
 	}
+	p.Items = nil
 	if a.PlayingPlaylist == list {
 		a.PlayingPlaylist = ""
 	}
@@ -311,60 +398,203 @@ func (c *controller) cyclePlayMode() {
 	a.Update(func() {})
 }
 
-// switchPlaylistTab 切换播放列表抽屉的表头 tab。
-func (c *controller) switchPlaylistTab(list string) {
-	c.app.PlaylistTab = list
-	c.app.Update(func() {})
+// selectPlaylist 切换抽屉当前查看的列表。
+func (c *controller) selectPlaylist(list string) {
+	a := c.app
+	if a.PlaylistByID(list) == nil {
+		return
+	}
+	a.PlaylistTab = list
+	c.savePlaylists()
+	a.Update(func() {})
 }
 
-// seriesPlayAllBlocked 报告这次「播放全部」是否该被忽略：已经有一次全量
-// 拉取在途时连点忽略（原版 seriesList 的「播放全部」在 isPlayingAll 期间禁用）。
-// 抽成纯函数便于单测。
+// setPlaylistTarget 切换当前添加目标（最后一次选择成为下一次默认）。
+func (c *controller) setPlaylistTarget(list string) {
+	a := c.app
+	if a.PlaylistByID(list) == nil {
+		return
+	}
+	a.PlaylistAddTarget = list
+	c.savePlaylists()
+	a.Update(func() {})
+}
+
+// validatePlaylistName 校验并清理列表名；空 / 超长返回具体提示。
+func validatePlaylistName(name string) (string, string) {
+	clean := strings.TrimSpace(name)
+	if clean == "" {
+		return "", "请输入列表名称"
+	}
+	if len([]rune(clean)) > view.MaxPlaylistNameRunes {
+		return "", fmt.Sprintf("列表名称最多 %d 个字符", view.MaxPlaylistNameRunes)
+	}
+	return clean, ""
+}
+
+// createPlaylist 新建空列表并把抽屉选中项 / 添加目标都切到它；返回新列表 ID。
+func (c *controller) createPlaylist(name string) string {
+	c.ensurePlaylists()
+	a := c.app
+	clean, problem := validatePlaylistName(name)
+	if problem != "" {
+		a.NotifyType("warning", problem)
+		return ""
+	}
+	if len(a.Playlists) >= view.MaxPlaylists {
+		a.NotifyType("warning", fmt.Sprintf("播放列表数量已达上限（%d 个）", view.MaxPlaylists))
+		return ""
+	}
+	id := view.NextPlaylistID(a.Playlists)
+	a.Playlists = append(a.Playlists, view.Playlist{ID: id, Name: clean})
+	a.PlaylistTab = id
+	a.PlaylistAddTarget = id
+	c.savePlaylists()
+	a.NotifyType("success", fmt.Sprintf("已创建播放列表《%s》", clean))
+	a.Update(func() {})
+	return id
+}
+
+// renamePlaylist 重命名指定列表。
+func (c *controller) renamePlaylist(id, name string) {
+	a := c.app
+	p := a.PlaylistByID(id)
+	if p == nil {
+		return
+	}
+	clean, problem := validatePlaylistName(name)
+	if problem != "" {
+		a.NotifyType("warning", problem)
+		return
+	}
+	if p.Name == clean {
+		return
+	}
+	old := p.Name
+	p.Name = clean
+	c.savePlaylists()
+	a.NotifyType("success", fmt.Sprintf("已将《%s》重命名为《%s》", old, clean))
+	a.Update(func() {})
+}
+
+// deletePlaylist 删除指定列表（至少保留一个）。正在从它播放时退出播放列表
+// 模式：当前这一条继续播，后续上一首/下一首不再跟这个列表走。
+func (c *controller) deletePlaylist(id string) {
+	c.ensurePlaylists()
+	a := c.app
+	if len(a.Playlists) <= 1 {
+		a.NotifyType("warning", "至少保留一个播放列表")
+		return
+	}
+	idx := -1
+	for i := range a.Playlists {
+		if a.Playlists[i].ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	oldName := a.Playlists[idx].Name
+	a.Playlists = append(a.Playlists[:idx:idx], a.Playlists[idx+1:]...)
+	if a.PlayingPlaylist == id {
+		a.PlayingPlaylist = ""
+	}
+	if a.PlaylistTab == id || a.PlaylistByID(a.PlaylistTab) == nil {
+		a.PlaylistTab = a.Playlists[0].ID
+	}
+	if a.PlaylistAddTarget == id || a.PlaylistByID(a.PlaylistAddTarget) == nil {
+		a.PlaylistAddTarget = a.Playlists[0].ID
+	}
+	c.savePlaylists()
+	a.NotifyType("success", fmt.Sprintf("已删除播放列表《%s》", oldName))
+	a.Update(func() {})
+}
+
+// movePlaylistItem 把某列表里的某条记录移到另一个列表（「更改」）。目标里
+// 已有同一集时只从来源移除，不重复追加；该目标同时成为新的添加目标。
+func (c *controller) movePlaylistItem(from, id, to string) {
+	a := c.app
+	if from == to {
+		return
+	}
+	src := a.PlaylistByID(from)
+	dst := a.PlaylistByID(to)
+	if src == nil || dst == nil {
+		return
+	}
+	idx := -1
+	for i, it := range src.Items {
+		if it.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	item := src.Items[idx]
+	src.Items = append(src.Items[:idx:idx], src.Items[idx+1:]...)
+	if a.PlayingPlaylist == from {
+		if a.Index == idx {
+			a.PlayingPlaylist = ""
+		} else if a.Index > idx {
+			a.Index--
+		}
+	}
+	already := view.PlaylistHasCid(dst, item.Cid)
+	if !already {
+		dst.Items = append(dst.Items, item)
+	}
+	a.PlaylistAddTarget = to
+	c.savePlaylists()
+	if already {
+		a.NotifyType("info", fmt.Sprintf("《%s》已有该选集", dst.Name))
+	} else {
+		a.NotifyType("success", fmt.Sprintf("已移至《%s》", dst.Name))
+	}
+	a.Update(func() {})
+}
+
+// seriesPlayAllBlocked 报告这次「全部添加」是否该被忽略：一次全量拉取在途时
+// 连点忽略。
 func seriesPlayAllBlocked(pending bool) bool { return pending }
 
-// seriesPlayAll 把当前合集里的视频全部加载进「合集列表」并从第一条开始播放。
+// seriesPlayAll 把当前合集里的视频全部添加到当前添加目标（不再覆盖旧的
+// 「合集列表」，也不自动起播；提示条里给「去播放」）。
 //
 // 合集的列表接口只给 bvid/aid，没有 cid，所以要逐个拉详情（GetCList）取第一
-// 集的 cid。分页 + 并发受控，失败的单条**跳过并各弹一条 warning**（原版
-// index.tsx:1733 的 `视频 ${video.title} 加载失败，已跳过`，此前是静默丢）。
+// 集 cid。分页 + 并发受控，失败的单条跳过并各弹一条 warning。
 func (c *controller) seriesPlayAll() {
+	c.ensurePlaylists()
 	a := c.app
 	if a.SeriesID == 0 {
-		// 原版 index.tsx:2383 的文案（提示用户去哪里选合集，而不是只说「没选」）。
 		a.NotifyType("warning", "请先点击UP主头像或昵称，选择一个合集")
 		return
 	}
-	// 已经有一次全量拉取在途：连点忽略（原版 seriesList 的 isPlayingAll 让
-	// 「播放全部」在请求期间禁用，否则每次点击都会各起一套分页 + 详情请求）。
 	if seriesPlayAllBlocked(a.SeriesPlayAllPending) {
 		return
 	}
 	a.SeriesPlayAllPending = true
-	// 原版是 info toast「正在加载合集...」（三个 ASCII 点，不是省略号）。
 	a.Notify("正在加载合集...")
 	a.Update(func() {})
 
 	mid, seriesID := a.UpMid, a.SeriesID
-	name := a.SeriesName
+	targetID := a.PlaylistAddTarget
 	go func() {
 		// 不管成败都要清 pending，否则失败时按钮会永远转圈。
 		defer func() {
 			a.Update(func() { a.SeriesPlayAllPending = false })
 		}()
-		// 1. 起点是合集抽屉里**已经加载**的那些视频（原版 handleSeriesPlayAll
-		//    的 loadedVideos 参数），只从「已加载到的下一页」往后翻——此前无条件
-		//    从第 1 页重拉，滚过 5 页的合集就白拉 5 次分页。
+		// 1. 起点是合集抽屉里已经加载的那些视频，只从下一页往后翻。
 		drawerList := a.ListFor(view.DrawerSeries)
 		archives, seen, nextPage := seriesSeedArchives(drawerList)
-		// 2. 往后翻页补齐（原版不设页数上限：靠「这一页没带回新条目」兜住
-		//    接口重复返回同一页的死循环）。
 		var fetched []bilibili.SeriesVideosResponse_Archive
 		lastPage := nextPage - 1
 		for page := nextPage; ; page++ {
 			pageVideos, err := c.bl.GetSeriesVideos(int(mid), int(seriesID), page)
 			if err != nil {
-				// 原版这段分页请求抛异常时整段 catch 掉并弹 error toast
-				// （index.tsx:1758 的「加载合集失败」）。
 				a.NotifyType("error", actionFailText("加载合集", err))
 				return
 			}
@@ -390,7 +620,7 @@ func (c *controller) seriesPlayAll() {
 			a.NotifyType("error", "合集里没有可播放的视频")
 			return
 		}
-		// 3. 并发拉详情取第一集 cid（最多 6 个并发）。
+		// 2. 并发拉详情取第一集 cid（最多 6 个并发）。
 		items := make([]view.PlayItem, len(archives))
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, 6)
@@ -403,8 +633,6 @@ func (c *controller) seriesPlayAll() {
 				ar := archives[i]
 				vi := c.bl.GetCList(ar.bvid)
 				if len(vi.Pages) == 0 {
-					// 原版这条是 warning toast 而不是 console.error：用户点「播放全部」
-					// 后要能看出「哪一条被跳过了」，否则只会觉得合集少了几集。
 					a.NotifyType("warning", seriesSkipMessage(ar.title, ar.bvid))
 					return
 				}
@@ -422,7 +650,6 @@ func (c *controller) seriesPlayAll() {
 			}(i)
 		}
 		wg.Wait()
-		// 去掉拉详情失败的空条目。
 		out := make([]view.PlayItem, 0, len(items))
 		for _, it := range items {
 			if it.Cid != 0 {
@@ -434,13 +661,7 @@ func (c *controller) seriesPlayAll() {
 			return
 		}
 		a.Update(func() {
-			a.SeriesPlaylist = out
-			a.PlaylistTab = view.ListSeries
-			a.PlayMode = view.PlayModeSequence
-			a.SeriesName = name
-			// 原版末尾的 setSeriesVideos(allVideos) + setSeriesVideosPage(
-			// max(seriesVideosPage, nextPage-1))：把这次补拉的分页并进合集
-			// 抽屉，抽屉里也就有了全集（不用再逐页翻到底）。
+			// 把这次补拉的分页并进合集抽屉（同旧行为）。
 			if len(fetched) > 0 {
 				cards := make([]view.Card, 0, len(fetched))
 				for _, ar := range fetched {
@@ -451,25 +672,46 @@ func (c *controller) seriesPlayAll() {
 			if lastPage > drawerList.Page {
 				drawerList.Page = lastPage
 			}
-			// 上面那两个 break 都意味着「已经到底了」（空页 / 整页都是
-			// 已见过的条目），所以抽屉不必再逐页翻。
 			drawerList.HasMore = false
 			drawerList.LoadErr = false
-			// 「浏览中」跟着换到第一集：原版 handleSeriesPlayAll 走
-			// handlePlaylistVideoSelect(0, …, "series") 且 preserveUi=false，
-			// 那条路径会 setVideoInfo(第一集)。少了这一笔，弹幕/评论与选集抽屉
-			// 会继续用**上一次浏览**的那条视频（BrowseInfo 陈旧），显示错内容。
-			// 自动切歌（playPlaylist 的 keepDrawer=false）不该写，所以只能在这里补。
-			a.BrowseInfo = browseInfoFromPlayItem(out[0])
+
+			// 拉取期间目标可能被删 / 被切换；优先落到发起时选中的列表。
+			c.ensurePlaylists()
+			target := a.PlaylistByID(targetID)
+			if target == nil {
+				target = a.AddTargetPlaylist()
+			}
+			if target == nil {
+				return
+			}
+			listID, listName := target.ID, target.Name
+			existing := map[int64]bool{}
+			for _, it := range target.Items {
+				existing[it.Cid] = true
+			}
+			firstIndex := len(target.Items)
+			added := 0
+			for _, it := range out {
+				if existing[it.Cid] {
+					continue
+				}
+				existing[it.Cid] = true
+				target.Items = append(target.Items, it)
+				added++
+			}
+			if added == 0 {
+				a.Notify(fmt.Sprintf("所选选集已在《%s》中", listName))
+				return
+			}
 			c.savePlaylists()
-			a.NotifyType("success", fmt.Sprintf("已加载 %d 集到播放列表", len(out)))
-			// 起播要在主线程做（它会改界面状态）。
-			c.playPlaylist(view.ListSeries, 0, false)
+			a.NotifyAction("success", fmt.Sprintf("已添加 %d 集到《%s》", added, listName), "去播放", func() {
+				c.playPlaylist(listID, firstIndex, false)
+			})
 		})
 	}()
 }
 
-// seriesArchive 是「播放全部」拼队列时用的一条合集视频：列表接口只给
+// seriesArchive 是「全部添加」拼条目时用的一条合集视频：列表接口只给
 // bvid / 封面 / 标题，cid 要逐条拉详情（GetCList）取第一集。
 type seriesArchive struct {
 	bvid  string
@@ -477,12 +719,8 @@ type seriesArchive struct {
 	title string
 }
 
-// seriesSeedArchives 决定「播放全部」从哪儿起步：原版 handleSeriesPlayAll 接的
-// 是合集抽屉**当前已加载**的 seriesVideos（`loadedVideos` 参数），只从
-// seriesVideosPage+1 往后翻页，不重拉第 1 页。
-//
-// 只有抽屉里确实装着这个合集的前缀时才敢用：`Page <= 0`（还没加载过）或
-// `Dropped`（卡片曾因上限从头部释放，手里只剩尾部窗口）都退回第 1 页重拉。
+// seriesSeedArchives 决定「全部添加」从哪儿起步：用合集抽屉当前已加载的
+// 卡片作为种子，只从下一页往后翻页，不重拉第 1 页。
 func seriesSeedArchives(list *view.List) ([]seriesArchive, map[string]bool, int) {
 	if list == nil || list.Page <= 0 || list.Dropped || len(list.Cards) == 0 {
 		return nil, map[string]bool{}, 1
@@ -502,10 +740,7 @@ func seriesSeedArchives(list *view.List) ([]seriesArchive, map[string]bool, int)
 	return archives, seen, list.Page + 1
 }
 
-// seriesSkipMessage 是「合集播放全部」里单条拉详情失败时的 warning 文案。
-//
-// 逐字对齐原版 index.tsx:1733 的 “ `视频 ${video.title} 加载失败，已跳过` “；
-// 标题缺失时退 bvid（原版会渲染出「视频 undefined」，这里给个能定位的串）。
+// seriesSkipMessage 是「合集全部添加」里单条拉详情失败时的 warning 文案。
 func seriesSkipMessage(title, bvid string) string {
 	return "视频 " + firstNonEmptyStr(title, bvid) + " 加载失败，已跳过"
 }

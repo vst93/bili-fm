@@ -160,11 +160,11 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 // 确实用上了绘板覆写色（比 Tailwind 原值更暗）。
 func TestPlaylistRowRendered(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -220,11 +220,11 @@ func TestPlaylistRowRendered(t *testing.T) {
 func TestPlaylistDeleteAlwaysReserved(t *testing.T) {
 	long := strings.Repeat("很长分集名称", 20)
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: long, Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -272,11 +272,11 @@ func TestPlaylistDeleteFadeTokens(t *testing.T) {
 func TestPlaylistDeleteFadesIn(t *testing.T) {
 	long := strings.Repeat("很长分集名称", 20)
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: long, Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -346,12 +346,12 @@ func TestPlaylistRowDragTokens(t *testing.T) {
 // 分集名亮度仍是静息值，本测试红。
 func TestPlaylistRowDimsWhileDragging(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 		{ID: "c", Part: "P2", Title: "T2"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = -1 // 无当前项，排除强调条/当前项配色的干扰
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -445,11 +445,11 @@ func TestPlaylistCurrentRowNotFlush(t *testing.T) {
 	}
 	render := func(idx int) ui.Rect {
 		a := NewApp(func() {})
-		a.Playlist = []PlayItem{
+		testDefaultPlaylist(a).Items = []PlayItem{
 			{ID: "a", Part: "P0", Title: "T0"},
 			{ID: "b", Part: "P1", Title: "T1"},
 		}
-		a.PlayingPlaylist = ListUser
+		a.PlayingPlaylist = DefaultPlaylistID
 		a.Index = idx
 		a.Drawer = DrawerPlaylist
 		tt := shellTester(t, a)
@@ -469,16 +469,16 @@ func TestPlaylistCurrentRowNotFlush(t *testing.T) {
 }
 
 // playlistCurrentProbe 起一个抽屉停在播放列表 tab 的 800×600 无头窗口，
-// 当前项是第 0 条（a.Index=0 + a.PlayingPlaylist=ListUser → 该行 isCurrent）。
+// 当前项是第 0 条（a.Index=0 + a.PlayingPlaylist=DefaultPlaylistID → 该行 isCurrent）。
 func playlistCurrentProbe(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
-	a.PlayingPlaylist = ListUser
+	a.PlaylistTab = DefaultPlaylistID
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "第一集", Title: "T0"},
 		{ID: "b", Part: "第二集", Title: "T1"},
 	}
@@ -586,10 +586,10 @@ func TestPlaylistRowHoverTransition(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
-	a.PlayingPlaylist = ListUser
+	a.PlaylistTab = DefaultPlaylistID
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0 // 第一行是当前项，测第二行（纯色底 → 纯色底，可插值）
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "第一集", Title: "T0"},
 		{ID: "b", Part: "第二集", Title: "T1"},
 	}
@@ -693,14 +693,14 @@ func TestPlaylistPrefetchTouchesVisibleAndCancelsOffscreen(t *testing.T) {
 	asked := newRecordingCache()
 	a.Images = asked
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
-	a.PlayingPlaylist = ListSeries // 不让第 0 行进「当前项」分支，只测预取
+	a.PlaylistTab = DefaultPlaylistID
+	a.PlayingPlaylist = "other" // 不让第 0 行进「当前项」分支，只测预取
 	items := make([]PlayItem, 120)
 	for i := range items {
 		items[i] = PlayItem{ID: fmt.Sprintf("id-%d", i), Part: "P", Title: "T",
 			Pic: fmt.Sprintf("cover%d", i)}
 	}
-	a.Playlist = items
+	testDefaultPlaylist(a).Items = items
 
 	tt := shellTesterSize(t, a, 800, 600)
 	if !asked.touchedURL("cover0") {
@@ -739,13 +739,13 @@ func TestPlaylistRowMoveAnimationTokens(t *testing.T) {
 // 第一条断言红。
 func TestPlaylistRowMoveGlides(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 		{ID: "c", Part: "P2", Title: "T2"},
 		{ID: "d", Part: "P3", Title: "T3"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -762,7 +762,7 @@ func TestPlaylistRowMoveGlides(t *testing.T) {
 	slot := rowOf("T2") // 删掉 b 之后，d 应该落在 c 原来的位置
 
 	// 删掉第二条记录（等价于点它的删除键：列表内容变了，行键不变）。
-	a.Playlist = append(a.Playlist[:1], a.Playlist[2:]...)
+	testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items[:1], testDefaultPlaylist(a).Items[2:]...)
 	tt.Frame()
 	if y := rowOf("T3").Y; y < before.Y-0.5 || y > before.Y+0.5 {
 		t.Fatalf("删除当帧行就跳了：%v → %v（应从旧位置开始滑，200ms 后才落位）", before.Y, y)

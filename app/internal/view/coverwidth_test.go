@@ -46,7 +46,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		a := NewApp(func() {})
 		rec := newRecordingCache()
 		a.Images = rec
-		a.Playlist = []PlayItem{{ID: "1", FirstFrame: "pl.png", Part: "P1", Title: "T"}}
+		testDefaultPlaylist(a).Items = []PlayItem{{ID: "1", FirstFrame: "pl.png", Part: "P1", Title: "T"}}
 		a.Drawer = DrawerPlaylist
 		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("pl.png", imagecache.WidthPlaylist) {

@@ -216,9 +216,9 @@ func TestMiniPartLineBox(t *testing.T) {
 func TestNavBadgeLineBox(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Playlist = make([]PlayItem, 0, 7)
+	testDefaultPlaylist(a).Items = make([]PlayItem, 0, 7)
 	for i := 0; i < 7; i++ {
-		a.Playlist = append(a.Playlist, PlayItem{ID: string(rune('a' + i)), Part: "P", Title: "T"})
+		testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items, PlayItem{ID: string(rune('a' + i)), Part: "P", Title: "T"})
 	}
 	a.Info = &Info{Bvid: "BV1", Aid: 1, Cid: 2, Title: "标题"}
 	a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题", Part: "P1", Up: "UP"}

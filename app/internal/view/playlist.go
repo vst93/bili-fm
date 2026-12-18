@@ -30,23 +30,46 @@ const playlistAccentRadius = 0
 // 「当前播放项的左侧图片贴边了」）。不画强调条时，当前项按普通项的 8px 对齐。
 const playlistRowPadL = 8
 
-// playlistTabs 是播放列表抽屉的表头。
-func (a *App) playlistTabs() {
-	// 两个 tab 始终展示：合集列表为空时正文提示「合集列表为空…」，
-	// 不能因为列表空了就把 tab 藏掉、让表头宽度/位置跳变。
-	tabs := []tabItem{
-		{Key: ListUser, Label: fmt.Sprintf("我的列表(%d)", len(a.Playlist))},
-		{Key: ListSeries, Label: fmt.Sprintf("合集列表(%d)", len(a.SeriesPlaylist))},
+// playlistHeader 是播放列表抽屉的表头：左侧是当前列表切换器（列表名 + 条数
+// + 下拉箭头），点开可切换 / 新建 / 重命名 / 删除；右侧是定位当前、播放模式、
+// 清空当前列表。多列表统一后不再有旧的「我的列表 / 合集列表」两个 tab。
+func (a *App) playlistHeader() {
+	p := a.selectedPlaylist()
+	name := DefaultPlaylistFallback
+	count := 0
+	if p != nil {
+		if p.Name != "" {
+			name = p.Name
+		}
+		count = len(p.Items)
 	}
-	a.tabs("playlist", tabs, a.PlaylistTab, func(k string) {
-		a.PlaylistTab = k
-		if a.Act.SwitchPlaylistTab != nil {
-			a.Act.SwitchPlaylistTab(k)
+	label := fmt.Sprintf("%s(%d)", name, count)
+	sel := ui.ButtonBase().Key("playlist-selector").Style(style.Height(32), style.MaxWidth(200), style.Shrink(1), style.MinWidth(0), style.Padding(0, 10), style.Radius(Radius), style.Align(style.Center)).Label(label).Tooltip("切换或管理播放列表")
+	a.Theme.headerAction(sel, false, Radius)
+	sel.Children(func() {
+		ui.Row().Style(style.Gap(4), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0), style.TextColor(a.Theme.text(style.Hex("#334155"))))
+			ui.Icon(iconChevronDown).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(a.Theme.text(style.Hex("#475569"))))
+		})
+	})
+	sel.OnClick(func() {
+		if a.PlaylistPickerOpen && a.PlaylistPickerMode == PickerModeSelect {
+			a.closePlaylistPicker()
+		} else {
+			a.OpenPlaylistPicker(PickerModeSelect, "", "")
+		}
+	})
+	a.playlistPicker(sel)
+
+	// 导入 / 导出播放列表（打开独立弹窗；真正的文件读写由控制器完成）。
+	a.headerButton("playlist-transfer", "导入 / 导出播放列表", iconPlaylistTransfer, 18, style.Hex("#888888"), func() {
+		if a.Act.OpenPlaylistIO != nil {
+			a.Act.OpenPlaylistIO()
 		}
 	})
 
-	// 定位到当前播放的记录：只在当前 tab 就是正在播放的来源时有效。
-	if a.PlayingPlaylist == a.PlaylistTab {
+	// 定位到当前播放的记录：只在当前查看的列表就是正在播放的来源时有效。
+	if a.PlayingPlaylist != "" && a.PlayingPlaylist == a.PlaylistTab {
 		if items := a.playlistActive(a.PlaylistTab); a.Index >= 0 && a.Index < len(items) {
 			a.headerButton("playlist-locate", "定位到当前播放的记录", iconLocate, 18, style.Hex("#888888"), func() {
 				a.locateNow = true
@@ -56,13 +79,6 @@ func (a *App) playlistTabs() {
 
 	a.playModeButton()
 
-	// 两个来源列表都可以清空；合集列表此前没有清空入口。
-	count := 0
-	if a.PlaylistTab == ListUser {
-		count = len(a.Playlist)
-	} else if a.PlaylistTab == ListSeries {
-		count = len(a.SeriesPlaylist)
-	}
 	if count > 0 {
 		a.headerButton("playlist-clear", "清空播放列表", iconDelete, 18, style.Hex("#888888"), func() {
 			if a.Act.ClearPlaylist != nil {
@@ -142,15 +158,6 @@ func (a *App) playlistBody() {
 		// 两行的行盒按原版压回：text-sm 是 14/20、text-xs 是 12/16（见
 		// linebox.go），副行与原版一样 `mt-1` = 4 的间距。
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			if a.PlaylistTab == ListSeries {
-				// 本 fork 为「合集列表」tab 单独写的一句（原版两个 tab 共用上面那段
-				// 「播放列表为空」文案，对合集 tab 是错的）。位置与主列表空态一致：
-				// 正文里居中。合集列表非空时才会出现该 tab，所以这一支只在「切到
-				// 合集 tab 后列表被清空」的边缘场景可见。
-				// TODO(mygo 1.0): .TextColor(t.Faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text("合集列表为空（在合集里点「播放全部」加载）").Style(style.FontSize(12), style.TextColor(t.Faint))
-				return
-			}
 			th, tsh := textLineBox(14, textSmLH)
 			mh, msh := textLineBox(12, textXsLH)
 			ui.Column().Style(style.Gap(4), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -625,11 +632,9 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 普通项一样吃 8px 左内边距（内容起点 1px 边框 + 8 = 9），封面不再贴边。
 	row := ui.Row().Key("pl-"+item.ID).Style(style.Width(style.Fill), style.Padding(8, 8, 8, playlistRowPadL), style.Radius(playlistRowRadius), style.Gap(8), style.Align(style.Center))
 
-	// 拖拽排序：拖自己（值=记录 id），放到别的行上就插入到那个位置。
-	editable := a.PlaylistTab == ListUser
-	if editable {
-		row.Drag(item.ID)
-	}
+	// 拖拽排序：所有自定义列表都支持；拖自己（值=记录 id）放到别的行上插入。
+	editable := true
+	row.Drag(item.ID)
 	rb := app10().rowDrag(item.ID)
 	row.OnDragOver(func(v string, over bool) { rb.over.Set(over) })
 	row.OnDragging(func(d bool) { rb.self.Set(d) })
@@ -638,14 +643,14 @@ func (a *App) playlistRow(index int, item PlayItem) {
 			return
 		}
 		from := -1
-		for i, it := range a.Playlist {
+		for i, it := range a.playlistActive(a.PlaylistTab) {
 			if it.ID == v {
 				from = i
 				break
 			}
 		}
 		if from >= 0 && from != index {
-			a.Act.ReorderPlaylist(ListUser, from, index)
+			a.Act.ReorderPlaylist(a.PlaylistTab, from, index)
 		}
 	})
 
@@ -785,7 +790,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 			a.rowIconButton(fmt.Sprintf("pl-del-%s", item.ID), "删除", iconClose,
 				style.Hex("#999999"), playlistDeleteOpacity(rowHovered), func() {
 					if a.Act.DeletePlaylistItem != nil {
-						a.Act.DeletePlaylistItem(ListUser, item.ID)
+						a.Act.DeletePlaylistItem(a.PlaylistTab, item.ID)
 					}
 				})
 		}

@@ -94,8 +94,8 @@ func TestPartsAddAllTooltip(t *testing.T) {
 		t.Errorf("partsAddAllTip = %q", partsAddAllTip)
 	}
 	src := []byte(viewSource(t, "drawer.go"))
-	if !bytes.Contains(src, []byte(".Tooltip(partsAddAllTip)")) {
-		t.Error("「全部添加」键没接上 partsAddAllTip")
+	if !bytes.Contains(src, []byte("将全部选集添加到《%s》")) || !bytes.Contains(src, []byte(".Tooltip(tip)")) {
+		t.Error("「全部添加」键没接上当前添加目标的动态 tooltip")
 	}
 }
 

@@ -87,6 +87,12 @@ func (a *App) NotifyType(typ, message string) {
 	a.notifyToast(ui.Toast{Title: message, Type: typ})
 }
 
+// NotifyAction 弹一个带动作按钮的 toast（例如「更改」「去播放」）。动作型
+// 提示留得更久（6s），否则还没看清按钮就消失了。
+func (a *App) NotifyAction(typ, message, action string, fn func()) {
+	a.notifyToast(ui.Toast{Title: message, Type: typ, Action: action, OnAction: fn, Timeout: 6 * time.Second})
+}
+
 func (a *App) notifyToast(t ui.Toast) {
 	if t.Title == "" {
 		return

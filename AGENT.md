@@ -2,6 +2,15 @@
 
 > 面向 AI 代理（Hermes / pi / Codex 等）的项目内记忆。项目相关的事实、教训、流程都记这里，不要记到代理的个人记忆里。
 
+## 开发准则：模块与文件划分（长期有效，用户明确要求）
+
+- **新功能按职责拆文件，不许全堆进已有大文件**（`main.go` / `state.go` / `modal.go` / `playlist.go` 等）。一个文件只负责一个清晰主题；已有大文件只放必要的接线和状态字段。
+- **纯逻辑 / 数据格式 / 文件与平台差异**优先抽成独立 `internal/<feature>` 包（例如导入导出放 `internal/playlistio`：格式解析 `format.go`、文件读写 `file.go`、下载目录 `downloads.go`）。
+- **平台差异用 `_windows.go` / `_darwin.go` / `_linux.go` / `_other.go` + build tag 分文件**，公共流程只写一份，不要在业务函数里堆 `if runtime.GOOS == ...`（除非只是极短的显示差异，且沿用现有 `viewGOOS` 测试桩模式）。
+- **视图渲染**放 `internal/view/<feature>_*.go`，**控制器与系统能力装配**放根包 `<feature>*.go`；不要把文件对话框 / 文件系统操作写进 `view` 包。
+- **可测试的判据、状态转换、选择/反选逻辑抽纯函数**，与界面渲染分开；同目录写测试。跨平台文件系统行为（路径、目录解析、非法字符、大小上限、BOM 等）也拆出来单测。
+- 新增交互弹窗优先复用现有 `Modal` / `ui.DialogBase` / `PopoverBase` 机制，把内容画成独立文件并只把 `Modal` 接线放进 `modal.go`。
+
 ## 项目现状（2026-10 起：纯 mygo 原生版）
 
 - **依赖 mygo main + `bili-fm-patches`**（`app/go.mod` 的 replace 固定 fork 伪版本；

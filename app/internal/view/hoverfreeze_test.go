@@ -89,8 +89,8 @@ func TestScrollHoldFreezesPlaylistRowHover(t *testing.T) {
 	for i := range items {
 		items[i] = PlayItem{ID: string(rune('a'+i%26)) + string(rune('0'+i/26)), Title: "T", Part: "P"}
 	}
-	a.Playlist = items
-	a.PlaylistTab = ListUser
+	testDefaultPlaylist(a).Items = items
+	a.PlaylistTab = DefaultPlaylistID
 	a.Drawer = DrawerPlaylist
 	tt := hoverProbe(t, a)
 	tt.MoveTo(ui.Point{X: 400, Y: 300})

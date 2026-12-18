@@ -628,7 +628,7 @@ func (a *App) emptyInfo() {
 	// 引导按手头的内容取：播放列表里有歌时把「从播放列表继续」也算进去，
 	// 那是最省事的一条路（工具条就在下面）。
 	hint := "搜索关键词，或把 B 站视频链接粘贴到上面的搜索框。"
-	if len(a.Playlist) > 0 {
+	if a.playlistsHaveItems() {
 		hint = "搜索关键词、粘贴 B 站链接，或从下方播放列表继续。"
 	}
 	// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#475569"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -1124,16 +1124,11 @@ func (a *App) contextDock() {
 		a.inkButton("dock-parts", "选集", iconList, iconOpticalSize, partsInk, bvid == "", a.openParts)
 		// 合集：还没选过合集时禁用。
 		a.iconButton("dock-series", "合集", iconSeries, iconOpticalSize, a.SeriesID == 0, a.openSeries)
-		// 播放列表：带数量角标（>99 显示 99+），播放中按来源变蓝/紫。
-		// 图标染色用 inkButton —— 原版是
-		// fill={isPlaylistMode ? (series ? 紫 : 蓝) : 灰}，之前这里算出了 ink
-		// 却用 iconButton 丢掉了（`_ = ink`），播放列表在播时图标一直是灰的。
+		// 播放列表：带数量角标（>99 显示 99+），播放列表模式时图标变蓝。
+		// 多列表统一后不再按「合集来源」染紫。
 		plistInk := style.Color{}
 		if a.PlayingPlaylist != "" {
 			plistInk = t.Blue
-			if a.PlayingPlaylist == ListSeries {
-				plistInk = style.Hex("#a855f7") // 合集来源是紫色（原版）
-			}
 		}
 		// 角标是**这颗按钮的子元素**（原版：`<span class="nav-badge">` 就写在
 		// `<button class="nav-icon-btn">` 里，`.nav-icon-btn .nav-badge` 把它压到
@@ -1178,12 +1173,16 @@ func (a *App) playlistBadge() {
 	badge.PassThrough(true)
 }
 
-// playlistBadgeCount 是播放列表按钮角标要显示的条数（当前播放的来源）。
+// playlistBadgeCount 是播放列表按钮角标要显示的条数：正在从某个播放列表
+// 播放时显示那个列表的条数，否则显示抽屉当前查看的列表条数。
 func (a *App) playlistBadgeCount() int {
-	if a.PlayingPlaylist == ListSeries {
-		return len(a.SeriesPlaylist)
+	if p := a.PlaylistByID(a.PlayingPlaylist); p != nil {
+		return len(p.Items)
 	}
-	return len(a.Playlist)
+	if p := a.selectedPlaylist(); p != nil {
+		return len(p.Items)
+	}
+	return 0
 }
 
 // playlistBadgeText 把条数变成角标文案（>99 显示 99+）。
@@ -1195,12 +1194,9 @@ func (a *App) playlistBadgeText() string {
 	return fmt.Sprint(n)
 }
 
-// playlistBadgeInk 是角标底色：只有「正在放合集」时是紫色，其余（含不在播放
-// 列表模式）都是原版 .nav-badge 的玫红 rgba(225,29,72,.72)，不是蓝色。
+// playlistBadgeInk 是角标底色：统一后的播放列表都用原版 .nav-badge 的玫红
+// rgba(225,29,72,.72)，不再区分「合集来源紫」。
 func (a *App) playlistBadgeInk() style.Color {
-	if a.PlayingPlaylist == ListSeries {
-		return style.Hex("#a855f7")
-	}
 	return a.Theme.Rose.Alpha(0.72)
 }
 
@@ -1245,14 +1241,6 @@ func (a *App) openParts() {
 	if a.Act.OpenParts != nil {
 		a.Act.OpenParts(*a.Track)
 	}
-}
-
-// playlistActive 返回当前播放列表抽屉 tab 对应的记录。
-func (a *App) playlistActive(tab string) []PlayItem {
-	if tab == ListSeries {
-		return a.SeriesPlaylist
-	}
-	return a.Playlist
 }
 
 // openDanmaku 打开弹幕抽屉；弹幕数据由上层拉取。

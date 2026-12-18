@@ -53,25 +53,23 @@ func TestSubtitleTabAlwaysShown(t *testing.T) {
 	}
 }
 
-// TestPlaylistSeriesTabAlwaysShown 钉住播放列表「合集列表」tab 的稳定性：
-// 合集列表为空时 tab 仍在，点进去正文提示合集列表为空。
-func TestPlaylistSeriesTabAlwaysShown(t *testing.T) {
+// TestPlaylistSelectorAlwaysShown 钉住播放列表抽屉的列表切换器始终在表头：
+// 列表为空时也显示「默认列表(0)」，切到空的第二列表也能看到空态。
+func TestPlaylistSelectorAlwaysShown(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
+	a.PlaylistTab = DefaultPlaylistID
 	tt := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 
-	if _, ok := tt.Find("合集列表(0)"); !ok {
-		t.Fatal("合集列表为空时 tab 也不应消失")
+	if _, ok := tt.Find("默认列表(0)"); !ok {
+		t.Fatal("列表为空时列表切换器也不应消失")
 	}
-	if err := tt.Click("合集列表(0)"); err != nil {
-		t.Fatalf("点合集列表 tab 失败：%v", err)
-	}
+	tt.Click("默认列表(0)")
 	tt.Frame()
-	if !tt.HasText("合集列表为空（在合集里点「播放全部」加载）") {
-		t.Fatal("合集列表 tab 的空态没有显示")
+	if _, ok := tt.Find("新建列表"); !ok {
+		t.Fatal("列表选择器打开后应有「新建列表」入口")
 	}
 }

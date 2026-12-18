@@ -831,9 +831,9 @@ func TestDrawerCloseButtonSharesHeaderMaterial(t *testing.T) {
 				tol = 6
 			}
 			a := headerApp(mode)
-			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
+			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
 			a.Index = 0
-			a.Playlist = []PlayItem{{ID: "a", Title: "午后音乐会"}}
+			testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Title: "午后音乐会"}}
 			tst := headerProbe(t, a)
 			restClose := headerRender(t, tst, "关闭", "rest")
 			restLocate := headerRender(t, tst, "定位到当前播放的记录", "rest")

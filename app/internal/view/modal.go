@@ -155,6 +155,11 @@ func (a *App) modal() {
 			switch m.Kind {
 			case "login":
 				a.modalLogin(m, t)
+			case "playlistio":
+				a.modalPlaylistIO(m, panel, t)
+				if t.Mode != "dark" {
+					dialogSheen()
+				}
 			default:
 				a.modalMessage(m, t)
 				// ::after 光泽层是伪元素，天然画在内容之上。
