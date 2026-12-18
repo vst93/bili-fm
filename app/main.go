@@ -132,6 +132,12 @@ type controller struct {
 	// lastSponsorToast 是「已跳过恰饭片段」toast 的频控时间点。
 	lastSponsorToast time.Time
 
+	// audioRecoverGen 是「暂停 / 挂起后断流 → 自动重取播放地址并续播」的
+	// 代号：新起播、打开视频窗、退出都会递增它，旧的恢复 goroutine 据此
+	// 立即作废（见 playback_recovery.go）。用原子量因为恢复 goroutine 与
+	// 界面线程都会读写。
+	audioRecoverGen atomic.Int64
+
 	// danmakuReqID / danmakuInflightCid 是弹幕拉取的请求代号与在途 cid：
 	// 起播预取与打开抽屉可能交错，用它们保证只有最新一次的结果落地、同一条
 	// 视频的重复请求才挡（见 startDanmakuFetch）。
@@ -1075,13 +1081,10 @@ func (c *controller) wirePlayer() {
 	c.mp.OnError(func(err error) {
 		log.Printf("播放错误: %v", err)
 		c.app.Update(func() {
-			c.app.Playing = false
-			c.app.Buffering = false
-			c.app.Waiting = false
-			// 原版 <audio> 的 error 事件会弹一条 toast（player.tsx 的 onError）。
-			// 此前原生版只写日志：用户看到的就是「放着放着停了」，进度条不动、
-			// 也没有任何提示，只能自己去翻日志。
-			c.app.NotifyType("error", audioErrorMessage(err))
+			// 先走恢复逻辑：暂停/挂起后签名 URL 过期导致的 403 等网络错误
+			// 会重新取播放地址并从当前位置续播；只有不可恢复或重试仍失败
+			// 才落回错误提示。
+			c.handleAudioPlaybackError(err)
 		})
 	})
 }
@@ -3473,6 +3476,9 @@ func (c *controller) startCurrent() {
 	if t == nil {
 		return
 	}
+	// 新一次起播要作废在途的「暂停后断流自动重连」，避免旧曲目的重连
+	// 把新曲目顶掉（旧重连 goroutine 用 audioRecoverGen 判定 stale）。
+	c.cancelAudioRecovery()
 	// 旧视频的章节 / 字幕 / 热力 / 桌面字幕文本先清空；新视频的数据在 cid
 	// 确定后异步加载，慢响应不会落到新曲目上。
 	c.clearPlaybackExtras()
@@ -3590,7 +3596,7 @@ func (c *controller) startCurrent() {
 		// 曲目信息在第一次真正 Play 之前回填：章节 / 字幕 / 热力 / 观看人数
 		// 都要用新的 cid，且它们的请求闭包必须在同一个主线程更新里发出。
 		announced := false
-		play := func(url string) error {
+		play := func(url string, refresh audioURLRefresh) error {
 			if !announced {
 				announced = true
 				c.app.Update(func() {
@@ -3613,7 +3619,7 @@ func (c *controller) startCurrent() {
 					return media.ErrSuperseded
 				}
 			}
-			return c.mp.Play(url, audioHeaders)
+			return c.mp.PlayWithRefresh(url, audioHeaders, refresh)
 		}
 		res := startAudioSource(int(playAid), int(cid),
 			func(aid, cid int) bilibili.PlayURLInfo { return c.bl.GetDashAudioByCid(aid, cid) },
@@ -3682,6 +3688,13 @@ func (c *controller) startCurrent() {
 			c.app.Status = ""
 			c.syncMediaTrack()
 			c.normalizeChapterEnds()
+			// 起播刚返回就断流（例如恢复瞬间网络尚未就绪 / 地址立即失效）：
+			// OnError 可能在 Buffering 还没清掉时到达而被忽略，这里补一次
+			// 当前引擎错误检查，交给统一的恢复逻辑，不把界面停在坏流水线上。
+			if err := c.mp.Err(); err != nil {
+				c.handleAudioPlaybackError(err)
+				return
+			}
 			// 起播期间用户请求过的跳转，现在执行（safeSeek 的排队语义）。
 			if c.app.HasPendingSeek {
 				c.app.HasPendingSeek = false
@@ -3812,6 +3825,16 @@ func (c *controller) togglePlay() {
 	// 旧/空的 oto player（旧实现会把「起播中」误变成「已暂停」）。初始化
 	// 的排队 seek 也不受影响（c.seek 只看 Buffering）。
 	if c.app.Buffering {
+		return
+	}
+	// 流水线已因网络/地址过期而终止：此刻对错误流水线 Resume（或按末尾
+	// 判 Replay）都不可能出声。按当前断点重新取播放地址、重建流水线继续。
+	if err := c.mp.Err(); err != nil {
+		if isRecoverableAudioError(err) {
+			c.startAudioRecovery(c.audioRecoveryPosition(), c.app.PlaybackRequestID, err)
+		} else {
+			c.failAudioPlayback(err)
+		}
 		return
 	}
 	// 主音频引擎自然播完后 oto 已经 EOF：直接 Resume 会被 oto 的 mux 拒绝
@@ -4537,6 +4560,9 @@ func (c *controller) wireVideo() {
 }
 
 func (c *controller) openVideo() {
+	// 打开视频窗要占住输出：先作废音频的自动重连，避免重连回来的音频
+	// 在视频播放中突然出声。
+	c.cancelAudioRecovery()
 	t := c.app.Current()
 	if t == nil || t.Cid == 0 {
 		c.app.NotifyType("warning", "请先选择一个视频")

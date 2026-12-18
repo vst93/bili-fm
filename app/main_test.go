@@ -1342,10 +1342,21 @@ func TestAudioErrorReportingWired(t *testing.T) {
 		t.Fatalf("读 main.go 失败：%v", err)
 	}
 
-	// ① 运行中出错（wirePlayer 的 OnError 回调）：块内必须有分类文案的 toast。
+	// ① 运行中出错（wirePlayer 的 OnError 回调）：先交给恢复逻辑；最终失败
+	// 的提示（audioErrorMessage）在 playback_recovery.go 里，必须仍存在。
 	onErr := sourceBlock(t, src, "c.mp.OnError(func(err error) {")
-	if !strings.Contains(onErr, `NotifyType("error", audioErrorMessage(err))`) {
-		t.Errorf("OnError 块内没有 audioErrorMessage 的 toast（运行中出错会是静默的）：\n%s", onErr)
+	if !strings.Contains(onErr, "c.handleAudioPlaybackError(err)") {
+		t.Errorf("OnError 块内没有走 handleAudioPlaybackError（运行中出错没有恢复/提示）：\n%s", onErr)
+	}
+	rec, err := os.ReadFile("playback_recovery.go")
+	if err != nil {
+		t.Fatalf("读 playback_recovery.go 失败：%v", err)
+	}
+	if !strings.Contains(string(rec), `NotifyType("error", audioErrorMessage(`) {
+		t.Error("playback_recovery.go 里找不到最终失败的 audioErrorMessage 提示")
+	}
+	if !strings.Contains(string(rec), "PlayWithRefresh(") {
+		t.Error("playback_recovery.go 没接上带地址刷新的 PlayWithRefresh")
 	}
 
 	// ② 起播失败：同样走分类文案，而不是把 Go 的错误串直接贴给用户。
@@ -1381,8 +1392,8 @@ func TestAudioErrorReportingWired(t *testing.T) {
 	if !strings.Contains(current, "GetUrlByCid(") {
 		t.Error("startCurrent 没有保留合流 MP4 回退")
 	}
-	if !strings.Contains(current, "c.mp.Play(url, audioHeaders)") {
-		t.Error("startCurrent 的播放没有经过 Play 回调")
+	if !strings.Contains(current, "c.mp.PlayWithRefresh(url, audioHeaders, refresh)") {
+		t.Error("startCurrent 的播放没有经过带地址刷新的 Play 回调")
 	}
 	if !strings.Contains(current, "stale") {
 		t.Error("startCurrent 的音轨选择没有复查 stale")

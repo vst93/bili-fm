@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,8 +25,13 @@ import (
 // 还没来」的卡顿。现在每取到一块就顺手把紧随其后的那块在后台抓下来，读到块尾
 // 时直接换上；网络抖动只影响「再下一块」，被 5 秒的解码水位吸收。
 type remoteFile struct {
-	client    *http.Client
+	client *http.Client
+	// url 可能在播放途中过期：refresh 回调用于重新取同一资源的签名地址，
+	// urlMu 保护浏览器 goroutine 与后台预取同时读到一致的新 URL。
+	urlMu     sync.RWMutex
 	url       string
+	refresh   func() (string, error)
+	refreshMu sync.Mutex
 	headers   map[string]string
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -67,6 +73,75 @@ const remoteChunk = 512 << 10
 // remoteChunkRetries 是同步/预取取块遇到网络错误或 5xx 时的重试次数
 // （不含首次）。CDN 抖动是常态，一次失败就整首报错太脆。
 const remoteChunkRetries = 2
+
+// remoteChunkRefreshLimit 是单次取块遇到 403/404/410 时最多换几次新
+// 签名地址。B 站 CDN 的 playurl 地址有时效（长时间暂停 / 系统挂起后
+// 恢复，旧链接再取后续 Range 就 403）；换新地址成功应当继续读同一份
+// 流，而不是让解码流水线永久出错。限制次数防止刷新回调自身返回旧地址
+// 时死循环。
+const remoteChunkRefreshLimit = 2
+
+// errNoURLRefresh 表示这个 remoteFile 没有配置刷新回调（例如探针 / 测试）。
+var errNoURLRefresh = errors.New("media: 没有可用的播放地址刷新器")
+
+// currentURL 读取当前签名地址（fetchChunkOnce 与刷新回调可能并发）。
+func (f *remoteFile) currentURL() string {
+	f.urlMu.RLock()
+	u := f.url
+	f.urlMu.RUnlock()
+	return u
+}
+
+// setRefresh 配置「重新获取同一资源地址」的回调。Player.PlayWithRefresh
+// 在开始建流水线之前调用；其它调用方（blprobe）可不配。
+func (f *remoteFile) setRefresh(fn func() (string, error)) {
+	f.urlMu.Lock()
+	f.refresh = fn
+	f.urlMu.Unlock()
+}
+
+// refreshURLIf 在 usedURL 收到过期类状态（401/403/404/410）时向回调要
+// 新地址。多个并发取块同时撞 403 时只让第一个真正调用回调，其余复用
+// 已经换好的地址；refreshMu 串行化刷新，urlMu 只保护字段读写，刷新回调
+// 本身在锁外执行（它可能发一次 playurl HTTP 请求，不能阻塞读 URL）。
+func (f *remoteFile) refreshURLIf(usedURL string) (string, error) {
+	f.refreshMu.Lock()
+	defer f.refreshMu.Unlock()
+	if cur := f.currentURL(); cur != "" && cur != usedURL {
+		return cur, nil
+	}
+	f.urlMu.RLock()
+	fn := f.refresh
+	f.urlMu.RUnlock()
+	if fn == nil {
+		return "", errNoURLRefresh
+	}
+	next, err := fn()
+	if err != nil {
+		return "", err
+	}
+	if err := f.ctx.Err(); err != nil {
+		return "", err
+	}
+	next = strings.TrimSpace(next)
+	if next == "" {
+		return "", errors.New("media: 刷新后的播放地址为空")
+	}
+	f.urlMu.Lock()
+	f.url = next
+	f.urlMu.Unlock()
+	return next, nil
+}
+
+// isExpiredStatus 报告上游状态码是否属于「签名播放地址过期 / 资源已换位置」。
+// 这类状态码重试旧 URL 没有意义，但重新取一次 playurl 地址后通常能继续。
+func isExpiredStatus(code int) bool {
+	switch code {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return true
+	}
+	return false
+}
 
 // newRemoteFile 先发一个 Range: bytes=0-0 探出总长度与是否支持 Range。
 func newRemoteFile(url string, headers map[string]string) (*remoteFile, error) {
@@ -212,34 +287,59 @@ func (f *remoteFile) Read(p []byte) (int, error) {
 
 // fetchChunk 从 start 起抓一块（带重试）。不碰 f 的锁，供同步取块与
 // 后台预取共用。
+//
+// 遇到签名地址过期（401/403/404/410）先调用 refresh 换新地址再重试同一块；
+// 其它网络错误 / 5xx / 429 按原节奏重试。刷新失败也保留最后一次错误给上层，
+// 由上层决定是否做完整流水线重连。
 func (f *remoteFile) fetchChunk(start int64) ([]byte, error) {
 	var lastErr error
-	for attempt := 0; attempt <= remoteChunkRetries; attempt++ {
-		if f.ctx.Err() != nil {
-			return nil, f.ctx.Err()
-		}
+	refreshes := 0
+	for attempt := 0; attempt <= remoteChunkRetries; {
 		if attempt > 0 {
-			// 150ms、400ms：给 CDN 一点恢复时间，又不至于把就绪队列拖穿。
-			time.Sleep(time.Duration(150*(1<<uint(attempt-1))) * time.Millisecond)
+			if !sleepCtx(f.ctx, time.Duration(150*(1<<uint(attempt-1)))*time.Millisecond) {
+				return nil, f.ctx.Err()
+			}
 		}
-		data, retry, err := f.fetchChunkOnce(start)
+		if err := f.ctx.Err(); err != nil {
+			return nil, err
+		}
+		data, retry, expired, usedURL, err := f.fetchChunkOnce(start)
 		if err == nil {
 			return data, nil
 		}
 		lastErr = err
-		if !retry {
-			return nil, err
+		if expired {
+			if refreshes >= remoteChunkRefreshLimit {
+				return nil, lastErr
+			}
+			if next, rerr := f.refreshURLIf(usedURL); rerr == nil && next != "" {
+				refreshes++
+				// 新地址不消耗普通网络重试次数，立即再试同一块。
+				continue
+			} else if rerr != nil {
+				if ctxErr := f.ctx.Err(); ctxErr != nil {
+					return nil, ctxErr
+				}
+				lastErr = WrapKind(KindNetwork, fmt.Errorf("media: 刷新过期播放地址失败: %w", rerr))
+				retry = true
+			}
 		}
+		if !retry || attempt == remoteChunkRetries {
+			return nil, lastErr
+		}
+		attempt++
 	}
 	return nil, lastErr
 }
 
-// fetchChunkOnce 发一次 Range 请求。retry 表示这个错误值得重试
-// （网络错误 / 5xx / 429）；4xx（链接过期 403、404）重试没有意义。
-func (f *remoteFile) fetchChunkOnce(start int64) (data []byte, retry bool, err error) {
-	req, err := http.NewRequestWithContext(f.ctx, "GET", f.url, nil)
+// fetchChunkOnce 发一次 Range 请求。返回的 retry 表示这个错误值得重试
+// （网络错误 / 5xx / 429 / 过期状态），expired 表示需要先刷新签名地址；
+// usedURL 供刷新判重（并发请求可能已经换过地址）。
+func (f *remoteFile) fetchChunkOnce(start int64) (data []byte, retry, expired bool, usedURL string, err error) {
+	usedURL = f.currentURL()
+	req, err := http.NewRequestWithContext(f.ctx, "GET", usedURL, nil)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, usedURL, err
 	}
 	for k, v := range f.headers {
 		req.Header.Set(k, v)
@@ -257,19 +357,35 @@ func (f *remoteFile) fetchChunkOnce(start int64) (data []byte, retry bool, err e
 	}
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, true, WrapKind(KindNetwork, err)
+		return nil, true, false, usedURL, WrapKind(KindNetwork, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
-		retry := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests ||
+		expired := isExpiredStatus(resp.StatusCode)
+		retry := expired || resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests ||
 			resp.StatusCode == http.StatusRequestTimeout
-		return nil, retry, WrapKind(KindNetwork, fmt.Errorf("media: 取块失败，上游返回 %d", resp.StatusCode))
+		return nil, retry, expired, usedURL, WrapKind(KindNetwork, fmt.Errorf("media: 取块失败，上游返回 %d", resp.StatusCode))
 	}
 	data, err = io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, true, WrapKind(KindNetwork, err)
+		return nil, true, false, usedURL, WrapKind(KindNetwork, err)
 	}
-	return data, false, nil
+	return data, false, false, usedURL, nil
+}
+
+// sleepCtx 等 d 或 ctx 取消；取消返回 false（调用方立即退出，不再发请求）。
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
 
 // fillLocked 从 f.pos 起取一块：优先用后台预取好的那块（不产生同步等待），
