@@ -323,6 +323,16 @@ func (a *App) playlistDeleteConfirmRow(p Playlist) {
 		ok.OnClick(func() {
 			id := p.ID
 			a.PlaylistPickerConfirm = ""
+			// 清掉指向这个列表的输入暂态（正在重命名它时被删掉，输入行不能
+			// 继续挂着一个不存在的 ID；move 模式来源被删同理）。
+			if a.PlaylistPickerRenameID == id {
+				a.PlaylistPickerInputMode = ""
+				a.PlaylistPickerRenameID = ""
+			}
+			if a.PlaylistPickerFrom == id {
+				a.PlaylistPickerFrom = ""
+				a.PlaylistPickerItem = ""
+			}
 			if a.Act.DeletePlaylist != nil {
 				a.Act.DeletePlaylist(id)
 			}

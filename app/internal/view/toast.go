@@ -81,12 +81,16 @@ func toastFillStops(tint s.Color) (s.Color, s.Color) {
 func (a *App) toastViewport() {
 	ui.ToastViewportBase(func(viewport ui.Element) {
 		// 原版 toast 在右上角（fixed top-4 right-4），彼此 gap 8。
-		// 注意 viewport 由框架固定成 Absolute().Left(0).Top(0).Right(0).Bottom(0)
-		// 的全窗容器（Justify(End) 即贴底），所以不能靠 Top/Right 改位置——
-		// 要用主轴/交叉轴对齐把它挪到顶部靠右。
-		// 1.0 的 viewport 不再是框架强制全窗：自己铺成全窗，Algin/Justify
-		// 才能把它摆到右上角（0.11 由框架固定成四边贴 0 的 Absolute 容器）。
-		viewport.Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Justify(s.Start), s.Align(s.End), s.Padding(16), s.Gap(8))
+		//
+		// 注意这里**不能**铺成 Left(0)/Top(0)/Right(0)/Bottom(0) 的全窗容器：
+		// 框架给 viewport 那一层 Column 挂了 OnHover（用于「指针在 toast 上
+		// 时暂停倒计时」），而 OnHover 会让元素带 flagHovers、参与命中测试。
+		// 全窗 viewport 就会把整个窗口的点击全部吃掉——表现是弹过一条 toast
+		// 之后页面所有按钮/抽屉/选择器都点不动，而且指针永远在 viewport 内，
+		// 倒计时永远暂停，toast 也不消失，整页像卡死一样。
+		// 只按内容尺寸贴在右上角（Top/Right + Padding），hover 命中区就只
+		// 覆盖 toast 本身，不遮挡下面的界面。
+		viewport.Style(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Align(s.End), s.Padding(16), s.Gap(8))
 	}, func(p ui.ToastParts) {
 		t := p.Toast
 		{

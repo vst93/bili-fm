@@ -2,6 +2,7 @@ package view
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -176,4 +177,79 @@ func TestPlaylistHeaderControlsFitNarrowWindow(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestDeleteSelectedListKeepsPageResponsive 复现用户反馈：在列表选择器里
+// 删除当前选中的列表后，页面不能卡住——选择器应回到剩余列表、可以继续操作
+// （如点「新建列表」），且删除成功的 toast 不能吞掉点击。
+func TestDeleteSelectedListKeepsPageResponsive(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.LoggedIn = true
+	setTestPlaylist(a, []PlayItem{{ID: "u1", Part: "默认内容", Title: "T"}})
+	addTestPlaylist(a, "pl-2", "通勤", []PlayItem{{ID: "c1", Part: "通勤内容", Title: "T"}})
+	a.Drawer = DrawerPlaylist
+	a.Act.SelectPlaylist = func(id string) { a.PlaylistTab = id }
+	a.Act.DeletePlaylist = func(id string) {
+		for i := range a.Playlists {
+			if a.Playlists[i].ID == id {
+				a.Playlists = append(a.Playlists[:i], a.Playlists[i+1:]...)
+				break
+			}
+		}
+		if a.PlaylistTab == id {
+			a.PlaylistTab = a.Playlists[0].ID
+		}
+		if a.PlaylistAddTarget == id {
+			a.PlaylistAddTarget = a.Playlists[0].ID
+		}
+		a.NotifyType("success", "已删除播放列表《通勤》")
+	}
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
+
+	// 切到第二个列表。
+	if err := tt.Click("默认列表(1)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("通勤(1)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("通勤内容") {
+		t.Fatal("没有切到通勤列表")
+	}
+	// 打开选择器，删除当前选中的列表。
+	if err := tt.Click("通勤(1)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("删除通勤"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("删除"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.Playlists) != 1 || a.PlaylistTab != DefaultPlaylistID {
+		t.Fatalf("删除后应回退到默认列表：lists=%d tab=%q", len(a.Playlists), a.PlaylistTab)
+	}
+	if !tt.HasText("默认内容") {
+		t.Fatal("删除后抽屉没有显示回退列表的内容")
+	}
+	// 页面仍可操作：选择器里的「新建列表」必须能点到（之前被 toast 层吞掉）。
+	if err := tt.Click("新建列表"); err != nil {
+		t.Fatalf("删除列表后页面卡住，点不到「新建列表」：%v", err)
+	}
+	tt.Frame()
+	if a.PlaylistPickerInputMode != "create" {
+		t.Fatalf("点「新建列表」后没进入输入态：%q", a.PlaylistPickerInputMode)
+	}
+	// toast 也不能永远卡住。
+	tt.Advance(5 * time.Second)
+	tt.Frame()
+	if tt.HasText("已删除播放列表《通勤》") {
+		t.Fatal("删除后的 toast 没有自动消失")
+	}
 }
