@@ -724,7 +724,7 @@ func hashSubtitleTracks(ts []SubtitleTrack) uint64 {
 // hashDrawerList 把当前抽屉列表的状态与卡片内容混进 key。虚拟列表只建可见
 // 行，但卡片数据量不大（上限 retention 后几百张），整份 hash 只用来判断
 // 「列表变没变」。
-func (a *App) hashDrawerList(h *hasher, l *List, winW float32) {
+func (a *App) hashDrawerList(h *hasher, l *List, winW float32, skipGridScroll bool) {
 	if l == nil {
 		h.u64(0)
 		return
@@ -740,7 +740,9 @@ func (a *App) hashDrawerList(h *hasher, l *List, winW float32) {
 	h.b(l.LoadErr)
 	h.i(l.Trimmed)
 	hashScrollState(h, l.Scroll)
-	hashScrollState(h, l.GridScroll)
+	if !skipGridScroll {
+		hashScrollState(h, l.GridScroll)
+	}
 	hashScrollState(h, l.RowsScroll)
 	h.i(len(l.Cards))
 	for i := range l.Cards {
@@ -979,7 +981,7 @@ func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 		dk = a.drawerShown
 	}
 	l := a.peekList(dk)
-	a.hashDrawerList(h, l, sz.Width)
+	a.hashDrawerList(h, l, sz.Width, a.usesCardGrid())
 
 	// 选集 / 播放列表 tab 的可见封面就绪状态。
 	if a.Drawer == DrawerParts || a.Drawer == DrawerPlaylist || a.drawerShown == DrawerParts || a.drawerShown == DrawerPlaylist {

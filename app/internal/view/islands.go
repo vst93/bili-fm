@@ -84,6 +84,7 @@ type shellRuntime struct {
 	themeHash uint64
 	lastPtr   ui.Point
 	ptrSeen   bool
+	root      ui.Element
 }
 
 // shellNoWin 报告是否处于无头测试语义（没有真实窗口）：与旧桥一致，视图要
@@ -148,6 +149,7 @@ func (a *App) initShellRuntime(c *ui.Context) *shellRuntime {
 		hiddenR:        c.WindowHidden(),
 		titleR:         c.TitleBar(),
 		focusR:         c.FocusEpoch(),
+		root:           c.Root(),
 		initializing:   true,
 	}
 	for id := islandID(1); id < islandCount; id++ {
@@ -626,4 +628,13 @@ func (a *App) shellForceRebuild() {
 	}
 	a.bridgeMu.Unlock()
 	a.localWake.Add(1)
+}
+
+// requestNextDrawFrame marks the root dirty so the next frame paints and runs
+// its AfterFrame hooks (scroll lock/prefetch observers) without rebuilding an
+// island. The engine's frame defer sees the dirty root and asks for the frame.
+func (a *App) requestNextDrawFrame() {
+	if rt := a.shellRT; rt != nil && rt.root.Valid() && !a.Background && !a.Hidden() {
+		rt.root.Repaint()
+	}
 }

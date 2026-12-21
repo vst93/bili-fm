@@ -1363,9 +1363,13 @@ func (a *App) drawerTitle() string {
 // 滚动（只建可见行）；其余内容不多，统一套一层 ui.Scroll。
 func (a *App) drawerBody() {
 	l := a.ListFor(a.Drawer)
-	// 「滚动时锁住上浮」的帧首闸门：默认松开，下面哪个含卡片的滚动容器
-	// 在滚，就把它按住（滚动停下当帧自动恢复，见 scrollHold）。
-	a.scrollHoldHeld = false
+	// 「滚动时锁住上浮」的帧首闸门：卡片网格的锁由 AfterFrame 观察器维护
+	// （滚动不重建正文），其余网格 / 列表在下面各自的构建里更新。
+	if a.usesCardGrid() {
+		a.scrollHoldHeld = l.liftHold.holding()
+	} else {
+		a.scrollHoldHeld = false
+	}
 	if a.Drawer == DrawerDanmaku {
 		switch a.DanmakuTab {
 		case TabDanmaku:
@@ -1382,36 +1386,10 @@ func (a *App) drawerBody() {
 		}
 		return
 	}
-	// 卡片网格：虚拟化列表自己滚，顺带负责到底翻页。
+	// 卡片网格：虚拟化列表自己滚，顺带负责到底翻页（滚动/预取/翻页由
+	// observeCardGridScroll 在布局后观察，滚动本身不重建正文）。
 	if a.usesCardGrid() {
-		// 退场时不再翻页（内容马上就看不见了）。
-		if a.listBody() && !a.drawerClosing && a.Act.LoadMore != nil {
-			first, last := l.Grid.Visible()
-			rows := a.gridRows()
-			// 离开底部（用户向上滚，last 不再覆盖末行）就重新武装。不能用
-			// ScrollState.Scrolling：它只表示 ScrollTo 动画，滚轮/惯性期间
-			// 一直是 false。封顶滑窗下总行数不变、last 始终等于 rows-1，
-			// 所以闩锁会一直按住，直到用户真的把视口移开底部。
-			// 离开底部（用户向上滚）就重新武装。另外列表整屏放得下
-			// （first==0 且最后一行已在视野）时也要继续翻页把屏幕填满：
-			// 高窗口下第一页可能只有几排，不能因为「还在底部」就停住。
-			// 用户向上滚（偏移变小）也要重新武装：封顶滑窗下总行数不变，
-			// 「末行是否还可见」在只滚一行时仍为真，光看行号会卡住闩锁。
-			y := l.GridScroll.Y()
-			// 到底时的钳位（估算最大 → 实测最大）也会让偏移变小，那不是
-			// 用户上滚：只有在最大偏移之内变小才算。
-			userUp := y < l.lastGridY-0.5 && y < l.GridScroll.MaxY()-1
-			if last < rows-1 || (first == 0 && last >= rows-1) || userUp {
-				l.autoLoadLatched = false
-			}
-			l.lastGridY = y
-			// canAutoLoadMore 还会拦住「上一次翻页失败 / 在加载中」的情况。
-			// 刚上滚的那一帧不翻页：行号仍算「在底部」，但用户已经在离开。
-			if !userUp && canAutoLoadMore(l, first, last, rows) && !l.autoLoadLatched {
-				l.autoLoadLatched = true
-				a.Act.LoadMore()
-			}
-		}
+		a.listBody()
 		return
 	}
 

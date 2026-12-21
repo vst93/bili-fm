@@ -86,26 +86,20 @@ func (a *App) holdScrollBody(l *List) {
 // （行高变化改锚点）引起的偏移变化也一并算进去。首行号左移 20 位与偏移
 // 拼成一个 float64：偏移精度不受首行大小影响（float32 会在长列表里丢掉
 // 个位数的慢速滚动）。
-func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState, shown bool) {
+func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState, shown bool) (locked, needFrame bool) {
 	if !scrollHoldEnabled {
-		// 关锁后要显式清掉：锁标志是上一帧留下的，不清就会一直把卡片的
-		// lift 动画按「锁住」处理（对照基线要求每帧都重建）。
-		a.scrollHoldHeld = false
-		return
+		return false, false
 	}
 	offset := float64(0)
 	if shown && st != nil {
 		first, _ := st.Visible()
 		offset = float64(first)*1048576 + float64(sc.Y())
 	}
-	locked, needFrame := hold.observe(offset, shown)
+	locked, needFrame = hold.observe(offset, shown)
 	if sc.Scrolling() {
 		locked, needFrame = true, true
 	}
-	if needFrame {
-		a.markFramePending()
-	}
-	a.scrollHoldHeld = a.scrollHoldHeld || locked
+	return locked, needFrame
 }
 
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
@@ -199,12 +193,66 @@ func (a *App) cardGrid(l *List) {
 	})
 	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(8), style.Padding(8, 24)).Key(scrollKey("grid", l)).TrackScroll(l.GridScroll)
 	a.anchorAfterHeadTrim(st, list, l, cols)
-	a.prefetchCardCovers(st, &l.prefetch, cards, cols)
-	a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
 	st.observe(list)
 	// 卡片网格靠「滚到底自动翻页」，用户得能看出还剩多少 —— 框架的滚动条
 	// 默认只在悬停时出现，翻页时拇指一闪一闪看不出位置。
 	list.KeepScrollbars(true)
+}
+
+// observeCardGridScroll 在布局后观察卡片网格的滚动锁、封面预取窗口与到底
+// 自动翻页：这些东西不必重建正文岛（虚拟列表自己滚/画），只在滚动锁翻转、
+// 预取窗口还没稳定或要再走一帧时告诉调用方请求下一帧。
+func (a *App) observeCardGridScroll() (needFrame bool) {
+	if a.Background || a.Hidden() {
+		return false
+	}
+	if a.Drawer == "" && a.drawerShown == "" {
+		return false
+	}
+	if !a.usesCardGrid() {
+		return false
+	}
+	dk := a.Drawer
+	if dk == "" {
+		dk = a.drawerShown
+	}
+	l := a.peekList(dk)
+	if l == nil || l.Grid == nil || l.GridScroll == nil || len(l.Cards) == 0 {
+		return false
+	}
+	st := l.Grid
+	sc := l.GridScroll
+	locked, need := a.holdListScroll(&l.liftHold, st, sc, true)
+	if need {
+		needFrame = true
+	}
+	changed := locked != a.scrollHoldHeld
+	a.scrollHoldHeld = locked
+	if changed {
+		a.shellQueueLocal(islandDrawerBody)
+		needFrame = true
+	}
+	cols := gridColsFor(windowWidth())
+	if a.prefetchCardCovers(st, &l.prefetch, l.Cards, cols) {
+		needFrame = true
+	}
+	// 到底自动翻页：与旧正文构建里的判定同一套（离开底部 / 封顶滑窗下
+	// 用户上滚都会松开闩锁）。
+	if !a.drawerClosing && a.Act.LoadMore != nil {
+		first, last := st.Visible()
+		rows := (len(l.Cards) + cols - 1) / cols
+		y := sc.Y()
+		userUp := y < l.lastGridY-0.5 && y < sc.MaxY()-1
+		if last < rows-1 || (first == 0 && last >= rows-1) || userUp {
+			l.autoLoadLatched = false
+		}
+		l.lastGridY = y
+		if !userUp && canAutoLoadMore(l, first, last, rows) && !l.autoLoadLatched {
+			l.autoLoadLatched = true
+			a.Act.LoadMore()
+		}
+	}
+	return needFrame || changed
 }
 
 // canAutoLoadMore 报告卡片网格这一帧该不该自动翻页：有更多、不在加载中、
@@ -278,15 +326,15 @@ const initialCardRows = 6
 //
 // 可见行先 Touch 再 Bitmap：抓取队列优先服务当前可见的图，滚动时新可见的
 // 卡片不会被先到的屏外预取插队（原版浏览器 loading=lazy 的可见优先语义）。
-func (a *App) prefetchCardCovers(st *listState, gate *prefetchGate, cards []Card, cols int) {
-	a.prefetchWindowCovers(st, gate, len(cards), cols,
+func (a *App) prefetchCardCovers(st *listState, gate *prefetchGate, cards []Card, cols int) (needFrame bool) {
+	return a.prefetchWindowCovers(st, gate, len(cards), cols,
 		func(i int) string { return cards[i].Cover })
 }
 
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // prefetchPartCovers 是选集网格版的封面预取（同一套窗口，封面地址走 partCover）。
-func (a *App) prefetchPartCovers(st *listState, gate *prefetchGate, parts []Part, cols int) {
-	a.prefetchWindowCovers(st, gate, len(parts), cols,
+func (a *App) prefetchPartCovers(st *listState, gate *prefetchGate, parts []Part, cols int) (needFrame bool) {
+	return a.prefetchWindowCovers(st, gate, len(parts), cols,
 		func(i int) string { return a.partCover(parts[i]) })
 }
 
@@ -300,7 +348,7 @@ func (a *App) prefetchPartCovers(st *listState, gate *prefetchGate, parts []Part
 // 不把途经的每一屏都排进抓取队列（慢网下这些请求会把可见图堵在 16 个并发
 // 名额后面，滚停后才一张张回来，表现为「图片疯狂闪动加载」）。gate 为 nil
 // 是给单测直接调用预取算法的路径（不做节流）。
-func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols int, cover func(int) string) {
+func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols int, cover func(int) string) (needFrame bool) {
 	// 1.0：这里不再需要窗口上下文（请求下一帧改由 OnFrame 的每帧重建承担），
 	// 因此单测可以直接调用这套算法。
 	first, last := prefetchWindow(st, n, cols)
@@ -314,7 +362,7 @@ func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols in
 	}
 	stable := gate == nil || gate.stable(first, last)
 	if !stable {
-		a.markFramePending()
+		needFrame = true
 	}
 	if stable {
 		for i := first; i < last; i++ {
@@ -329,6 +377,7 @@ func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols in
 	} else {
 		a.cancelRange(n, prevFirst, prevLast, first, last, cover)
 	}
+	return needFrame
 }
 
 // cancelOffscreen 把滚出预取窗口的封面请求退队。窗口为空（len==0）时视为
@@ -788,6 +837,12 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 // a.cardBounds（下一帧的 cardHovered 读它）。只在 Shell() 里调用一次。
 func (a *App) watchCardBounds() {
 	ui.AfterFrame(func() {
+		if a.observeCardGridScroll() {
+			a.requestNextDrawFrame()
+			if c := ui.Current(); c != nil {
+				c.Post(func() {})
+			}
+		}
 		if len(a.cardRects) > 0 {
 			if a.cardBounds == nil {
 				a.cardBounds = make(map[string]ui.Rect, len(a.cardRects))
@@ -815,7 +870,7 @@ func (a *App) refreshCardHoverIntent() bool {
 	if a.shellRT == nil || len(a.cardBounds) == 0 {
 		return false
 	}
-	if a.Background || a.Hidden() {
+	if a.Background || a.Hidden() || a.scrollHoldHeld {
 		return false
 	}
 	if a.Drawer == "" && a.drawerShown == "" {

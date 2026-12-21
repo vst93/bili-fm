@@ -500,8 +500,17 @@ func (a *App) partsGrid() {
 		}
 	}
 	rows := (len(parts) + cols - 1) / cols
-	a.prefetchPartCovers(st, &l.prefetch, parts, cols)
-	a.holdListScroll(&a.partsHold, st, l.GridScroll, true)
+	if a.prefetchPartCovers(st, &l.prefetch, parts, cols) {
+		a.markFramePending()
+	}
+	if locked, need := a.holdListScroll(&a.partsHold, st, l.GridScroll, true); locked || need {
+		if locked {
+			a.scrollHoldHeld = true
+		}
+		if need {
+			a.markFramePending()
+		}
+	}
 	list := listRows(st, rows, func(r int) {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Start)).Children(func() {
 			start := r * cols

@@ -188,8 +188,17 @@ func (a *App) playlistBody() {
 	if a.locateNow && a.Index >= 0 && a.Index < len(items) {
 		list.ScrollTo(a.Index, style.Start)
 	}
-	a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items)
-	a.holdListScroll(&a.playlistHold, st, l.RowsScroll, true)
+	if a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items) {
+		a.markFramePending()
+	}
+	if locked, need := a.holdListScroll(&a.playlistHold, st, l.RowsScroll, true); locked || need {
+		if locked {
+			a.scrollHoldHeld = true
+		}
+		if need {
+			a.markFramePending()
+		}
+	}
 	st.observe(list)
 	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).Key(scrollKey("playlist", st)).TrackScroll(l.RowsScroll).
 		// 播放列表常常上百条（用户报过「历史添加的作品左侧图标不显示」的那个
@@ -225,7 +234,7 @@ const playlistInitialRows = 8
 // `<img loading="lazy">` 对滚出视口的图会取消加载；main 轮 31 也给播放列表
 // 行补了位图卸载）。Cancel 只退还在排队的请求，在途的照常入库，滚回来
 // 仍能直接命中。
-func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []PlayItem) {
+func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []PlayItem) (needFrame bool) {
 	n := len(items)
 	first, last := st.Visible()
 	if last < first {
@@ -248,7 +257,7 @@ func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []
 		}
 	} else {
 		// 窗口还在变：请求下一帧，等它稳定后再发（同 prefetchWindowCovers）。
-		a.markFramePending()
+		needFrame = true
 	}
 	// 窗口为空（n==0）时视为「没有请求过」，不取消 —— 与 cancelOffscreen
 	// 同一条约定，避免空列表把上一帧的请求全退掉。
@@ -268,6 +277,7 @@ func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []
 			a.Images.Cancel(playlistCoverURL(items[i]), imagecache.WidthPlaylist)
 		}
 	}
+	return needFrame
 }
 
 // playlistRowPaint 是播放列表一行的配色与字重，逐条对应原版 globals.css 里
