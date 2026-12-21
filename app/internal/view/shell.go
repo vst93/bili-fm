@@ -44,25 +44,16 @@ func (a *App) Shell() {
 	a.retainedShell()
 }
 
-// drawerBookkeeping 是原来 shellBody 里每帧做、现在属于抽屉岛的帧内收口：
-// 卡片句柄表只保留最近一屏、DrawerBack 仅对选集有意义。
-func (a *App) drawerBookkeeping() {
+// drawerChromeBookkeeping 是抽屉外壳岛（遮罩 / 面板 / 表头）的帧内收口：
+// DrawerBack 仅对选集有意义、换抽屉通知主程序回收位图，再建外壳与内嵌的
+// 正文岛。
+func (a *App) drawerChromeBookkeeping() {
 	if p, ok := a.Images.(interface{ PrunePriority() }); ok {
 		p.PrunePriority()
 	}
 	if a.Drawer != DrawerParts {
 		a.DrawerBack = ""
 	}
-	// 卡片句柄表只保留本帧渲染过的卡：换抽屉 / 长列表滚动后旧键不再累积。
-	if len(a.cardRects) > len(a.cardRectUsed) {
-		for k := range a.cardRects {
-			if !a.cardRectUsed[k] {
-				delete(a.cardRects, k)
-				delete(a.cardBounds, k)
-			}
-		}
-	}
-	clear(a.cardRectUsed)
 	// 抽屉换了：上一屏的封面位图已经不在界面上，通知主程序主动回收。
 	if a.Drawer != a.drawerWatched {
 		a.drawerWatched = a.Drawer
@@ -76,6 +67,29 @@ func (a *App) drawerBookkeeping() {
 		clear(a.cardRects)
 		clear(a.cardBounds)
 		clear(a.cardRectUsed)
+	}
+}
+
+// drawerBodyIsland 是抽屉正文岛的构建体：卡片句柄表只保留最近一屏。
+func (a *App) drawerBodyIsland(key string) {
+	if p, ok := a.Images.(interface{ PrunePriority() }); ok {
+		p.PrunePriority()
+	}
+	// 卡片句柄表只保留本帧渲染过的卡：换抽屉 / 长列表滚动后旧键不再累积。
+	if len(a.cardRects) > len(a.cardRectUsed) {
+		for k := range a.cardRects {
+			if !a.cardRectUsed[k] {
+				delete(a.cardRects, k)
+				delete(a.cardBounds, k)
+			}
+		}
+	}
+	clear(a.cardRectUsed)
+	real := a.Drawer
+	a.Drawer = key
+	a.drawerBody()
+	if a.Drawer == key {
+		a.Drawer = real
 	}
 }
 

@@ -769,6 +769,91 @@ func (a *App) hashDrawerList(h *hasher, l *List, winW float32) {
 	}
 }
 
+// drawerChromeKey 是抽屉外壳（遮罩 / 面板 / 表头）的 key：不含列表内容、
+// 滚动位置与卡片，滚动或卡片悬停时外壳与表头保持常驻，只重建内嵌正文岛。
+func (a *App) drawerChromeKey(h *hasher, rt *shellRuntime) {
+	if a.Drawer == "" && a.drawerShown == "" {
+		h.str("closed")
+		return
+	}
+	sz := rt.sizeR.Get()
+	hashSize(h, sz)
+	hashTitleBar(h, rt.titleR.Get())
+
+	h.str(a.Drawer)
+	h.str(a.DrawerBack)
+	h.str(a.drawerShown)
+	h.b(a.drawerClosing)
+	h.str(a.drawerOpenKey)
+	hashTime(h, a.drawerEnterAt)
+	hashTime(h, a.drawerExitAt)
+	h.b(a.drawerSlideBusy)
+	h.i(a.Section)
+	h.b(a.Incognito)
+	h.b(a.LoggedIn)
+	h.b(a.HeatOn)
+	h.b(a.LyricsEnabled)
+	h.str(a.Query)
+	h.u64(hashInfoPtr(a.Info))
+	h.u64(hashInfoPtr(a.BrowseInfo))
+	h.u64(hashTrackPtr(a.Track))
+	h.str(a.SortOrder)
+	h.str(a.RecTab)
+	h.str(a.HistTab)
+	h.i64(a.FolderID)
+	h.u64(hashFolders(a.Folders))
+	h.i64(a.UpMid)
+	h.str(a.UpName)
+	h.i64(a.UpFans)
+	h.b(a.UpFollowPending)
+	h.b(a.UpFollowed)
+	h.str(a.UpTab)
+	h.i64(a.SeriesID)
+	h.str(a.SeriesName)
+	h.b(a.SeriesPlayAllPending)
+	h.b(a.WLRemovePending != nil && len(a.WLRemovePending) > 0)
+	h.str(a.PlaylistTab)
+	h.str(a.PlaylistAddTarget)
+	h.u64(hashPlaylistsSummary(a.Playlists))
+	h.b(a.PlaylistPickerOpen)
+	h.str(a.PlaylistPickerMode)
+	h.str(a.PlaylistPickerItem)
+	h.str(a.PlaylistPickerFrom)
+	h.str(a.PlaylistPickerInputMode)
+	h.str(a.PlaylistPickerRenameID)
+	h.str(a.PlaylistPickerConfirm)
+	h.str(a.PlaylistPickerInput)
+	h.str(a.PartSearch)
+	if a.partSearchSig != nil {
+		h.str(a.partSearchSig.Peek())
+	}
+	h.str(a.partSearchBound)
+	h.str(a.DanmakuTab)
+	h.b(a.DanmakuLoading)
+	h.b(a.RepliesLoading)
+	h.b(a.ExtrasLoading)
+	h.b(a.SubtitlesLoading)
+	h.b(a.DanmakuAutoScroll)
+	h.b(a.SubtitleFollow)
+	h.str(a.SubtitleLang)
+	h.str(a.SubtitleTrackID)
+	h.str(a.SubtitleTrackURL)
+	dk := a.Drawer
+	if dk == "" {
+		dk = a.drawerShown
+	}
+	if l := a.peekList(dk); l != nil {
+		h.b(l.Loading)
+	}
+	if a.Drawer == DrawerSeries || a.drawerShown == DrawerSeries {
+		if sl := a.peekList(DrawerSeries); sl != nil {
+			h.b(len(sl.Cards) > 0)
+		} else {
+			h.b(false)
+		}
+	}
+}
+
 func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 	if a.Drawer == "" && a.drawerShown == "" {
 		h.str("closed")

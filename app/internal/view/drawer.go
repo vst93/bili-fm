@@ -352,7 +352,9 @@ func (a *App) drawer() {
 		a.Drawer = key
 		panel.Children(func() {
 			a.drawerHeader()
-			a.drawerBody()
+			a.island(islandDrawerBody, true, a.drawerKey, func() {
+				a.drawerBodyIsland(key)
+			})
 		})
 		// 只有渲染期间没人动过 a.Drawer 时才把临时的 key 摆回原值。
 		// 若表头 / 正文的动作改了它（最典型的是点关闭键 a.Drawer = ""，

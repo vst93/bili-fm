@@ -59,7 +59,7 @@ func (a *App) retainedShell() {
 			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0)).Children(func() {
 				a.island(islandPlayerBar, true, a.playerBarKey, a.playerBar)
 			})
-			a.island(islandDrawer, true, a.drawerKey, a.drawerBookkeeping)
+			a.island(islandDrawer, true, a.drawerChromeKey, a.drawerChromeBookkeeping)
 			a.island(islandModal, true, a.modalKey, a.modal)
 			a.island(islandToast, false, a.toastKey, a.toastViewport)
 		})

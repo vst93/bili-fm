@@ -34,6 +34,7 @@ const (
 	islandHome
 	islandPlayerBar
 	islandDrawer
+	islandDrawerBody
 	islandModal
 	islandToast
 	islandMini
@@ -390,9 +391,9 @@ func (a *App) runIslandBuild(id islandID, body func()) {
 	prevIsland := rt.cur
 	prevBridge := bridgeApp
 	rt.cur = id
-	if id == islandDrawer {
-		// 虚拟列表的行在布局阶段才构建（此时 cur 已恢复）：抽屉的行回调
-		// 归属抽屉岛；其他岛的构建全在 body 内完成。
+	if id == islandDrawerBody {
+		// 虚拟列表的行在布局阶段才构建（此时 cur 已恢复）：抽屉正文的行回调
+		// 归属正文岛；其他岛的构建全在 body 内完成。
 		rt.frameIsland = id
 	}
 	bridgeApp = a

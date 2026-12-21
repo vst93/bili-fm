@@ -20,28 +20,37 @@ func TestDrawerIslandSkipsUnrelatedWake(t *testing.T) {
 	a.Drawer = "feed"
 	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720)) // settleTester 定义在 responsive_test.go
 
-	bDrawer := a.shellTestIslandBuilds(islandDrawer)
+	bChrome, bBody := a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandDrawerBody)
 	a.Update(func() {})
 	tt.Frame()
-	if n := a.shellTestIslandBuilds(islandDrawer); n != bDrawer {
-		t.Fatalf("空 Update 重建了抽屉岛：%d -> %d", bDrawer, n)
+	if n := a.shellTestIslandBuilds(islandDrawer); n != bChrome {
+		t.Fatalf("空 Update 重建了抽屉外壳岛：%d -> %d", bChrome, n)
+	}
+	if n := a.shellTestIslandBuilds(islandDrawerBody); n != bBody {
+		t.Fatalf("空 Update 重建了抽屉正文岛：%d -> %d", bBody, n)
 	}
 
-	bDrawer, bPlayer := a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandPlayerBar)
+	bChrome, bBody, bPlayer := a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandDrawerBody), a.shellTestIslandBuilds(islandPlayerBar)
 	a.Playing = !a.Playing
 	tt.Frame()
-	if n := a.shellTestIslandBuilds(islandDrawer); n != bDrawer {
-		t.Errorf("播放态变化重建了抽屉岛：%d -> %d", bDrawer, n)
+	if n := a.shellTestIslandBuilds(islandDrawer); n != bChrome {
+		t.Errorf("播放态变化重建了抽屉外壳岛：%d -> %d", bChrome, n)
+	}
+	if n := a.shellTestIslandBuilds(islandDrawerBody); n != bBody {
+		t.Errorf("播放态变化重建了抽屉正文岛：%d -> %d", bBody, n)
 	}
 	if n := a.shellTestIslandBuilds(islandPlayerBar); n == bPlayer {
 		t.Error("播放态变化没有重建播放栏岛")
 	}
 
-	bDrawer = a.shellTestIslandBuilds(islandDrawer)
+	bChrome, bBody = a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandDrawerBody)
 	l.Cards[0].Title = "新标题"
 	tt.Frame()
-	if n := a.shellTestIslandBuilds(islandDrawer); n == bDrawer {
-		t.Errorf("卡片标题变化没有重建抽屉岛")
+	if n := a.shellTestIslandBuilds(islandDrawerBody); n == bBody {
+		t.Errorf("卡片标题变化没有重建抽屉正文岛")
+	}
+	if n := a.shellTestIslandBuilds(islandDrawer); n != bChrome {
+		t.Errorf("卡片标题变化重建了抽屉外壳岛：%d -> %d", bChrome, n)
 	}
 	if !tt.HasText("新标题") {
 		t.Error("卡片标题变化后界面没更新")
@@ -70,20 +79,20 @@ func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
 	if a.cardHoverKey != key {
 		t.Fatalf("指针进入卡片后悬停态 = %q，应为 %q", a.cardHoverKey, key)
 	}
-	b := a.shellTestIslandBuilds(islandDrawer)
+	b := a.shellTestIslandBuilds(islandDrawerBody)
 	tt.MoveTo(ui.Point{X: p1.X + 3, Y: p1.Y + 3})
 	tt.Frame()
-	if n := a.shellTestIslandBuilds(islandDrawer); n != b {
+	if n := a.shellTestIslandBuilds(islandDrawerBody); n != b {
 		t.Errorf("卡内移动重建了抽屉岛：%d -> %d", b, n)
 	}
-	b = a.shellTestIslandBuilds(islandDrawer)
+	b = a.shellTestIslandBuilds(islandDrawerBody)
 	tt.MoveTo(ui.Point{X: 20, Y: 690})
 	tt.Frame()
 	tt.Frame()
 	if a.cardHoverKey != "" {
 		t.Errorf("指针离开卡片后悬停态仍为 %q", a.cardHoverKey)
 	}
-	if n := a.shellTestIslandBuilds(islandDrawer); n == b {
+	if n := a.shellTestIslandBuilds(islandDrawerBody); n == b {
 		t.Error("指针离开卡片后抽屉岛没有重建（悬停外观不会回落）")
 	}
 }

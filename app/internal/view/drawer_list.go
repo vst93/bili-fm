@@ -801,7 +801,7 @@ func (a *App) watchCardBounds() {
 		if a.refreshCardHoverIntent() {
 			// 布局后才发现悬停卡变了：留到下一帧驱动里重建（帧中重建会让虚拟
 			// 列表的新行等到再下一帧布局才出现，闪一帧空列表）。
-			a.shellQueueLocal(islandDrawer)
+			a.shellQueueLocal(islandDrawerBody)
 			ui.Current().Post(func() {})
 		}
 	})
