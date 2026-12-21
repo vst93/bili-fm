@@ -28,12 +28,15 @@
 // 于是它一直算在进程足迹里。最小窗口（360×260）也同样是这 45MB，与窗口
 // 内容和尺寸无关 —— 应用代码压不动。
 //
-// 框架的 CPU 光栅化（MYGO_GPU=0）没有这份 45MB，连续重绘时 ~100MB；但它的
-// present 是整窗位图上传：实测 2x 800×600 下 p50 15ms / p90 33ms，而 Metal
-// 路径 p50 8.7ms / p90 10ms。也就是说「<100MB」与「60fps 顺滑」在当前
-// mygo 的 macOS 渲染器上不能同时成立，所以 CPU 只作为**显式低内存模式**
-// （BILIFM_LOW_MEMORY=1）提供，默认仍走 GPU。真正的解法是上游降低 Metal
-// 工作集（或让 CPU present 支持脏矩形/更小的位图），不是应用层能改的。
+// 框架的 CPU 光栅化（MYGO_GPU=0）没有这份 45MB，静止短测时约 100MB；但它的
+// present 是整窗位图上传：macOS 的 PresentPixels 每帧新建 CFData/CGImage 并把
+// 整窗像素交给 CALayer（没有 PresentDamage 脏矩形路径）。实测 2x 800×600 下
+// p50 15ms / p90 33ms，而 Metal 路径 p50 8.7ms / p90 10ms；连续滚动抽屉时
+// 整窗拷贝 + 合成层缓冲 + Go 分配会把内存反推到 GPU 之上，还明显卡顿。
+// 所以它不适合做成应用内「低内存模式」开关（曾经加过，用户实测内存反升、
+// 列表滚动卡顿后撤回）；默认仍走 GPU，只保留 BILIFM_LOW_MEMORY 环境变量给
+// 驱动排查用，不推荐日常开。真正的解法是上游降低 Metal 工作集，或让 macOS
+// 的 CPU present 支持脏矩形/复用位图，不是应用层能改的。
 // Windows / Linux 不受影响，仍走 GPU。
 package main
 
@@ -171,12 +174,15 @@ const renderBackendEnv = "MYGO_GPU"
 //	CPU  ：p50 15.0ms / p90 33.0ms / p99 62ms，进程足迹 ~100MB
 //
 // CPU 少的那 ~45MB 是 Metal 的工作集（只有停止绘制 2 秒才释放，播放时帧
-// 不断，所以一直押着）。换成 CPU 能把内存压到 100MB 以内，但 present 是
-// 整窗位图上传，帧时间明显变差 —— 所以只给显式要求的人用，不能默认开。
+// 不断，所以一直押着）。换成 CPU 虽然静态时省 ~45MB，但 macOS 的 present
+// 是每帧整窗位图拷贝 + CGImage 上传，连续滚动时帧时间明显变差、内存也会
+// 因每帧拷贝与合成层缓冲反升；因此不作为应用内配置项，只保留环境变量给
+// 排查用。
 //
 // 开关：
 //   - 默认：GPU；
-//   - BILIFM_LOW_MEMORY=1（或 BILIFM_GPU=0）：CPU 光栅化，内存优先；
+//   - BILIFM_LOW_MEMORY=1（或 BILIFM_GPU=0）：CPU 光栅化（诊断用，macOS 上
+//     连续滚动可能更卡、内存更高，不推荐日常开启）；
 //   - 外部已设 MYGO_GPU：完全尊重，不覆盖。
 //
 // 这条以前只在 macOS 生效；现在 Windows / Linux 也能显式切到 CPU，方便

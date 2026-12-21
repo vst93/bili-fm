@@ -164,11 +164,12 @@ func TestBackgroundMemoryHooksWired(t *testing.T) {
 }
 
 // TestRenderBackendLowMemoryOptIn 钉住渲染后端的取舍：默认 GPU；只有显式
-// BILIFM_LOW_MEMORY=1 / BILIFM_GPU=0 才换 CPU（内存优先、帧时间变差），
+// BILIFM_LOW_MEMORY=1 / BILIFM_GPU=0 才换 CPU（诊断入口，不是应用内开关），
 // 外部已设 MYGO_GPU 时完全尊重。
 //
 // 实测依据（800×600、2x、连续重绘）：Metal p50 8.7ms / p90 10ms / 137MB；
-// CPU p50 15ms / p90 33ms / 100MB。默认不能为了内存牺牲顺滑。
+// CPU 静态 ~100MB，但 present 每帧整窗拷贝，滚动时更卡且内存会反升，所以
+// 不暴露成配置项。
 func TestRenderBackendLowMemoryOptIn(t *testing.T) {
 	clear := func() {
 		t.Setenv("MYGO_GPU", "")
