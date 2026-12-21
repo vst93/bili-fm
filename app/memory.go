@@ -163,8 +163,7 @@ func dmabufRendererFor(env string) string {
 // mygo.NewWindow / Show 之前设置就一定生效。
 const renderBackendEnv = "MYGO_GPU"
 
-// applyRenderBackend 处理「低内存模式」：优先环境变量，其次设置里的持久化
-// 偏好（lowMemoryPref 由 loadPrefs 从 KV 读出）。
+// applyRenderBackend 处理 macOS 的显式「低内存模式」。
 //
 // 默认仍走 GPU：实测（800×600、2x、播放列表 + 连续唱片自转）
 //
@@ -177,16 +176,12 @@ const renderBackendEnv = "MYGO_GPU"
 //
 // 开关：
 //   - 默认：GPU；
-//   - 设置菜单 / macOS 菜单「低内存模式」（lowMemoryMode=true）：下次启动 CPU；
 //   - BILIFM_LOW_MEMORY=1（或 BILIFM_GPU=0）：CPU 光栅化，内存优先；
-//   - BILIFM_LOW_MEMORY=0 或 BILIFM_GPU=1：显式要 GPU，压过设置偏好；
 //   - 外部已设 MYGO_GPU：完全尊重，不覆盖。
 //
-// 框架在第一次画帧时读 MYGO_GPU（ui/window.go 的 makeGPU），不能在运行中
-// 换后端；应用里的开关只保存偏好并提示重启生效。这条以前只在 macOS 生效；
-// 现在 Windows / Linux 也能显式切到 CPU，方便用户在 GPU 驱动占用过高时排查。
-// 默认后端不变，避免牺牲所有用户的帧率。
-func applyRenderBackend(lowMemoryPref bool) {
+// 这条以前只在 macOS 生效；现在 Windows / Linux 也能显式切到 CPU，方便
+// 用户在 GPU 驱动占用过高时排查。默认后端不变，避免牺牲所有用户的帧率。
+func applyRenderBackend() {
 	if os.Getenv(renderBackendEnv) != "" {
 		return // 用户 / 宿主已经显式指定后端
 	}
@@ -194,12 +189,7 @@ func applyRenderBackend(lowMemoryPref bool) {
 	gpu := strings.ToLower(strings.TrimSpace(os.Getenv("BILIFM_GPU")))
 	switch {
 	case gpu == "0", gpu == "false", gpu == "off", gpu == "cpu":
-	case gpu == "1", gpu == "true", gpu == "on", gpu == "gpu":
-		return // 显式要 GPU
 	case lowMemory == "1", lowMemory == "true", lowMemory == "on", lowMemory == "yes":
-	case lowMemory != "":
-		return // 显式关掉低内存
-	case lowMemoryPref:
 	default:
 		return // 默认 GPU
 	}

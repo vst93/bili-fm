@@ -181,23 +181,16 @@ func TestRenderBackendLowMemoryOptIn(t *testing.T) {
 
 	// 默认：什么都不设，交给框架（macOS 上是 Metal）。
 	clear()
-	applyRenderBackend(false)
+	applyRenderBackend()
 	if got := os.Getenv("MYGO_GPU"); got != "" {
 		t.Fatalf("默认不该设 MYGO_GPU，实际 %q", got)
-	}
-
-	// 设置里的低内存偏好：开启后 CPU 光栅化，和显式环境变量同一结果。
-	clear()
-	applyRenderBackend(true)
-	want := "0"
-	if got := os.Getenv("MYGO_GPU"); got != want {
-		t.Fatalf("设置开启低内存模式时 MYGO_GPU=%q，want %q（%s）", got, want, runtime.GOOS)
 	}
 
 	// 显式低内存：所有平台都切到 CPU 光栅化（用户主动选择，默认仍 GPU）。
 	clear()
 	t.Setenv("BILIFM_LOW_MEMORY", "1")
-	applyRenderBackend(false)
+	applyRenderBackend()
+	want := "0"
 	if got := os.Getenv("MYGO_GPU"); got != want {
 		t.Fatalf("BILIFM_LOW_MEMORY=1 时 MYGO_GPU=%q，want %q（%s）", got, want, runtime.GOOS)
 	}
@@ -205,31 +198,23 @@ func TestRenderBackendLowMemoryOptIn(t *testing.T) {
 	// BILIFM_GPU=0 是同一件事的另一种写法。
 	clear()
 	t.Setenv("BILIFM_GPU", "0")
-	applyRenderBackend(false)
+	applyRenderBackend()
 	if got := os.Getenv("MYGO_GPU"); got != want {
 		t.Fatalf("BILIFM_GPU=0 时 MYGO_GPU=%q，want %q", got, want)
 	}
 
-	// BILIFM_GPU=1：显式要 GPU，不设 MYGO_GPU，并压过设置里的偏好。
+	// BILIFM_GPU=1：显式要 GPU，不设 MYGO_GPU。
 	clear()
 	t.Setenv("BILIFM_GPU", "1")
-	applyRenderBackend(true)
+	applyRenderBackend()
 	if got := os.Getenv("MYGO_GPU"); got != "" {
 		t.Fatalf("BILIFM_GPU=1 时不该设 MYGO_GPU，实际 %q", got)
-	}
-
-	// BILIFM_LOW_MEMORY=0 同样显式关掉，压过设置偏好。
-	clear()
-	t.Setenv("BILIFM_LOW_MEMORY", "0")
-	applyRenderBackend(true)
-	if got := os.Getenv("MYGO_GPU"); got != "" {
-		t.Fatalf("BILIFM_LOW_MEMORY=0 时不该设 MYGO_GPU，实际 %q", got)
 	}
 
 	// 外部显式设了 MYGO_GPU：尊重它。
 	clear()
 	t.Setenv("MYGO_GPU", "1")
-	applyRenderBackend(true)
+	applyRenderBackend()
 	if got := os.Getenv("MYGO_GPU"); got != "1" {
 		t.Fatalf("外部设的 MYGO_GPU 被覆盖成了 %q", got)
 	}

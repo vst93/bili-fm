@@ -23,7 +23,6 @@ const (
 	prefCover                = "coverMode"
 	prefAmbient              = "ambientBackgroundEnabled"
 	prefPremium              = "premiumTexture"
-	prefLowMemory            = "lowMemoryMode"
 	prefTheme                = "appearanceTheme"
 	prefTransparency         = "backgroundTransparency"
 	prefRecTab               = "recommendTab"
@@ -106,9 +105,6 @@ func (c *controller) loadPrefs() {
 	if c.kv.String(prefPremium) == "false" {
 		a.Premium = false
 	}
-	// 低内存模式（新键，只增不改）：默认关，显式写过 "true" 才开。渲染
-	// 后端在首帧前选定，切换后要重启才生效（见 memory.go）。
-	a.LowMemory = c.kv.String(prefLowMemory) == "true"
 	// 抽屉表头的 tab 记忆（原版 recommendList / historyList 各自持久化）。
 	if v := c.kv.String(prefRecTab); v == view.RecRecommend {
 		a.RecTab = v
@@ -299,47 +295,6 @@ func (c *controller) togglePremium() {
 	c.app.Premium = !c.app.Premium
 	_ = c.kv.SetString(prefPremium, strconv.FormatBool(c.app.Premium))
 	c.app.Update(func() {})
-}
-
-// lowMemoryRestartModal 是切换低内存模式后的重启确认框。
-func lowMemoryRestartModal(on bool) *view.Modal {
-	msg := "低内存模式将在重启应用后开启：改用 CPU 渲染，内存占用更低，但动画流畅度会下降。"
-	if !on {
-		msg = "低内存模式将在重启应用后关闭：恢复 GPU 渲染，内存占用会升高，动画恢复流畅。"
-	}
-	return &view.Modal{
-		Kind:    "message",
-		Type:    "info",
-		Title:   "低内存模式",
-		Message: msg,
-		Buttons: []view.ModalButton{
-			{Label: "立即重启", Primary: true, OnClick: func() { mygo.App.Relaunch() }},
-			{Label: "稍后"},
-		},
-	}
-}
-
-// setLowMemory 设置低内存模式偏好并落盘，供设置菜单与 macOS 原生菜单共用。
-// 渲染后端在首帧前选定，所以这里只保存偏好并弹「重启生效」确认框。
-func (c *controller) setLowMemory(on bool) {
-	if c.app == nil {
-		return
-	}
-	changed := c.app.LowMemory != on
-	c.app.LowMemory = on
-	if c.kv != nil {
-		_ = c.kv.SetString(prefLowMemory, strconv.FormatBool(on))
-	}
-	c.syncMenuToggles()
-	if changed && c.app.Win != nil {
-		c.app.Modal = lowMemoryRestartModal(on)
-	}
-	c.app.Update(func() {})
-}
-
-// toggleLowMemory 切换低内存模式。
-func (c *controller) toggleLowMemory() {
-	c.setLowMemory(!c.app.LowMemory)
 }
 
 // showAbout 打开「关于应用」对话框（原版菜单里的关于）。

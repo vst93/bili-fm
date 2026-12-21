@@ -229,8 +229,6 @@ type controller struct {
 	// 桌面字幕「鼠标穿透」与「原生视频播放」复选框（与上面三个同一套同步）。
 	menuLyricsClickThrough *mygo.MenuItem
 	menuNativeVideo        *mygo.MenuItem
-	// 低内存模式复选框（与设置菜单同一事实源；重启后生效）。
-	menuLowMemory *mygo.MenuItem
 	// lyricsDragging 表示正在拖动字幕窗（按下设置键后）；lyricsDraggingOwn
 	// 表示窗口由我们自己逐帧摆（而不是交给了合成器的原生拖动）。
 	// lyricsDragDX / lyricsDragDY 是按下时「指针 − 窗口左上角」的偏移。
@@ -415,7 +413,7 @@ func main() {
 		// 内存策略：收紧 GC 目标、选渲染后端、给视频弹窗的 WebView2 加内存向
 		// 浏览器参数。都必须赶在第一个窗口 / 第一个 webview 之前（见 memory.go）。
 		applyMemoryTuning()
-		applyRenderBackend(c.app.LowMemory)
+		applyRenderBackend()
 		applyWebViewArgs()
 		opts := mygo.WindowOptions{
 			Title:           "bili-FM",
@@ -945,7 +943,6 @@ func (c *controller) wireActions() {
 		EndLyricsDrag:            c.endLyricsDrag,
 		ToggleHeat:               c.toggleHeat,
 		ToggleNativeVideo:        func() { c.setNativeVideo(!c.app.NativeVideo) },
-		ToggleLowMemory:          c.toggleLowMemory,
 		SetDanmakuStyle:          c.setDanmakuStyle,
 		PersistFollow:            c.persistFollowPrefs,
 		ToggleLyricsConfig:       c.toggleLyricsConfig,
