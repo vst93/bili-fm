@@ -59,19 +59,19 @@ func (f *fakeRegionWindow) lastIgnore() (bool, bool) {
 // 键同源（view.LyricsGearInset / LyricsGearSize + slop），并随窗口缩放走、夹在
 // 窗口内、小窗口不产生负尺寸。
 func TestLyricsInputRegionRects(t *testing.T) {
-	// 560×100（显示页默认宽度）：x = 560-4-26-6 = 524，右边与上边的 slop
-	// 落在窗口外，夹掉后 36×36。
+	// 560×100（显示页默认宽度）：两颗工具键总宽 26+4+26=56，左缘
+	// 560-4-56-6=494，右边与上边的 slop 落在窗口外，夹掉后 66×36。
 	got := lyricsInputRegionRects(560, 100)
 	if len(got) != 1 {
 		t.Fatalf("560×100 的输入区域有 %d 块，应为 1 块", len(got))
 	}
-	if want := (mygo.Rectangle{X: 524, Y: 0, Width: 36, Height: 36}); got[0] != want {
+	if want := (mygo.Rectangle{X: 494, Y: 0, Width: 66, Height: 36}); got[0] != want {
 		t.Errorf("560×100 的输入区域 = %+v，应为 %+v", got[0], want)
 	}
 
 	// 窗口缩放：区域跟着右上角走（宽窗右移，高窗上边不再被夹）。
 	got = lyricsInputRegionRects(900, 200)
-	if want := (mygo.Rectangle{X: 864, Y: 0, Width: 36, Height: 36}); len(got) != 1 || got[0] != want {
+	if want := (mygo.Rectangle{X: 834, Y: 0, Width: 66, Height: 36}); len(got) != 1 || got[0] != want {
 		t.Errorf("900×200 的输入区域 = %+v，应为 [%+v]", got, want)
 	}
 	// 足够高的窗口：上边留出 inset-slop = -2 → 仍夹到 0；加大 inset 对比看
@@ -131,7 +131,7 @@ func TestLyricsApplyClickThroughRegion(t *testing.T) {
 	if !ok || len(rects) != 1 {
 		t.Fatalf("没有下发输入区域：%+v", w.regions)
 	}
-	if want := (mygo.Rectangle{X: 524, Y: 0, Width: 36, Height: 36}); rects[0] != want {
+	if want := (mygo.Rectangle{X: 494, Y: 0, Width: 66, Height: 36}); rects[0] != want {
 		t.Errorf("下发的输入区域 = %+v，应为 %+v", rects[0], want)
 	}
 	if v, ok := w.lastIgnore(); !ok || v {
@@ -240,7 +240,7 @@ func TestLyricsClickThroughToggleRedownloadsRegion(t *testing.T) {
 		t.Fatalf("打开穿透：region=%v whole=%v，应为 true/false", region, whole)
 	}
 	rects, _ := w.lastRegion()
-	if len(rects) != 1 || rects[0] != (mygo.Rectangle{X: 524, Y: 0, Width: 36, Height: 36}) {
+	if len(rects) != 1 || rects[0] != (mygo.Rectangle{X: 494, Y: 0, Width: 66, Height: 36}) {
 		t.Fatalf("打开穿透后下发的区域 = %+v，应为设置键那一块", rects)
 	}
 
@@ -268,13 +268,20 @@ func TestLyricsInputRegionMatchesGearHot(t *testing.T) {
 	if !lyricsGearHot(inside, bounds) {
 		t.Errorf("输入区域中心 %v 不在设置键热区里", inside)
 	}
-	// 设置键本身（view 常量算出的中心）也必须落在输入区域里。
+	// 设置键与关闭键的中心（view 常量算出的位置）都必须落在输入区域里。
 	gear := mygo.Point{
 		X: int(w - view.LyricsGearInset - view.LyricsGearSize/2),
 		Y: int(view.LyricsGearInset + view.LyricsGearSize/2),
 	}
 	if gear.X < r.X || gear.X >= r.X+r.Width || gear.Y < r.Y || gear.Y >= r.Y+r.Height {
 		t.Errorf("设置键中心 %v 不在输入区域 %+v 里（两处几何不同源）", gear, r)
+	}
+	closeBtn := mygo.Point{
+		X: int(w - view.LyricsGearInset - view.LyricsGearSize - view.LyricsCloseGap - view.LyricsGearSize/2),
+		Y: int(view.LyricsGearInset + view.LyricsGearSize/2),
+	}
+	if closeBtn.X < r.X || closeBtn.X >= r.X+r.Width || closeBtn.Y < r.Y || closeBtn.Y >= r.Y+r.Height {
+		t.Errorf("关闭键中心 %v 不在输入区域 %+v 里（两处几何不同源）", closeBtn, r)
 	}
 	// 字幕文字区：既不在输入区域里，也不该被判成「在齿轮上」。
 	text := mygo.Point{X: 100, Y: 60}

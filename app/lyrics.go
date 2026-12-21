@@ -90,9 +90,10 @@ func lyricsIgnoreMouse(clickThrough, config bool) bool { return clickThrough && 
 const lyricsGearSlop float32 = 6
 
 // lyricsGearShapeRect 返回「穿透时仍然可交互」的矩形（**窗口坐标**，左上为原点）：
-// 右上角的设置键再向外放一圈 slop，并夹进窗口内。
+// 右上角并排的两颗键（设置键 + 紧挨它左侧的关闭键）整体再向外放一圈 slop，
+// 并夹进窗口内。名字沿用 lyricsGearShapeRect，但它覆盖整组字幕工具键。
 //
-// 它是设置键热区的唯一几何来源：穿透时的窗口输入区域
+// 它是工具键热区的唯一几何来源：穿透时的窗口输入区域
 // （lyricsInputRegionRects，三平台都走 mygo 的 SetInputRegion）与指针判定
 // （lyricsGearHot，回退路径用）都读它。这样「哪里能点」与「哪里不穿透」永远
 // 一致 —— 不许再各写一份常量。
@@ -100,9 +101,10 @@ func lyricsGearShapeRect(w, h float32) (x, y, rw, rh float32) {
 	if w <= 0 || h <= 0 {
 		return 0, 0, 0, 0
 	}
-	x = w - view.LyricsGearInset - view.LyricsGearSize - lyricsGearSlop
+	controlsW := 2*view.LyricsGearSize + view.LyricsCloseGap
+	x = w - view.LyricsGearInset - controlsW - lyricsGearSlop
 	y = view.LyricsGearInset - lyricsGearSlop
-	rw = view.LyricsGearSize + 2*lyricsGearSlop
+	rw = controlsW + 2*lyricsGearSlop
 	rh = view.LyricsGearSize + 2*lyricsGearSlop
 	// 夹进窗口：区域允许负坐标，但窗口外的部分没有意义，夹掉更清楚。
 	if x < 0 {

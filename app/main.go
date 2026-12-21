@@ -226,8 +226,9 @@ type controller struct {
 	menuLyrics *mygo.MenuItem
 	menuHeat   *mygo.MenuItem
 	menuRadio  *mygo.MenuItem
-	// 桌面字幕「鼠标穿透」复选框（与上面三个同一套同步）。
+	// 桌面字幕「鼠标穿透」与「原生视频播放」复选框（与上面三个同一套同步）。
 	menuLyricsClickThrough *mygo.MenuItem
+	menuNativeVideo        *mygo.MenuItem
 	// lyricsDragging 表示正在拖动字幕窗（按下设置键后）；lyricsDraggingOwn
 	// 表示窗口由我们自己逐帧摆（而不是交给了合成器的原生拖动）。
 	// lyricsDragDX / lyricsDragDY 是按下时「指针 − 窗口左上角」的偏移。

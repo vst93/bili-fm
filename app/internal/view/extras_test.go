@@ -217,3 +217,45 @@ func TestLyricsGearHiddenUnlessHot(t *testing.T) {
 		t.Error("未穿透时指针在窗内应显示设置键")
 	}
 }
+
+// TestLyricsCloseButtonNextToSettings 钉住桌面字幕右上角的快捷关闭键：
+// 紧挨设置键左侧（同尺寸、同 Y），点击关闭桌面字幕显示（走同一个
+// Act.ToggleDesktopLyrics），与设置键一起按悬停/穿透热区显隐。
+func TestLyricsCloseButtonNextToSettings(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.LyricCurrent, a.LyricNext = "第一句", "第二句"
+	clicks := 0
+	a.Act.ToggleDesktopLyrics = func() { clicks++ }
+	tst := perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
+	tst.Frame()
+	if _, ok := tst.Find("关闭桌面字幕"); ok {
+		t.Fatal("指针不在字幕区时关闭键不该显示")
+	}
+	tst.MoveTo(ui.Point{X: 280, Y: 40})
+	tst.Frame()
+	closeR, ok := tst.Find("关闭桌面字幕")
+	if !ok {
+		t.Fatal("指针在字幕区内时找不到关闭键")
+	}
+	gearR, ok := tst.Find("桌面字幕设置")
+	if !ok {
+		t.Fatal("指针在字幕区内时找不到设置键")
+	}
+	if d := closeR.Y - gearR.Y; d < -1 || d > 1 {
+		t.Errorf("关闭键 Y=%.1f 与设置键 Y=%.1f 未对齐", closeR.Y, gearR.Y)
+	}
+	if d := closeR.W - gearR.W; d < -1 || d > 1 {
+		t.Errorf("关闭键宽 %.1f 与设置键宽 %.1f 不一致", closeR.W, gearR.W)
+	}
+	if gap := gearR.X - (closeR.X + closeR.W); gap < LyricsCloseGap-1 || gap > LyricsCloseGap+1 {
+		t.Errorf("关闭键与设置键间距 %.1f，应为 %v", gap, LyricsCloseGap)
+	}
+	if err := tst.Click("关闭桌面字幕"); err != nil {
+		t.Fatalf("点关闭键失败：%v", err)
+	}
+	tst.Frame()
+	if clicks != 1 {
+		t.Errorf("点关闭键触发关闭 %d 次，应为 1", clicks)
+	}
+}

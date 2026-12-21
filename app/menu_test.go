@@ -103,8 +103,9 @@ func TestAppMenuTemplate(t *testing.T) {
 		t.Errorf("退出应用快捷键 = %q，应为 CmdOrCtrl+Q", got)
 	}
 	_ = toggles
-	// macOS 用系统菜单：三个播放偏好必须是原生复选框，且初始状态取自 App。
-	for _, label := range []string{"桌面字幕", "字幕鼠标穿透", "弹幕热力", "顺着听"} {
+	// macOS 用系统菜单：播放偏好必须是原生复选框，且初始状态取自 App。
+	// 「原生视频播放」与主窗设置下拉同源（WebView 回退后的兜底入口）。
+	for _, label := range []string{"桌面字幕", "字幕鼠标穿透", "原生视频播放", "弹幕热力", "顺着听"} {
 		it := toggles[label]
 		if it == nil {
 			t.Errorf("macOS 设置菜单缺 %q 复选框", label)
@@ -234,10 +235,10 @@ func TestAppMenuWiring(t *testing.T) {
 // TestMenuPlaybackTogglesInitialState 钉住 macOS 原生菜单三个播放偏好复选框
 // 的初始勾选态取自 App；syncMenuToggles 负责在其它入口切换后回写。
 func TestMenuPlaybackTogglesInitialState(t *testing.T) {
-	a := &view.App{LyricsEnabled: true, HeatOn: true}
+	a := &view.App{LyricsEnabled: true, HeatOn: true, NativeVideo: true}
 	c := &controller{app: a}
 	settings := menuTemplate(t, c)[2].Submenu
-	want := map[string]bool{"桌面字幕": true, "弹幕热力": true, "顺着听": false}
+	want := map[string]bool{"桌面字幕": true, "弹幕热力": true, "顺着听": false, "原生视频播放": true}
 	for _, it := range settings {
 		if it.Type != mygo.MenuItemCheckbox || it.Label == "隐身模式" {
 			continue
@@ -250,6 +251,7 @@ func TestMenuPlaybackTogglesInitialState(t *testing.T) {
 	a.LyricsEnabled = false
 	a.HeatOn = false
 	a.RadioOn = true
+	a.NativeVideo = false
 	c.syncMenuToggles()
 	for _, it := range settings {
 		switch it.Label {
@@ -265,6 +267,59 @@ func TestMenuPlaybackTogglesInitialState(t *testing.T) {
 			if !it.IsChecked() {
 				t.Error("顺着听菜单勾选未同步为 true")
 			}
+		case "原生视频播放":
+			if it.IsChecked() {
+				t.Error("原生视频播放菜单勾选未同步为 false")
+			}
 		}
+	}
+}
+
+// TestMenuToggleNativeVideo 钉住 macOS 原生菜单的「原生视频播放」复选框：
+// 框架在调 Click 前已翻转 Checked，回调把真值落到 setNativeVideo（KV 键
+// nativeVideoPlayer + App.NativeVideo），并让其它入口切状态后菜单跟着变。
+func TestMenuToggleNativeVideo(t *testing.T) {
+	kv, err := store.Open(t.TempDir(), false)
+	if err != nil {
+		t.Fatalf("建 KV 失败：%v", err)
+	}
+	a := &view.App{NativeVideo: true}
+	c := &controller{app: a, kv: kv}
+
+	it := &mygo.MenuItem{Type: mygo.MenuItemCheckbox, Label: "原生视频播放", Checked: false}
+	c.menuToggleNativeVideo(it)
+	if a.NativeVideo {
+		t.Error("取消勾选后 app.NativeVideo 应为 false")
+	}
+	if got := kv.String(prefNativeVideo); got != "false" {
+		t.Errorf("落盘 nativeVideoPlayer = %q，应为 false", got)
+	}
+	it.SetChecked(true)
+	c.menuToggleNativeVideo(it)
+	if !a.NativeVideo {
+		t.Error("勾选后 app.NativeVideo 应为 true")
+	}
+	if got := kv.String(prefNativeVideo); got != "true" {
+		t.Errorf("落盘 nativeVideoPlayer = %q，应为 true", got)
+	}
+	// 菜单初始 Checked 与 app.NativeVideo 同源；其它入口改状态后 sync 同步。
+	a.NativeVideo = true
+	c.menuNativeVideo = nil
+	settings := menuTemplate(t, c)[2].Submenu
+	found := false
+	for _, mi := range settings {
+		if mi.Label == "原生视频播放" {
+			found = true
+			if !mi.Checked {
+				t.Error("菜单初始 Checked 应取自 app.NativeVideo=true")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("macOS 原生菜单缺「原生视频播放」复选框")
+	}
+	c.setNativeVideo(false)
+	if c.menuNativeVideo == nil || c.menuNativeVideo.IsChecked() {
+		t.Error("setNativeVideo(false) 后菜单勾选态未同步为 false")
 	}
 }

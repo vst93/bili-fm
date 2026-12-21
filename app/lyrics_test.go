@@ -488,13 +488,13 @@ func TestLyricsClickThroughPrefRoundTrip(t *testing.T) {
 	}
 }
 
-// TestLyricsGearHot 钉住「指针在不在齿轮上」的判定：穿透打开时这一小块永远
-// 不穿透（用户 2026-11-11：把设置按钮固定为不穿透），所以它的边界直接决定
-// 齿轮点不点得到。
+// TestLyricsGearHot 钉住「指针在不在字幕工具键上」的判定：穿透打开时这一小块
+// 永远不穿透（用户 2026-11-11：把设置按钮固定为不穿透；2026-12 又在设置键
+// 左侧加了关闭键），所以它的边界直接决定两颗键点不点得到。
 //
-// 几何：窗口 560×100 摆在 (100, 200)；齿轮贴右上角、内边距 4、边长 26
-// （view.LyricsGearInset / LyricsGearSize）⇒ 热区是以 (660-4, 204) 为右上角、
-// 外扩 6px 的一块。
+// 几何：窗口 560×100 摆在 (100, 200)；设置键贴右上角、内边距 4、边长 26，
+// 关闭键同尺寸、间距 4 挨在左侧（view.LyricsGearInset / LyricsGearSize /
+// LyricsCloseGap）⇒ 整组热区从 x=494 到窗口右缘、外扩 6px 并夹进窗口。
 func TestLyricsGearHot(t *testing.T) {
 	b := mygo.Rectangle{X: 100, Y: 200, Width: 560, Height: 100}
 	cases := []struct {
@@ -506,8 +506,9 @@ func TestLyricsGearHot(t *testing.T) {
 		{"齿轮左上角", mygo.Point{X: 630, Y: 204}, true},
 		{"热区外扩：窗口右缘内 2px", mygo.Point{X: 658, Y: 202}, true},
 		{"齿轮左下角", mygo.Point{X: 630, Y: 236}, true},
+		{"关闭键正中", mygo.Point{X: 613, Y: 217}, true},
 		{"窗口中部（字幕文字上）", mygo.Point{X: 300, Y: 240}, false},
-		{"齿轮左边 10px", mygo.Point{X: 619, Y: 217}, false},
+		{"工具键左边 10px", mygo.Point{X: 588, Y: 217}, false},
 		{"齿轮下方 10px", mygo.Point{X: 643, Y: 247}, false},
 		{"窗口外（右下）", mygo.Point{X: 663, Y: 301}, false},
 		// 热区夹在窗口内：窗口右缘之外不再算「在齿轮上」—— 那里指针本来也
@@ -582,19 +583,18 @@ func TestLyricsClickThroughKeepsGearClickable(t *testing.T) {
 }
 
 // TestLyricsGearShapeRect 钉住「穿透时仍可交互」的矩形本身（窗口坐标）：
-// 右上角齿轮 + slop，并夹进窗口内。Linux 直接拿它当窗口输入区域。
+// 右上角设置键 + 关闭键整组 + slop，并夹进窗口内。Linux 直接拿它当窗口输入区域。
 func TestLyricsGearShapeRect(t *testing.T) {
-	// 560×100：x = 560-4-26-6 = 524，宽 38 → 524+38 = 562 > 560，夹到 36；
-	// y = 4-6 = -2 → 夹到 0，高 38-2 = 36。
+	// 560×100：两颗键总宽 26+4+26=56，左缘 560-4-56-6=494，宽 56+12=68 →
+	// 494+68 > 560 夹到 66；y = 4-6 = -2 → 夹到 0，高 38-2 = 36。
 	x, y, w, h := lyricsGearShapeRect(560, 100)
-	if x != 524 || y != 0 || w != 36 || h != 36 {
-		t.Errorf("560×100 的热区 = (%v,%v,%v,%v)，应为 (524,0,36,36)", x, y, w, h)
+	if x != 494 || y != 0 || w != 66 || h != 36 {
+		t.Errorf("560×100 的热区 = (%v,%v,%v,%v)，应为 (494,0,66,36)", x, y, w, h)
 	}
-	// 宽窗：上边与右边的 slop 都落在窗口外（齿轮贴上缘 4px、离右缘 4px），
-	// 夹掉后是 36×36。
+	// 宽窗：上边与右边的 slop 都落在窗口外，夹掉后是 66×36。
 	x, y, w, h = lyricsGearShapeRect(900, 200)
-	if x != 900-4-26-6 || y != 0 || w != 36 || h != 36 {
-		t.Errorf("900×200 的热区 = (%v,%v,%v,%v)，应为 (864,0,36,36)", x, y, w, h)
+	if x != 900-4-56-6 || y != 0 || w != 66 || h != 36 {
+		t.Errorf("900×200 的热区 = (%v,%v,%v,%v)，应为 (834,0,66,36)", x, y, w, h)
 	}
 	// 比齿轮还小的窗口：不产生负宽高。
 	if _, _, w, h := lyricsGearShapeRect(20, 10); w <= 0 || h <= 0 {

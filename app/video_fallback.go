@@ -140,5 +140,6 @@ func (c *controller) setNativeVideo(on bool) {
 	if c.kv != nil {
 		_ = c.kv.SetString(prefNativeVideo, strconv.FormatBool(on))
 	}
+	c.syncMenuToggles()
 	c.app.Update(func() {})
 }

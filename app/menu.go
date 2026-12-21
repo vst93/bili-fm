@@ -53,13 +53,13 @@ func appMenuTemplate(goos string, c *controller) []*mygo.MenuItem {
 			{Label: "全选", Role: mygo.RoleSelectAll},
 		}},
 		// 原版的「设置」子菜单：四个动作条目 + Cmd+Q 退出。macOS 没有
-		// 窗口内自绘设置下拉，所以主窗自己的偏好（桌面字幕 / 穿透 / 热力 /
-		// 顺着听 / 隐身）必须在这里以原生复选框出现；Windows / Linux 由
-		// settingsmenu.go 的手绘菜单承担。
+		// 窗口内自绘设置下拉，所以主窗自己的偏好（桌面字幕 / 穿透 / 原生
+		// 视频播放 / 热力 / 顺着听 / 隐身）必须在这里以原生复选框出现；
+		// Windows / Linux 由 settingsmenu.go 的手绘菜单承担。
 		//
-		// **视频相关项（弹幕 5 项 / 原生视频播放）不在菜单栏里**：用户要求
-		// 「播放页面的设置不要放在菜单栏下」，入口统一在视频窗顶栏的齿轮键
-		// （见 internal/view/videosettings.go）。
+		// 「原生视频播放」与主窗设置下拉同源：回退到 WebView 后视频窗没有
+		// 齿轮面板，菜单栏是切回原生播放的兜底入口（用户 2026-12 报 macOS
+		// 原生菜单漏了这颗开关）。弹幕 5 项仍然只在视频窗齿轮面板里。
 		{Label: "设置", Submenu: []*mygo.MenuItem{
 			{Label: "关于应用", Click: func(*mygo.MenuItem, *mygo.Window) { c.menuAbout() }},
 			{Label: "快捷键", Click: func(*mygo.MenuItem, *mygo.Window) { c.menuShortcuts() }},
@@ -72,6 +72,7 @@ func appMenuTemplate(goos string, c *controller) []*mygo.MenuItem {
 			// lyrics_clickthrough.go 的 lyricsApplyClickThrough）。
 			c.menuCheckbox("字幕鼠标穿透", c.app != nil && c.app.LyricsClickThrough, c.menuToggleLyricsClickThrough),
 			c.menuCheckbox("弹幕热力", c.app != nil && c.app.HeatOn, c.menuToggleHeat),
+			c.menuCheckbox("原生视频播放", c.app != nil && c.app.NativeVideo, c.menuToggleNativeVideo),
 			c.menuCheckbox("顺着听", c.app != nil && c.app.RadioOn, c.menuToggleRadio),
 			mygo.Separator(),
 			// 隐身入口上移（见 app/internal/view/settingsmenu.go）：它影响所有
@@ -100,6 +101,8 @@ func (c *controller) menuCheckbox(label string, checked bool, click func(*mygo.M
 		c.menuHeat = it
 	case "顺着听":
 		c.menuRadio = it
+	case "原生视频播放":
+		c.menuNativeVideo = it
 	}
 	return it
 }
@@ -121,6 +124,9 @@ func (c *controller) syncMenuToggles() {
 	}
 	if c.menuRadio != nil {
 		c.menuRadio.SetChecked(c.app.RadioOn)
+	}
+	if c.menuNativeVideo != nil {
+		c.menuNativeVideo.SetChecked(c.app.NativeVideo)
 	}
 }
 
@@ -167,6 +173,20 @@ func (c *controller) menuToggleRadio(it *mygo.MenuItem) {
 		c.toggleRadio()
 	}
 	it.SetChecked(c.app.RadioOn)
+}
+
+// menuToggleNativeVideo 是 macOS 原生菜单里「原生视频播放」复选框的回调：
+// 与主窗设置下拉走同一个 setNativeVideo（落盘 nativeVideoPlayer + Manager
+// 立即生效）。
+func (c *controller) menuToggleNativeVideo(it *mygo.MenuItem) {
+	if c.app == nil || it == nil {
+		return
+	}
+	want := it.IsChecked()
+	if c.app.NativeVideo != want {
+		c.setNativeVideo(want)
+	}
+	it.SetChecked(c.app.NativeVideo)
 }
 
 // menuToggleIncognito 是 macOS 原生菜单里「隐身模式」复选框的点击回调。

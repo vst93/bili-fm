@@ -104,12 +104,13 @@
   两处：`controller.subtitlesAvailable()` 与 `controller.cloudProgressOn()`
   （后者 = `LoggedIn && !Incognito`）。未登录时**一个请求都不发**、不记失败日志、
   不写 `SubtitleError`。章节（view_points）不需要登录，别一起挡掉。
-- **视频 / 弹幕设置的唯一入口是视频窗顶栏的齿轮键**（`view.VideoChrome`
+- **视频 / 弹幕设置的主入口是视频窗顶栏的齿轮键**（`view.VideoChrome`
   的 `settingsGearKey` → `internal/view/videosettings.go` 的 `ui.PopoverBase`
   面板）。弹幕 5 项（总开关 / 不透明度 / 字号 / 显示区域 / 同屏上限）、播放
-  2 项（倍速 / 广告跳过）与「原生视频播放」都只在这里；主窗设置
-  下拉与 macOS 原生菜单里一处都不留（用户 2026-11：「播放页面的设置不要放在
-  菜单栏下」，明确不要两处入口）。**视频窗没有音量均衡入口**：原生视频的 PCM
+  2 项（倍速 / 广告跳过）与「原生视频播放」都在这里。例外是「原生视频播放」
+  这一颗：原生起播失败回退 WebView 后没有齿轮面板可切回，所以主窗设置下拉
+  与 macOS 原生菜单（`menu.go`）各保留一颗同源复选框（`Act.ToggleNativeVideo`
+  → `setNativeVideo`），弹幕 5 项仍不留第二入口。**视频窗没有音量均衡入口**：原生视频的 PCM
   在系统媒体框架内部就送去声卡，`internal/media` 的 `Compressor` 只挂在 oto
   解码后的自己的流水线上，`ui/video` 的导出面也没有音频数据钩子 —— 这一项
   在视频窗里**不生效**，用户 2026-11 裁决直接去掉（控件条不画键、设置面板
@@ -297,7 +298,9 @@
   （`app/lyrics_clickthrough_linux.go`，purego 直调 GDK/cairo；符号缺失时退回
   mygo 的整窗穿透），Windows/macOS 是整窗穿透 + 指针轮询（`lyricsPollNeeded`）。
   设置页（字幕自己的面板）与主窗设置菜单 / macOS 原生菜单里各有一个开关，同源；
-  设置页打开时永不穿透。
+  设置页打开时永不穿透。字幕显示页右上角设置键左侧另有一颗快捷关闭键
+  （`lyrics-close`，`LyricsCloseGap`），点击走同一个 `ToggleDesktopLyrics`
+  关闭显示；穿透输入区域 `lyricsGearShapeRect` 同时覆盖这两颗键。
 - **设置键既是按钮又是拖动手柄**（`Act.BeginLyricsDrag` / `MoveLyricsDrag` /
   `EndLyricsDrag`）：mygo 的 `Element.DragWindow()` 只在元素**没有**其它交互标志
   时生效（`ui/input.go` 的 `interactive&^flagDragWindow == 0`），按钮拿不到。
