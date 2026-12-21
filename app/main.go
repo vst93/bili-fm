@@ -3446,6 +3446,31 @@ func (c *controller) videoInfoOf(bvid string, fallback *view.Track) *view.Info {
 	return info
 }
 
+// backfillTrackPart 用详情里的分集表补上队列条目的分集标题 / 首帧。
+//
+// 「顺着听」追加的推荐只有 related 接口给的字段（没有 Part），列表卡片也
+// 不带 Part；startCurrent 拉到 Info 后不补的话，当前曲目的 Part 永远是空，
+// partPillShown 判空省略整颗「当前选集」胶囊 —— 表现为切到新推荐内容时这一
+// 行模块突然消失。从选集抽屉起播（buildPartsQueue）本来就带 Part，这里把
+// 其它入口补齐，三条路径显示一致。
+func backfillTrackPart(info *view.Info, t *view.Track, cid int64) {
+	if info == nil || t == nil {
+		return
+	}
+	for _, p := range info.Parts {
+		if p.Cid != cid {
+			continue
+		}
+		if p.Part != "" {
+			t.Part = p.Part
+		}
+		if p.FirstFrame != "" {
+			t.FirstFrame = p.FirstFrame
+		}
+		return
+	}
+}
+
 // resolvePlaybackCid 用 bvid 对应的 Info 校验队列里的 cid：cid 为 0 或
 // 不属于当前视频的任何分 P 时，退回该视频的第一个分 P。切换来源（搜索 →
 // 历史 → 播放列表）时，卡片上的 cid 可能过期；章节/字幕/播放地址都必须用
@@ -3566,6 +3591,10 @@ func (c *controller) startCurrent() {
 				if stale() {
 					return
 				}
+				// 「顺着听」追加的相关推荐只带 related 接口的字段（没有分集
+				// 标题），列表卡片也一样；Info 回来后把当前分集的标题补进
+				// 队列条目，主区选集胶囊才不会整块消失。
+				backfillTrackPart(info, t, cid)
 				c.app.Info = info
 				c.syncMediaTrack()
 			})

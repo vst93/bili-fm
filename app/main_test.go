@@ -2351,3 +2351,42 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 		t.Error("音频进度回调仍在无条件请求重绘")
 	}
 }
+
+// TestBackfillTrackPart 钉住「顺着听」切到推荐内容时选集胶囊不消失：
+// 推荐条目只有 related 接口的字段（没有 Part），startCurrent 拿到详情后要
+// 用当前 cid 对应的分集标题补进队列条目，否则 partPillShown 判空把整行省略。
+func TestBackfillTrackPart(t *testing.T) {
+	info := &view.Info{Parts: []view.Part{
+		{Cid: 11, Part: "P1", FirstFrame: "f1"},
+		{Cid: 12, Part: "P2", FirstFrame: "f2"},
+	}}
+	tr := view.Track{Bvid: "BV1", Cid: 12}
+	backfillTrackPart(info, &tr, 12)
+	if tr.Part != "P2" || tr.FirstFrame != "f2" {
+		t.Fatalf("多 P 当前分集未回填：%+v", tr)
+	}
+	// 不在分集表里 / 无详情时不改。
+	other := view.Track{Bvid: "BV1", Cid: 99, Part: "原"}
+	backfillTrackPart(info, &other, 99)
+	if other.Part != "原" {
+		t.Fatalf("未知 cid 不该改 Part：%+v", other)
+	}
+	backfillTrackPart(nil, &other, 12)
+	if other.Part != "原" {
+		t.Fatalf("info 为 nil 不该改 Part：%+v", other)
+	}
+	// 单 P：只要接口给了分集标题也补上，与从选集抽屉起播（buildPartsQueue
+	// 本来就带 Part）保持一致；接口没给分集标题时仍然不改。
+	single := &view.Info{Parts: []view.Part{{Cid: 21, Part: "标题"}}}
+	one := view.Track{Bvid: "BV2", Cid: 21}
+	backfillTrackPart(single, &one, 21)
+	if one.Part != "标题" {
+		t.Fatalf("单 P 的分集标题未回填：%+v", one)
+	}
+	noPart := &view.Info{Parts: []view.Part{{Cid: 21}}}
+	two := view.Track{Bvid: "BV2", Cid: 21}
+	backfillTrackPart(noPart, &two, 21)
+	if two.Part != "" {
+		t.Fatalf("没有分集标题时不该写入占位：%+v", two)
+	}
+}
