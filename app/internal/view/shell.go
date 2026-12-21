@@ -71,6 +71,12 @@ func (a *App) drawerBookkeeping() {
 		}
 	}
 	a.drawer()
+	if a.Drawer == "" && a.drawerShown == "" {
+		// 抽屉彻底关掉：卡片句柄/矩形快照清空，避免闭抽屉时空转与残留引用。
+		clear(a.cardRects)
+		clear(a.cardBounds)
+		clear(a.cardRectUsed)
+	}
 }
 
 // backdrop 铺窗口背景：原版 `#root` 的 `background: var(--liquid-backdrop)` ——

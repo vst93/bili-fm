@@ -81,6 +81,8 @@ type shellRuntime struct {
 	hidden    bool
 
 	themeHash uint64
+	lastPtr   ui.Point
+	ptrSeen   bool
 }
 
 // shellNoWin 报告是否处于无头测试语义（没有真实窗口）：与旧桥一致，视图要
@@ -526,8 +528,17 @@ func (a *App) installShellDriver(rt *shellRuntime) {
 		noWin := a.shellNoWin()
 		focusNow := rt.focusR.Get()
 		focusChanged := focusNow != rt.focusSeen
+		ptrMoved := false
+		if px, _ := ui.Pointer(); !rt.ptrSeen || px != rt.lastPtr {
+			rt.ptrSeen, rt.lastPtr = true, px
+			ptrMoved = true
+		}
+		hoverChanged := false
+		if ptrMoved {
+			hoverChanged = a.refreshCardHoverIntent()
+		}
 		work := noWin || wake != lastWake || lw != lastLocal || gw != lastGlobal ||
-			framePending || len(pending) > 0 || len(forced) > 0 || bodyAnims || fw || focusChanged
+			framePending || len(pending) > 0 || len(forced) > 0 || bodyAnims || fw || focusChanged || hoverChanged
 		if !work {
 			return false
 		}
@@ -548,6 +559,9 @@ func (a *App) installShellDriver(rt *shellRuntime) {
 		}
 		for id := range pending {
 			bump[id] = true
+		}
+		if hoverChanged {
+			bump[islandDrawer] = true
 		}
 		for id := range bump {
 			rt.local[id].Update(func(v uint64) uint64 { return v + 1 })

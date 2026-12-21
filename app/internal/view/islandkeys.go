@@ -293,6 +293,17 @@ func hashModal(m *Modal) uint64 {
 	return h.h
 }
 
+func hashInt64BoolMap(m map[int64]bool) uint64 {
+	var x uint64
+	for k, v := range m {
+		h := newHasher()
+		h.i64(k)
+		h.b(v)
+		x ^= h.h
+	}
+	return x
+}
+
 func hashBoolMap(m map[string]bool) uint64 {
 	// 顺序无关（异或每个 key+val 的混合）。
 	var x uint64
@@ -504,6 +515,14 @@ func (a *App) homeKey(h *hasher, rt *shellRuntime) {
 	h.str(a.Drawer)
 	h.str(a.DrawerBack)
 	h.str(a.drawerShown)
+	h.b(a.drawerClosing)
+	h.str(a.drawerOpenKey)
+	hashTime(h, a.drawerEnterAt)
+	hashTime(h, a.drawerExitAt)
+	h.b(a.drawerSlideBusy)
+	h.b(a.locateNow)
+	hashScrollState(h, a.repliesScroll)
+	hashScrollState(h, a.danmakuScroll)
 	h.i(a.Section)
 	h.i64(a.UpMid)
 	h.str(a.UpTab)
@@ -586,12 +605,340 @@ func (a *App) playerBarKey(h *hasher, rt *shellRuntime) {
 	h.u64(hashPlaylistsSummary(a.Playlists))
 }
 
+func scrollPos(sc *ui.ScrollState) (float32, float32) {
+	if sc == nil {
+		return 0, 0
+	}
+	p := ui.Untrack(func() ui.Point { return ui.Point{X: sc.X(), Y: sc.Y()} })
+	return p.X, p.Y
+}
+
+func hashScrollState(h *hasher, sc *ui.ScrollState) {
+	if sc == nil {
+		h.u64(0)
+		return
+	}
+	h.u64(1)
+	x, y := scrollPos(sc)
+	h.f32(x)
+	h.f32(y)
+}
+
+func hashCard(h *hasher, c *Card) {
+	h.str(c.Bvid)
+	h.str(c.Cover)
+	h.str(c.Title)
+	h.str(c.Badge)
+	h.str(c.Duration)
+	h.str(c.Up)
+	h.str(c.Views)
+	h.b(c.ViewsDanmaku)
+	h.str(c.Pubdate)
+	h.str(c.Extra)
+}
+
+func hashPlayItem(h *hasher, it *PlayItem) {
+	h.str(it.ID)
+	h.str(it.Bvid)
+	h.i64(it.Aid)
+	h.i64(it.Cid)
+	h.str(it.Part)
+	h.str(it.FirstFrame)
+	h.str(it.Title)
+	h.str(it.Pic)
+}
+
+func hashPlaylistsFull(ps []Playlist) uint64 {
+	h := newHasher()
+	h.i(len(ps))
+	for i := range ps {
+		p := &ps[i]
+		h.str(p.ID)
+		h.str(p.Name)
+		h.i(len(p.Items))
+		for j := range p.Items {
+			hashPlayItem(h, &p.Items[j])
+		}
+	}
+	return h.h
+}
+
+func hashDanmakuList(ds []Danmaku) uint64 {
+	h := newHasher()
+	h.i(len(ds))
+	for i := range ds {
+		d := &ds[i]
+		h.f64(d.Time)
+		h.str(d.Text)
+		h.i(d.Color)
+	}
+	return h.h
+}
+
+func hashCommentsList(cs []Comment) uint64 {
+	h := newHasher()
+	h.i(len(cs))
+	for i := range cs {
+		c := &cs[i]
+		h.str(c.User)
+		h.str(c.Avatar)
+		h.str(c.Content)
+		h.i64(c.Likes)
+		h.str(c.Time)
+		h.i64(c.SendTime)
+		h.i(c.Level)
+		h.b(c.RepliesMore)
+		h.i(len(c.Replies))
+		for j := range c.Replies {
+			r := &c.Replies[j]
+			h.str(r.User)
+			h.str(r.Content)
+		}
+	}
+	return h.h
+}
+
+func hashSubtitles(ss []SubtitleCue) uint64 {
+	h := newHasher()
+	h.i(len(ss))
+	for i := range ss {
+		s := &ss[i]
+		h.f64(s.From)
+		h.f64(s.To)
+		h.str(s.Content)
+	}
+	return h.h
+}
+
+func hashSubtitleTracks(ts []SubtitleTrack) uint64 {
+	h := newHasher()
+	h.i(len(ts))
+	for i := range ts {
+		t := &ts[i]
+		h.str(t.ID)
+		h.str(t.Lan)
+		h.str(t.Label)
+		h.str(t.URL)
+		h.i(t.AIType)
+	}
+	return h.h
+}
+
+// hashDrawerList 把当前抽屉列表的状态与卡片内容混进 key。虚拟列表只建可见
+// 行，但卡片数据量不大（上限 retention 后几百张），整份 hash 只用来判断
+// 「列表变没变」。
+func (a *App) hashDrawerList(h *hasher, l *List, winW float32) {
+	if l == nil {
+		h.u64(0)
+		return
+	}
+	h.u64(1)
+	h.str(l.Context)
+	h.b(l.Loading)
+	h.i(l.Page)
+	h.b(l.HasMore)
+	h.b(l.Initialized)
+	h.i(l.Gen)
+	h.b(l.Dropped)
+	h.b(l.LoadErr)
+	h.i(l.Trimmed)
+	hashScrollState(h, l.Scroll)
+	hashScrollState(h, l.GridScroll)
+	hashScrollState(h, l.RowsScroll)
+	h.i(len(l.Cards))
+	for i := range l.Cards {
+		hashCard(h, &l.Cards[i])
+	}
+	// 可见卡片的封面就绪状态：封装图回来要重画卡片，屏外预取回来则不该
+	// 重建抽屉（旧行为是每张图一次 Update 都整窗重建）。
+	if len(l.Cards) > 0 && l.Grid != nil {
+		first, last := l.Grid.Visible()
+		if last >= first && first >= 0 {
+			cols := gridColsFor(winW)
+			for r := first; r <= last; r++ {
+				start := r * cols
+				if start >= len(l.Cards) {
+					break
+				}
+				end := min(start+cols, len(l.Cards))
+				for i := start; i < end; i++ {
+					u := l.Cards[i].Cover
+					if u != "" {
+						h.b(imageReady(a, u, imagecache.WidthCard))
+					}
+				}
+			}
+		}
+	}
+}
+
 func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
-	// 抽屉先走粗粒度（全局 rev 已在 islandCoarse 里混入）：与旧语义一致，
-	// 只补上尺寸 / 焦点这些独立于 rev 的输入。
-	hashSize(h, rt.sizeR.Get())
+	if a.Drawer == "" && a.drawerShown == "" {
+		h.str("closed")
+		return
+	}
+	sz := rt.sizeR.Get()
+	hashSize(h, sz)
 	hashTitleBar(h, rt.titleR.Get())
+
+	// 抽屉自身与表头 / 各 tab 的状态。
+	h.str(a.Drawer)
+	h.str(a.DrawerBack)
+	h.str(a.drawerShown)
+	h.b(a.drawerClosing)
+	h.str(a.drawerOpenKey)
+	hashTime(h, a.drawerEnterAt)
+	hashTime(h, a.drawerExitAt)
+	h.b(a.drawerSlideBusy)
+	h.b(a.locateNow)
+	hashScrollState(h, a.repliesScroll)
+	hashScrollState(h, a.danmakuScroll)
+	h.i(a.Section)
+	h.b(a.Incognito)
+	h.b(a.LoggedIn)
+	h.b(a.HeatOn)
+	h.b(a.LyricsEnabled)
+	h.str(a.PlayMode)
+	h.str(a.PlayingPlaylist)
+	h.str(a.Query)
+	h.u64(hashInfoPtr(a.Info))
+	h.u64(hashInfoPtr(a.BrowseInfo))
+	h.u64(hashTrackPtr(a.Track))
+	h.i(a.BrowseGeneration)
+	if a.ProgressNeedsRebuild() {
+		h.f64(a.Pos)
+	}
+
+	h.str(a.SortOrder)
+	h.str(a.RecTab)
+	h.str(a.HistTab)
+	h.i64(a.FolderID)
+	h.u64(hashFolders(a.Folders))
+	h.i64(a.UpMid)
+	h.str(a.UpName)
+	h.i64(a.UpFans)
+	h.b(a.UpFollowPending)
+	h.b(a.UpFollowed)
+	h.str(a.UpTab)
+	h.i64(a.SeriesID)
+	h.str(a.SeriesName)
+	h.u64(hashSeriesList(a.SeriesList))
+	h.b(a.SeriesPlayAllPending)
+	h.u64(hashInt64BoolMap(a.WLRemovePending))
+	h.str(a.PlaylistTab)
+	h.str(a.PlaylistAddTarget)
+	h.u64(hashPlaylistsFull(a.Playlists))
+	h.b(a.PlaylistPickerOpen)
+	h.str(a.PlaylistPickerMode)
+	h.str(a.PlaylistPickerItem)
+	h.str(a.PlaylistPickerFrom)
+	h.str(a.PlaylistPickerInputMode)
+	h.str(a.PlaylistPickerRenameID)
+	h.str(a.PlaylistPickerConfirm)
+	h.str(a.PlaylistPickerInput)
+
+	// 选集 / 分集搜索。
 	hashPartSearch(h, a)
+	h.i(a.locatePartIndex)
+
+	// 弹幕 / 章节 / 字幕 / 评论抽屉。
+	h.str(a.DanmakuTab)
+	h.b(a.DanmakuLoading)
+	h.i64(a.DanmakuCid)
+	h.i64(a.ReplyOid)
+	h.str(a.RepliesError)
+	h.b(a.RepliesHasMore)
+	h.b(a.RepliesLoadErr)
+	h.b(a.RepliesLoading)
+	h.i(a.ReplyPage)
+	h.i(a.ReplyTotal)
+	h.b(a.DanmakuAutoScroll)
+	h.b(a.SubtitleFollow)
+	h.str(a.SubtitleLang)
+	h.str(a.SubtitleTrackID)
+	h.str(a.SubtitleTrackURL)
+	h.b(a.ExtrasLoading)
+	h.b(a.SubtitlesLoading)
+	h.u64(hashSubtitleTracks(a.SubtitleTracks))
+	h.u64(hashChapters(a.Chapters))
+	if a.Drawer == DrawerDanmaku || a.drawerShown == DrawerDanmaku {
+		switch a.DanmakuTab {
+		case TabDanmaku:
+			h.u64(hashDanmakuList(a.Danmaku))
+		case TabChapters:
+		case TabSubtitle:
+			h.u64(hashSubtitles(a.Subtitles))
+		default:
+			h.u64(hashCommentsList(a.Comments))
+			// 评论头像就绪（可见行）。
+			if a.repliesList != nil && len(a.Comments) > 0 {
+				first, last := a.repliesList.Visible()
+				if last >= first && first >= 0 {
+					last = min(last, len(a.Comments)-1)
+					for i := first; i <= last; i++ {
+						if u := a.Comments[i].Avatar; u != "" {
+							h.b(imageReady(a, u, imagecache.WidthAvatar))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 当前抽屉的列表状态（含内容与滚动位置）。
+	dk := a.Drawer
+	if dk == "" {
+		dk = a.drawerShown
+	}
+	l := a.peekList(dk)
+	a.hashDrawerList(h, l, sz.Width)
+
+	// 选集 / 播放列表 tab 的可见封面就绪状态。
+	if a.Drawer == DrawerParts || a.Drawer == DrawerPlaylist || a.drawerShown == DrawerParts || a.drawerShown == DrawerPlaylist {
+		if l != nil {
+			winW := sz.Width
+			if a.Drawer == DrawerParts || a.drawerShown == DrawerParts {
+				if st := l.Grid; st != nil {
+					first, last := st.Visible()
+					if last >= first && first >= 0 {
+						cols := gridColsFor(winW)
+						if bi := a.Browse(); bi != nil && len(bi.Parts) > 0 {
+							for r := first; r <= last; r++ {
+								start := r * cols
+								if start >= len(bi.Parts) {
+									break
+								}
+								end := min(start+cols, len(bi.Parts))
+								for i := start; i < end; i++ {
+									u := a.partCover(bi.Parts[i])
+									if u != "" {
+										h.b(imageReady(a, u, imagecache.WidthCard))
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			if a.Drawer == DrawerPlaylist || a.drawerShown == DrawerPlaylist {
+				if st := l.Rows; st != nil {
+					first, last := st.Visible()
+					if last >= first && first >= 0 {
+						items := a.playlistActive(a.PlaylistTab)
+						if len(items) > 0 {
+							last = min(last, len(items)-1)
+							for i := first; i <= last; i++ {
+								u := playlistCoverURL(items[i])
+								if u != "" {
+									h.b(imageReady(a, u, imagecache.WidthPlaylist))
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 func (a *App) modalKey(h *hasher, rt *shellRuntime) {
@@ -641,4 +988,15 @@ func (a *App) ambientReadyFallback(url string) bool {
 		return false
 	}
 	return ambientReady(a, url, imagecache.WidthAmbient, a.Premium)
+}
+
+// peekList 只读地查一个抽屉列表（不创建）：key 计算不能改 App 状态。
+func (a *App) peekList(key string) *List {
+	if key == "" {
+		return nil
+	}
+	a.listsMu.Lock()
+	l := a.Lists[key]
+	a.listsMu.Unlock()
+	return l
 }

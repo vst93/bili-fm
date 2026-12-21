@@ -276,7 +276,10 @@ func (a *App) drawer() {
 			a.drawerAnim.Jump(target)
 		}
 		if a.drawerClosing && a.drawerExitTimer == nil {
-			a.drawerExitTimer = c.After(drawerIn+time.Millisecond, func() { a.Update(func() {}) })
+			a.drawerExitTimer = c.After(drawerIn+time.Millisecond, func() {
+				a.shellQueueLocal(islandDrawer)
+				a.Update(func() {})
+			})
 		}
 	}
 	if !a.drawerClosing && a.drawerExitTimer != nil {
@@ -406,6 +409,7 @@ func (a *App) drawer() {
 			if y >= h-0.5 && !a.drawerClosing {
 				a.closeDrawer()
 			}
+			a.shellQueueLocal(islandDrawer)
 			a.Update(func() {})
 		}
 	})

@@ -315,33 +315,41 @@ func toastPanelRect(r ui.Rect) ui.Rect { return r }
 // 反证：删掉最后一层 Absolute 洗光，`playerSheenPaint` 在 toast 矩形上一次都
 // 不会被调到（结构断言红），左上角差也归零（像素断言红）。
 func TestToastSheen(t *testing.T) {
-	a := NewApp(func() {})
-	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
-	tst.Frame()
-	a.NotifyType("info", "已复制链接")
-	tst.Frame()
-	tst.Advance(400 * time.Millisecond)
-	tst.Frame()
-	r, ok := tst.Find("已复制链接")
-	if !ok {
-		t.Fatalf("找不到 toast 文案：%v", tst.Texts())
-	}
-	panel := toastPanelRect(r)
-
-	// 结构：换桩记录每一次洗光绘制的（矩形、圆角）。
 	type sheenCall struct {
 		r      ui.Rect
 		radius float32
 	}
-	var calls []sheenCall
-	saved := playerSheenPaint
-	playerSheenPaint = func(p *ui.Painter, rr ui.Rect, radius float32, _ *ui.Bitmap) {
-		calls = append(calls, sheenCall{rr, radius})
+	orig := playerSheenPaint
+	t.Cleanup(func() { playerSheenPaint = orig })
+
+	// render 每次用一套全新 App + Tester 渲染同一条 toast，并返回画面、toast
+	// 面板矩形与这段时间里洗光绘制的调用：保留式视图的现有 toast 元素不会
+	// 为「换桩」无端重画，所以开/关洗光各从干净的渲染取图。
+	render := func(stub func(*ui.Painter, ui.Rect, float32, *ui.Bitmap), record bool) ([]uint8, ui.Rect, []sheenCall) {
+		playerSheenPaint = stub
+		var calls []sheenCall
+		if record {
+			playerSheenPaint = func(p *ui.Painter, rr ui.Rect, radius float32, b *ui.Bitmap) {
+				calls = append(calls, sheenCall{rr, radius})
+			}
+		}
+		a := NewApp(func() {})
+		a.Theme = ThemeFor(PeriodAt(12))
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
+		tst.Frame()
+		a.NotifyType("info", "已复制链接")
+		tst.Frame()
+		tst.Advance(400 * time.Millisecond)
+		tst.Frame()
+		r, ok := tst.Find("已复制链接")
+		if !ok {
+			t.Fatalf("找不到 toast 文案：%v", tst.Texts())
+		}
+		return append([]uint8(nil), tst.Image().Pix...), toastPanelRect(r), calls
 	}
-	a.shellForceRebuild()
-	tst.Frame()
-	playerSheenPaint = saved
+
+	// 结构：记录桩下渲染，必须有一次洗光正好落在 toast 整块、圆角 13 上。
+	_, panel, calls := render(playerSheenPaint, true)
 	hit := false
 	for _, c := range calls {
 		// Absolute 子层（inset 0）盖的是内边距盒：比玻璃外框小两侧各 1px 边框。
@@ -355,16 +363,11 @@ func TestToastSheen(t *testing.T) {
 			panel, len(calls), calls)
 	}
 
-	// 像素：开/关洗光的逐像素差。先按真实绘制再跑一帧（上一帧是记录桩，
-	// 画面里没有洗光）。
-	a.shellForceRebuild()
-	tst.Frame()
-	on := tst.Image()
-	playerSheenPaint = func(*ui.Painter, ui.Rect, float32, *ui.Bitmap) {}
-	a.shellForceRebuild()
-	tst.Frame()
-	off := tst.Image()
-	playerSheenPaint = saved
+	// 像素：真实洗光 vs 空桩的逐像素差。
+	onPix, _, _ := render(orig, false)
+	offPix, _, _ := render(func(*ui.Painter, ui.Rect, float32, *ui.Bitmap) {}, false)
+	on := &image.RGBA{Pix: onPix, Stride: 1000 * 4, Rect: image.Rect(0, 0, 1000, 700)}
+	off := &image.RGBA{Pix: offPix, Stride: 1000 * 4, Rect: image.Rect(0, 0, 1000, 700)}
 	// 左上采样取「径向热点所在、且避开图标（x 偏移 16..36、y 25..45）」的横带：
 	// x 偏移 20..50、y 偏移 2..7。圆角 13 让 x 偏移 3..13 那一角落在圆角外，
 	// 采到的是背景，不能用来量洗光。

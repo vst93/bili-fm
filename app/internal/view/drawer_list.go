@@ -788,18 +788,62 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 // a.cardBounds（下一帧的 cardHovered 读它）。只在 Shell() 里调用一次。
 func (a *App) watchCardBounds() {
 	ui.AfterFrame(func() {
-		if len(a.cardRects) == 0 {
-			return
-		}
-		if a.cardBounds == nil {
-			a.cardBounds = make(map[string]ui.Rect, len(a.cardRects))
-		}
-		for k, el := range a.cardRects {
-			if b := el.Bounds(); b.W > 0 && b.H > 0 {
-				a.cardBounds[k] = b
+		if len(a.cardRects) > 0 {
+			if a.cardBounds == nil {
+				a.cardBounds = make(map[string]ui.Rect, len(a.cardRects))
+			}
+			for k, el := range a.cardRects {
+				if b := el.Bounds(); b.W > 0 && b.H > 0 {
+					a.cardBounds[k] = b
+				}
 			}
 		}
+		if a.refreshCardHoverIntent() {
+			// 布局后才发现悬停卡变了：留到下一帧驱动里重建（帧中重建会让虚拟
+			// 列表的新行等到再下一帧布局才出现，闪一帧空列表）。
+			a.shellQueueLocal(islandDrawer)
+			ui.Current().Post(func() {})
+		}
 	})
+}
+
+// refreshCardHoverIntent 在布局后按指针位置预判下一帧该悬停哪张卡：卡片悬停
+// 外观在 renderCard 里按几何算，保留式抽屉不会每帧重建，所以只有「指针进出
+// 某张卡」时才让抽屉岛重建一次（卡内移动/光晕仍是 paint-only）。返回键和
+// renderCard 的 cardHovered 用同一个 cardHoverIntent 判定。
+func (a *App) refreshCardHoverIntent() bool {
+	if a.shellRT == nil || len(a.cardBounds) == 0 {
+		return false
+	}
+	if a.Background || a.Hidden() {
+		return false
+	}
+	if a.Drawer == "" && a.drawerShown == "" {
+		return false
+	}
+	px, _ := ui.Pointer()
+	want := ""
+	bestArea := float32(0)
+	for k, b := range a.cardBounds {
+		if b.W <= 0 || b.H <= 0 {
+			continue
+		}
+		actual := !(b.X > px.X || b.Y > px.Y || b.X+b.W < px.X || b.Y+b.H < px.Y)
+		if actual {
+			if area := b.W * b.H; want == "" || area < bestArea {
+				want, bestArea = k, area
+			}
+		}
+	}
+	if want == "" && a.cardHoverKey != "" {
+		if b, ok := a.cardBounds[a.cardHoverKey]; ok && b.W > 0 && b.H > 0 {
+			x, y := px.X-b.X, px.Y-b.Y
+			if x >= -cardHoverSlop && x <= b.W+cardHoverSlop && y >= -cardHoverSlop && y <= b.H+cardHoverSlop {
+				want = a.cardHoverKey
+			}
+		}
+	}
+	return want != a.cardHoverKey
 }
 
 func (a *App) cardHovered(box ui.Element, key string, prev ui.Element) bool {
