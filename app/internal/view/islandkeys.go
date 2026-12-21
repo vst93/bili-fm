@@ -511,25 +511,8 @@ func (a *App) homeKey(h *hasher, rt *shellRuntime) {
 	h.u64(hashPlaylistsSummary(a.Playlists))
 	h.str(a.Drawer)
 	h.str(a.DrawerBack)
-	h.str(a.drawerShown)
-	h.b(a.drawerClosing)
-	h.str(a.drawerOpenKey)
-	hashTime(h, a.drawerEnterAt)
-	hashTime(h, a.drawerExitAt)
-	h.b(a.drawerSlideBusy)
-	h.b(a.locateNow)
-	hashScrollState(h, a.repliesScroll)
-	hashScrollState(h, a.danmakuScroll)
 	h.i(a.Section)
-	h.i64(a.UpMid)
 	h.str(a.UpTab)
-	h.b(a.UpFollowed)
-	h.b(a.UpFollowPending)
-	h.i64(a.SeriesID)
-	h.i64(a.FolderID)
-	h.str(a.HistTab)
-	h.str(a.RecTab)
-	h.str(a.SortOrder)
 	h.str(a.Query)
 	if a.querySig != nil {
 		h.str(a.querySig.Get())
@@ -877,7 +860,13 @@ func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 	hashTime(h, a.drawerExitAt)
 	h.b(a.drawerSlideBusy)
 	h.b(a.locateNow)
-	hashScrollState(h, a.repliesScroll)
+	renderKey := a.Drawer
+	if renderKey == "" {
+		renderKey = a.drawerShown
+	}
+	if !(renderKey == DrawerDanmaku && a.DanmakuTab == TabReply) {
+		hashScrollState(h, a.repliesScroll)
+	}
 	hashScrollState(h, a.danmakuScroll)
 	h.i(a.Section)
 	h.b(a.Incognito)

@@ -213,6 +213,10 @@ func (a *App) observeDrawerScroll() (needFrame bool) {
 	if dk == "" {
 		dk = a.drawerShown
 	}
+	if dk == DrawerDanmaku && a.DanmakuTab == TabReply {
+		a.observeRepliesScroll()
+		return false
+	}
 	if usesCardGridFor(a, dk) {
 		return a.observeCardGridScroll(dk)
 	}
@@ -1424,4 +1428,28 @@ func estimateCardWidth() float32 {
 	}
 	cols := float32(gridColsFor(winW))
 	return (winW-48-8*(cols-1))/cols - 12
+}
+
+// observeRepliesScroll 在布局后更新评论列表的锚点并检查到底自动翻页。
+// 滚动评论列表本身不重建正文，锚点与翻页条件都从当前 layout 的 Visible 读。
+func (a *App) observeRepliesScroll() {
+	if a.repliesList == nil || len(a.Comments) == 0 {
+		return
+	}
+	st := a.repliesList
+	now := ui.Current().Now()
+	layoutPending := !a.repliesChangedAt.IsZero() && a.repliesChangedAt.Equal(now)
+	first, last := st.Visible()
+	if !layoutPending && first >= 0 && first < len(a.Comments) {
+		a.repliesAnchor = commentKeyFor(a.Comments[first])
+		a.repliesAnchorIdx = first
+	}
+	if layoutPending {
+		return
+	}
+	if a.Drawer != "" && !a.drawerClosing && a.Act.LoadComments != nil &&
+		canLoadMoreComments(a.RepliesHasMore, a.RepliesLoading, first, last, len(a.Comments)) &&
+		!a.RepliesLoadErr {
+		a.Act.LoadComments(a.ReplyPage + 1)
+	}
 }

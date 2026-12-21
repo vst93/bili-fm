@@ -1025,12 +1025,6 @@ func (a *App) repliesBody() {
 		}
 		a.repliesSrc, a.repliesChangedAt = comments, c.Now()
 	}
-	if !repliesChanged {
-		if first, _ := a.repliesList.Visible(); first >= 0 && first < len(comments) {
-			a.repliesAnchor, a.repliesAnchorIdx = commentKeyFor(comments[first]), first
-		}
-	}
-
 	// Visible 在布局后才更新。封顶裁头时行数不变，本帧读到的仍是旧底部，
 	// 不能据此立即再翻页；同一帧的额外 build pass 也要等下一帧。
 	layoutPending := a.repliesChangedAt.Equal(c.Now())
@@ -1073,11 +1067,6 @@ func (a *App) repliesBody() {
 	st.apply(list)
 	st.observe(list)
 
-	// 滚到底自动翻页（原版 handleScroll：距底 100px 内）。
-	if first, last := st.Visible(); canLoadMoreComments(a.RepliesHasMore, a.RepliesLoading, first, last, n) &&
-		!layoutPending && !a.RepliesLoadErr && !a.drawerClosing && a.Act.LoadComments != nil {
-		a.Act.LoadComments(a.ReplyPage + 1)
-	}
 }
 
 // 首屏与续页共用重试入口；失败不再被伪装成「暂无评论」。
