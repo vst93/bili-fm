@@ -924,6 +924,35 @@ func TestCollectScrollBtnFollowsHeaderMaterial(t *testing.T) {
 	}
 }
 
+// TestCollectScrollBtnClick 钉住收藏夹表头左右键点击：一是不再因
+// CollectScroll 未初始化（NewApp 漏建）而 nil 解引用闪退；二是拨的是横向
+// 偏移（X），此前误写成 ScrollTo(0, delta) 拨到了纵向。
+func TestCollectScrollBtnClick(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Drawer = "favorite"
+	for i := 0; i < 20; i++ {
+		a.Folders = append(a.Folders, Folder{ID: int64(i + 1), Title: fmt.Sprintf("收藏夹%d", i), Count: int64(i)})
+	}
+	a.FolderID = 1
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
+	if err := tt.Click("向右滚动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if x := a.CollectScroll.X(); x <= 0 {
+		t.Fatalf("点右滚动键后 X = %v，应向右滚动（maxX=%v）", x, a.CollectScroll.MaxX())
+	}
+	x := a.CollectScroll.X()
+	if err := tt.Click("向左滚动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.CollectScroll.X(); got >= x {
+		t.Fatalf("点左滚动键后 X = %v，应从 %v 向左滚回", got, x)
+	}
+}
+
 // TestCardGridAutoLoadsAtBottom 钉住各类卡片网格滚到底会触发 LoadMore。
 func TestCardGridAutoLoadsAtBottom(t *testing.T) {
 	for _, drawer := range []string{DrawerSearch, DrawerUp, DrawerSeries, "favorite", "popular", "feed", "history"} {

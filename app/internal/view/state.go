@@ -1448,6 +1448,7 @@ func NewApp(repaint func()) *App {
 		LyricsPixelWidth:  560,
 		// 虚拟列表状态（1.0 桥）必须非 nil：视图构建时直接写 key/读 Visible。
 		settingsScroll:    ui.NewScrollState(),
+		CollectScroll:     ui.NewScrollState(),
 		ownerHover:        ui.NewSignal(false),
 		danmakuList:       &listState{},
 		danmakuScroll:     ui.NewScrollState(),

@@ -1399,6 +1399,7 @@ func (a *App) collectScrollBtn(key, label string, delta float32) {
 	})
 	// TODO(mygo 1.0): this handler changes a.CollectScroll.X, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
-		a.CollectScroll.ScrollTo(0, max(0, a.CollectScroll.X()+delta))
+		// 收藏夹胶囊是横向滚动容器：X 是横向偏移，y 必须是 0。
+		a.CollectScroll.ScrollTo(max(0, a.CollectScroll.X()+delta), 0)
 	})
 }
