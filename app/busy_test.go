@@ -326,7 +326,7 @@ func TestIssue42VideoOpeningSnapshotsUIFields(t *testing.T) {
 	for _, want := range []string{
 		"fetchWait.Add(2)",
 		"u=c.bl.GetUrlByCid(aid,cid)",
-		"dashV,dashA,dashDur,dashOK=c.bl.GetDashAVByCid(aid,cid)",
+		"dash=c.bl.GetDashAVByCidQn(aid,cid,videoQuality)",
 	} {
 		if !strings.Contains(flatFn, want) {
 			t.Errorf("openVideo 没有并发取地址：%q", want)

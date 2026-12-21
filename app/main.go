@@ -150,6 +150,17 @@ type controller struct {
 	// 建窗要走几百毫秒到几秒。这期间用户可能切集、又点了一次播放、或者把
 	// 窗口关了 —— 旧的那次必须整条作废（不能开上一集、不能清掉新一次的忙态）。
 	videoOpenID atomic.Int64
+	// videoQualityGen 是清晰度切换的代号：切集 / 关窗 / 新一次切换都会让旧
+	// 的在途结果作废，不能把旧档位装到新一轮播放上（见 video_quality.go）。
+	videoQualityGen atomic.Int64
+	// videoQualityMu 串行化清晰度切换的「换源 + 关旧会话」这一段：连点两档
+	// 时后一次的结果不能和先一次交错（先一次进来发现代号过期就直接放弃）。
+	videoQualityMu sync.Mutex
+	// videoTracks / videoTracksMu 是当前这一集的 DASH 轨道缓存：切清晰度只
+	// 从缓存里重选轨道、起新的本地 HLS 会话，不重新请求接口（见
+	// video_quality.go）。切集 / 关窗清掉。
+	videoTracksMu sync.Mutex
+	videoTracks   videoTrackSnapshot
 	// hls 是当前视频会话的本地 HLS 服务（见 internal/dashhls）。它跟着视频窗
 	// 的生命周期走：关窗 / 切集 / 退出都要 Close，否则监听端口与上游连接
 	// 会一直挂着。用互斥保护是因为它在后台 goroutine 里建、在界面线程里关。
@@ -4395,6 +4406,7 @@ func (c *controller) applyVideoClose(st video.State) {
 	// 分片源只服务这个窗口：窗口关了，本地服务与上游连接一起收掉。
 	c.finishVideoOpen()
 	c.closeHLSSession()
+	c.clearVideoTracks()
 	// 退出与切歌都不做音视接力：前者进程要没了，后者这一集马上被换掉。
 	// 但两者的引擎归属不一样，不能一起 Pause：
 	//
@@ -4557,6 +4569,11 @@ func (c *controller) wireVideo() {
 	c.vid.OnPinToggle(func(on bool) {
 		runOnUI(c.app, !c.app.Hidden(), func() { c.setVideoPinned(on) })
 	})
+	// 视频窗设置面板里的「清晰度」：点击按 B 站 qn 回主窗；主窗从缓存的
+	// DASH 轨道里重选这一档、起新的本地 HLS 会话、让原生窗原地换源。
+	c.vid.OnQualityPick(func(qn int) {
+		runOnUI(c.app, !c.app.Hidden(), func() { c.switchVideoQuality(qn) })
+	})
 }
 
 func (c *controller) openVideo() {
@@ -4596,6 +4613,11 @@ func (c *controller) openVideo() {
 	startAt, speed := c.app.Pos, c.app.Speed
 	muted := c.app.Muted || c.app.Volume <= 0
 	pinned := c.app.VideoPinned
+	// 清晰度偏好（落盘值）：0 = 旧默认（360P 优先）；>0 = 请求这一档，服务端
+	// 按账号权限下发并在拿不到时降档（见 bilibili.GetDashAVByCidQn）。
+	videoQuality := c.app.VideoQuality
+	// 新的一次开窗：旧的轨道缓存与在途切换立刻作废。
+	c.clearVideoTracks()
 	// 打开代号：用户切集 / 关窗 / 再点一次之后，旧的这次取地址结果必须作废，
 	// 不能把上一集开出来（也不能清掉新一次的状态）。
 	c.videoOpenID.Add(1)
@@ -4611,10 +4633,7 @@ func (c *controller) openVideo() {
 		// 现在并发取，起播只等较慢的那一个。
 		var (
 			u         bilibili.PlayURLInfo
-			dashV     bilibili.DashTrack
-			dashA     bilibili.DashTrack
-			dashDur   float64
-			dashOK    bool
+			dash      bilibili.DashAVInfo
 			fetchWait sync.WaitGroup
 		)
 		fetchWait.Add(2)
@@ -4624,7 +4643,7 @@ func (c *controller) openVideo() {
 		}()
 		go func() {
 			defer fetchWait.Done()
-			dashV, dashA, dashDur, dashOK = c.bl.GetDashAVByCid(aid, cid)
+			dash = c.bl.GetDashAVByCidQn(aid, cid, videoQuality)
 		}()
 		fetchWait.Wait()
 		if stale() {
@@ -4650,7 +4669,7 @@ func (c *controller) openVideo() {
 		// 任何一步不成立（接口没给 DASH、索引坏了、端口起不来）都静默退回
 		// 合流，不打扰用户 —— 画质相同，没有功能差别。
 		src, fallback := combined, ""
-		session := c.startVideoHLSFrom(dashV, dashA, dashDur, dashOK, speed)
+		session := c.startVideoHLSFrom(dash.Video, dash.Audio, dash.Duration, dash.OK, speed)
 		if stale() {
 			if session != nil {
 				_ = session.Close()
@@ -4659,6 +4678,19 @@ func (c *controller) openVideo() {
 		}
 		if session != nil {
 			src, fallback = session.URL(), combined
+		}
+		// 记下这一集的全部候选轨道：之后设置面板里切清晰度只在本机重选，
+		// 不再请求接口（账号权限已经在这一份响应里体现过了）。
+		if dash.OK {
+			c.rememberVideoTracks(videoTrackSnapshot{
+				aid:      aid,
+				cid:      cid,
+				duration: dash.Duration,
+				audio:    dash.Audio,
+				videos:   dash.VideoCandidates,
+				combined: combined,
+				quality:  dash.Quality,
+			})
 		}
 		opts := video.Options{
 			Src:         src,
@@ -4690,6 +4722,10 @@ func (c *controller) openVideo() {
 			// 视频窗置顶：开窗时用主窗落盘的值（默认 false，与迷你模式的
 			// 固定一致），窗口里点图钉会经 OnPinToggle 落回同一键。
 			VideoPinned: pinned,
+			// 清晰度：只列这一次响应里实际给出的 AVC 档位（服务端按账号权限
+			// 下发），当前选中档位报的是实际选中的轨道 qn。
+			Qualities: toQualityOptions(dash.Qualities),
+			Quality:   dash.Quality,
 		}
 		if err := c.vid.Open(opts); err != nil {
 			// 原生不可用（Linux 缺 GStreamer 等）：不替用户回退，问他要不要
@@ -4786,6 +4822,7 @@ func (c *controller) closeVideo() {
 	c.app.Waiting = false
 	c.finishVideoOpen()
 	c.closeHLSSession()
+	c.clearVideoTracks()
 	c.app.Update(func() {})
 	trimMemory()
 }
@@ -4860,14 +4897,28 @@ func sectionIndex(key string) int {
 // 起出来的服务由 c.hls 持有，随视频窗关闭 / 切集 / 退出一起关掉。
 func (c *controller) startVideoHLS(aid, cid int, speed float64) *dashhls.Session {
 	// 兼容入口（测试 / 命令行探针）：自己取一次 DASH 轨道。
-	v, a, dur, ok := c.bl.GetDashAVByCid(aid, cid)
-	return c.startVideoHLSFrom(v, a, dur, ok, speed)
+	wantQN := 0
+	if c.app != nil {
+		wantQN = c.app.VideoQuality
+	}
+	dash := c.bl.GetDashAVByCidQn(aid, cid, wantQN)
+	return c.startVideoHLSFrom(dash.Video, dash.Audio, dash.Duration, dash.OK, speed)
 }
 
 // startVideoHLSFrom 用已经取好的 DASH 轨道起本地 HLS 服务。openVideo 把
-// GetUrlByCid 与 GetDashAVByCid 并发跑，结果在这里落地 —— 起播延迟只等
+// GetUrlByCid 与 GetDashAVByCidQn 并发跑，结果在这里落地 —— 起播延迟只等
 // 较慢的那一个接口，而不是两次串行的 RTT。
 func (c *controller) startVideoHLSFrom(v, a bilibili.DashTrack, dur float64, ok bool, speed float64) *dashhls.Session {
+	session := c.newVideoHLSSession(v, a, dur, ok, speed)
+	if session != nil {
+		c.setHLSSession(session)
+	}
+	return session
+}
+
+// newVideoHLSSession 只建本地 HLS 会话、不接管 c.hls（清晰度切换要先起新
+// 会话、换源成功后才 setHLSSession 关旧的，中间失败不能把旧会话关掉）。
+func (c *controller) newVideoHLSSession(v, a bilibili.DashTrack, dur float64, ok bool, speed float64) *dashhls.Session {
 	if video.PreferProgressive(runtime.GOOS, speed) {
 		return nil
 	}
@@ -4902,7 +4953,6 @@ func (c *controller) startVideoHLSFrom(v, a bilibili.DashTrack, dur float64, ok 
 		log.Printf("视频分片源不可用，改用合流 MP4: %v", err)
 		return nil
 	}
-	c.setHLSSession(session)
 	return session
 }
 

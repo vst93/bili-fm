@@ -201,6 +201,17 @@
   兜底）与 `GetDashAVByCid`（DASH 轨道）用 `fetchWait` 并发，`startVideoHLSFrom`
   接收取好的轨道。串行时两次 RTT 全落在「点播放 → 窗口开出来」这段空等里。
   `startVideoHLS(aid,cid,speed)` 仍是兼容入口（测试 / 探针）。
+- **视频窗可手动切清晰度（落盘键 `videoQuality`）**：此前 `GetDashAVByCid` 固定 360P
+  优先（最低档）；现在 `GetDashAVByCidQn(aid,cid,wantQN)` 带登录 Cookie +
+  `fnval=4048&fourk=1&try_look=1` 请求；可选档位只从响应里**实际返回**的 AVC
+  轨推（`videoQualities`，不拿 accept_quality / support_formats 当菜单 —— 实测未登录
+  也会列出 1080P+）；`PickDashVideoTrack` 精确匹配，拿不到退到不高于请求的最高档。
+  一次 playurl 已返回账号有权限的全部轨道，切档位不重请求接口：主窗从缓存的
+  `videoTrackSnapshot` 重选轨道、起新的本地 HLS 会话，再经 `video.Manager.SwitchSource`
+  在已开着的原生窗原地换源（保留位置 / 暂停态 / 倍速 / 音量），成功后
+  `SetVideoQuality` 回写实际档位（权限不足降档时 toast）。设置面板「清晰度」走 3 列
+  网格（`view/videoquality.go`）；WebView 路径与 >2 倍速合流不支持切换（提示）。
+  `videoQuality=0` 仍是旧默认 360P；音频播放本来就只走 DASH AAC-LC 音轨、不拉视频流。
 - **>2 倍速在 darwin 与 windows 都改用合流 MP4**（2026-11-23）：
   `PreferProgressive = rate > 2 && progressivePlatform(platform)`，后者是
   darwin || windows。Windows 的理由是 MF 的流式源不保证 `SetPlaybackRate` >2

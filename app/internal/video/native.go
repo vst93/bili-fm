@@ -82,6 +82,14 @@ type nativeWindow struct {
 
 	title   string
 	startAt float64
+	// qualities / quality 是当前可选的清晰度档位与选中 qn（主窗下发，见
+	// app/video_quality.go）；onQualityPick 在设置面板点档位时回传主窗换源。
+	qualities     []view.QualityOption
+	quality       int
+	onQualityPick func(qn int)
+	// opts 是当前这一路源的打开参数（wireNativeSource 每次换源都会更新）：
+	// 清晰度切换 / 故障降级都要用最新的 Src / SrcFallback 重挂失败处理。
+	opts Options
 	// settings 是主窗与视频窗共享的音频设置（音量/静音/倍速/均衡/广告
 	// 跳过）。由 Options.Shared 注入；没有时建一份本窗口自己的。
 	settings *view.PlayerSettings
@@ -223,6 +231,8 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 		dmCid:      o.DanmakuCid,
 		dmOn:       true,
 		dmSettings: danmaku.DefaultSettings(),
+		qualities:  o.Qualities,
+		quality:    o.Quality,
 		pinned:     o.VideoPinned,
 		// 能走到 newNativeWindow 就说明原生路径可用（Manager.tryNative 的
 		// 判定），面板里那一行默认是开的。
@@ -526,6 +536,10 @@ func (n *nativeWindow) view() {
 	ch.HeatOn = n.heatOn
 	ch.Pinned = n.pinned
 	ch.NativeVideo = n.nativeVideo
+	// 清晰度：列表与选中档位由主窗下发（Options / Manager.SetVideoQuality），
+	// 面板点击经 OnQualityPick 回主窗换源。
+	ch.Qualities = n.qualities
+	ch.Quality = n.quality
 	ch.View()
 	// 外壳自己会在 init 里把零值主题按当前时段补齐（直接构造 nativeWindow 的
 	// 测试 / 独立使用）：回写一份，下一帧「ch.Theme = n.theme」才不会把它清回
@@ -610,6 +624,15 @@ func (n *nativeWindow) chromeFor() *view.VideoChrome {
 			n.nativeVideo = on
 			if cb := n.onNativeToggle; cb != nil {
 				cb(on)
+			}
+		},
+		// 设置面板里的「清晰度」：把点击交回主窗（换源在网络侧，成功后
+		// 主窗再 SetVideoQuality 回写实际档位）。
+		Qualities: n.qualities,
+		Quality:   n.quality,
+		OnQualityPick: func(qn int) {
+			if cb := n.onQualityPick; cb != nil {
+				cb(qn)
 			}
 		},
 	}

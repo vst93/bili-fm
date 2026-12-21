@@ -177,9 +177,15 @@ func (v *VideoChrome) settingsBody(t Theme) {
 		videoSettingsNote(t, "同屏上限也是性能护栏：超出后新弹幕丢弃，不重排已有弹幕。")
 
 		// ---------------------------------------------------------- 播放
+		// 清晰度：可选档位由主窗按 playurl 实际返回的轨道下发（见
+		// videoquality.go）；换源、失败回退与落盘都在主窗。
+		videoSettingsGroup(t, "播放", false)
+		if len(v.Qualities) > 0 {
+			videoSettingsQualities(t, v)
+			videoSettingsNote(t, "清晰度以 B 站按账号权限下发的轨道为准（未登录 / 非大会员的档位不会列出）；切换后从当前位置继续播放。")
+		}
 		// 这两项是**共享设置**：与主窗播放栏同一个 PlayerSettings 指针，
 		// 任一侧改动另一侧立刻看见（主窗的监听负责落盘与音频引擎）。
-		videoSettingsGroup(t, "播放", false)
 		speeds := make([]settingsChoice, 0, len(speedOptions))
 		for _, opt := range speedOptions {
 			opt := opt
@@ -265,37 +271,42 @@ func settingsChoices(t Theme, key, title string, choices []settingsChoice) {
 		ui.Text(title).Style(style.FontSize(videoFontMeta), style.TextColor(t.text(settingsItemInk.Alpha(0.78))), style.Height(videoTimeLineH))
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Gap(videoStep)).Children(func() {
 			for _, ch := range choices {
-				ch := ch
-				b := ui.ButtonBase().Key(key+"-"+ch.Key).
-					Style(style.Grow(1), style.Basis(0), style.Height(videoChoiceH), style.Radius(videoKeyRadius), style.Align(style.Center), style.Justify(style.Center)).
-					Label("视频设置：" + title + " " + ch.Label).
-					Tooltip(title + "：" + ch.Label).
-					Role(ui.RoleToggleButton).Checked(ch.On)
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-				switch {
-				case ch.On && elHovered(b, "videosettings.go:260"):
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Style(style.Background(t.Blue.Alpha(0.22)))
-				case ch.On:
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Style(style.Background(t.Blue.Alpha(0.14)))
-				case elPressed(b, "videosettings.go:266"):
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Style(style.Background(t.Ink.Alpha(0.10)))
-				case elHovered(b, "videosettings.go:269"):
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Style(style.Background(t.Ink.Alpha(0.06)))
-				}
-				b.Children(func() {
-					// TODO(mygo 1.0): .TextColor(pick(ch.On, t.Blue, ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(ch.Label).Style(style.FontSize(videoFontMeta), style.TextColor(pick(ch.On, t.Blue, ink)))
-				})
-				b.OnClick(func() {
-					ch.Pick()
-				})
+				settingsChoiceButton(t, ink, key, title, ch, "videosettings.go")
 			}
 		})
+	})
+}
+
+// settingsChoiceButton 是一颗档位按钮（单行 settingsChoices 与多行网格
+// settingsChoiceGrid 共用，样式只有这一份）。
+func settingsChoiceButton(t Theme, ink style.Color, key, title string, ch settingsChoice, src string) {
+	b := ui.ButtonBase().Key(key+"-"+ch.Key).
+		Style(style.Grow(1), style.Basis(0), style.Height(videoChoiceH), style.Radius(videoKeyRadius), style.Align(style.Center), style.Justify(style.Center)).
+		Label("视频设置：" + title + " " + ch.Label).
+		Tooltip(title + "：" + ch.Label).
+		Role(ui.RoleToggleButton).Checked(ch.On)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	switch {
+	case ch.On && elHovered(b, src+":260"):
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(style.Background(t.Blue.Alpha(0.22)))
+	case ch.On:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(style.Background(t.Blue.Alpha(0.14)))
+	case elPressed(b, src+":266"):
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(style.Background(t.Ink.Alpha(0.10)))
+	case elHovered(b, src+":269"):
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Style(style.Background(t.Ink.Alpha(0.06)))
+	}
+	b.Children(func() {
+		// TODO(mygo 1.0): .TextColor(pick(ch.On, t.Blue, ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(ch.Label).Style(style.FontSize(videoFontMeta), style.TextColor(pick(ch.On, t.Blue, ink)))
+	})
+	b.OnClick(func() {
+		ch.Pick()
 	})
 }
 

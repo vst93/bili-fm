@@ -80,6 +80,13 @@ type Options struct {
 	// 只对原生窗生效 —— webview 回退路径没有自绘顶栏，也就没有改动它的
 	// 入口（不把一个退不回来的置顶强塞给用户）。
 	VideoPinned bool
+
+	// Qualities / Quality 是当前这一集的清晰度档位（主窗按 playurl 实际
+	// 返回的 AVC 轨道整理：只列账号有权限、真的有轨道的档位）与当前选中
+	// qn；要切换时视频窗经 Manager.OnQualityPick 回主窗，由主窗换源后
+	// 调 Manager.SetVideoQuality 回写。
+	Qualities []view.QualityOption
+	Quality   int
 }
 
 // State 是弹窗回传的播放状态。
@@ -226,6 +233,9 @@ type Manager struct {
 	onNativeToggle func(bool)
 	// onPinToggle 在视频窗顶栏点「置顶」键时调用（主窗落盘 videoPinned）。
 	onPinToggle func(bool)
+	// onQualityPick 在视频窗设置面板点「清晰度」时调用（参数是点的 qn）；
+	// 真正换源在主窗（app/video_quality.go）。
+	onQualityPick func(qn int)
 
 	// heat / heatOn 是弹幕热力（主窗同一份数据的镜像，见 SetDanmakuHeat）。
 	// 建窗时取自 Options，之后由主窗推送。
@@ -338,6 +348,13 @@ func (m *Manager) OnDanmakuToggle(fn func(bool)) {
 func (m *Manager) OnPinToggle(fn func(bool)) {
 	m.mu.Lock()
 	m.onPinToggle = fn
+	m.mu.Unlock()
+}
+
+// OnQualityPick 设置视频窗设置面板里点「清晰度」档位时的回调。
+func (m *Manager) OnQualityPick(fn func(qn int)) {
+	m.mu.Lock()
+	m.onQualityPick = fn
 	m.mu.Unlock()
 }
 
@@ -711,6 +728,8 @@ func (m *Manager) tryNative(o Options) (prompt *FallbackPrompt, ok bool) {
 	n.onDanmakuStyle = m.onDanmakuStyle
 	n.onNativeToggle = m.onNativeToggle
 	n.onPinToggle = m.onPinToggle
+	n.onQualityPick = m.onQualityPick
+	n.qualities, n.quality = o.Qualities, o.Quality
 	// 能在原生路径里，说明这个开关是开的（关掉的话上面就 return 了）。
 	n.nativeVideo = true
 	if m.dmCid == o.DanmakuCid {
@@ -874,6 +893,7 @@ func (m *Manager) switchNative(n *nativeWindow, o Options) error {
 		n.pl = pl
 		n.title, n.startAt = o.Title, o.StartAt
 		n.segments = o.SponsorSegments
+		n.qualities, n.quality = o.Qualities, o.Quality
 		n.endedFired = false
 		n.reported = time.Time{}
 		// 新一集有它自己的自动降级机会（上一集用掉的那次不能顺延过来）。

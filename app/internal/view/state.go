@@ -1220,6 +1220,10 @@ type App struct {
 	// 迷你模式的固定本身不落盘（退出迷你模式就复位），视频窗是独立窗口、
 	// 值应当跟用户走，两套语义各记各的，不复用同一个字段。
 	VideoPinned bool
+	// VideoQuality 是视频窗「清晰度」的落盘偏好（B 站 qn，键 videoQuality）。
+	// 0 = 旧默认（360P 优先，否则最小 AVC）；>0 时起播请求这一档，服务端按
+	// 账号权限下发，拿不到就退到不高于它的最高档。
+	VideoQuality int
 
 	// 搜索
 	Query string

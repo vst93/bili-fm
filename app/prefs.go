@@ -68,6 +68,11 @@ const (
 // 跟用户走，所以两套语义各记各的，不复用同一个值。
 const prefVideoPinned = "videoPinned"
 
+// prefVideoQuality 是视频窗「清晰度」的落盘偏好（B 站 qn，整数）。**新键，
+// 只增不改**；缺省 / 解析失败按 0 处理（0 = 旧默认：360P 优先，否则最小 AVC，
+// 与加这个设置之前的行为一致）。
+const prefVideoQuality = "videoQuality"
+
 // loadPrefs 启动时读回显示偏好（原版把这些存在 localStorage，这里存本地 KV）。
 func (c *controller) loadPrefs() {
 	a := c.app
@@ -159,6 +164,9 @@ func (c *controller) loadPrefs() {
 	// 一致（迷你模式默认不置顶，那份状态本身也不落盘）。只有明确写过 "true"
 	// 才置顶，与 NativeVideo 同一个读法（布尔值只认字面量，不认其它字符串）。
 	a.VideoPinned = c.kv.String(prefVideoPinned) == "true"
+	if v, err := strconv.Atoi(c.kv.String(prefVideoQuality)); err == nil && v >= 0 {
+		a.VideoQuality = v
+	}
 	// 视频窗弹幕：键不存在（老版本）时用默认值（开 / 100% / 中 / 整屏 / 60）。
 	c.loadDanmakuPrefs()
 	// c.vid 在部分单测里没有（只构造 controller 的子集），与 c.media 一样

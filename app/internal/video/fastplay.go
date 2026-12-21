@@ -31,6 +31,7 @@ func progressivePlatform(platform string) bool {
 }
 
 func (m *Manager) wireNativeSource(n *nativeWindow, o Options, platform string) {
+	n.opts = o
 	m.wireNativeFail(n, o)
 	n.openProgressive = nil
 	// 播放中提速到 >2 倍速时原地换源：与开窗时的选源同一条判据，两边不能

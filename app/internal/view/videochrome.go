@@ -213,6 +213,15 @@ type VideoChrome struct {
 	// OnNativeToggle 在面板里点「原生视频播放」时调用（参数是点击后的值）。
 	OnNativeToggle func(on bool)
 
+	// Qualities / Quality / OnQualityPick 是设置面板里的清晰度档位（见
+	// videoquality.go）：列表由主窗按当前稿件 + 账号权限实际能拿到的 AVC
+	// 轨道下发（internal/bilibili 的 videoQualities），Quality 是当前选中的
+	// qn；点某一档走 OnQualityPick 回主窗换源，成功后由主窗回写实际档位
+	// （Manager.SetVideoQuality）。
+	Qualities     []QualityOption
+	Quality       int
+	OnQualityPick func(qn int)
+
 	// Pinned 是视频窗的「置顶」（顶栏最前面那颗图钉）。语义与主窗迷你模式
 	// 的 Pinned 完全一致：默认 false（迷你模式默认不置顶），切换只改窗口的
 	// always-on-top，不碰播放。落盘由调用方在 OnPinToggle 里做（新键
