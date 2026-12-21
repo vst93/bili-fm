@@ -159,6 +159,7 @@ func TestCoverDiscHonorsReduceMotion(t *testing.T) {
 	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	seen = nil
+	a.shellForceRebuild()
 	tt.Frame()
 	if len(seen) == 0 {
 		t.Fatal("唱片没有渲染（discTargetAngle 未被调到）")

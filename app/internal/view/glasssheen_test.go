@@ -61,12 +61,13 @@ func meanDiff(t *testing.T, a, b *image.RGBA, reg panelRegion) float64 {
 }
 
 // sheenDiff 渲染两帧（开洗光 / 关洗光）并返回面板左上与左下的平均差。
-func sheenDiff(t *testing.T, tst *ui.Tester, panel ui.Rect) (top, bottom float64) {
+func sheenDiff(t *testing.T, a *App, tst *ui.Tester, panel ui.Rect) (top, bottom float64) {
 	t.Helper()
 	on := tst.Image()
 	saved := playerSheenPaint
 	playerSheenPaint = func(*ui.Painter, ui.Rect, float32, *ui.Bitmap) {}
 	defer func() { playerSheenPaint = saved }()
+	a.shellForceRebuild()
 	tst.Frame()
 	off := tst.Image()
 	// 换桩状态已还原，后续断言用不到再取帧。
@@ -75,7 +76,7 @@ func sheenDiff(t *testing.T, tst *ui.Tester, panel ui.Rect) (top, bottom float64
 
 // TestSettingsMenuSheen 实测设置菜单面板的 `--glass-sheen-static` 洗光。
 func TestSettingsMenuSheen(t *testing.T) {
-	_, tst := settingsProbe(t, 21)
+	a, tst := settingsProbe(t, 21)
 	items := menuRects(t, tst)
 	// 面板底部现在是三个偏好开关；只拿动作条目算高度会把面板当成更矮，
 	// 采样到的是中部而不是真正的底缘。
@@ -90,7 +91,7 @@ func TestSettingsMenuSheen(t *testing.T) {
 		X: items[0].X, Y: top0, W: items[0].W,
 		H: panelBottom + settingsMenuPadY - top0,
 	}
-	top, bottom := sheenDiff(t, tst, panel)
+	top, bottom := sheenDiff(t, a, tst, panel)
 	t.Logf("设置菜单 面板 %+v 洗光开/关 平均差：左上 %.2f / 左下 %.2f", panel, top, bottom)
 	if top < 5 {
 		t.Errorf("面板左上角只差 %.2f —— `--glass-sheen-static` 洗光没铺上", top)
@@ -102,7 +103,7 @@ func TestSettingsMenuSheen(t *testing.T) {
 
 // TestCollabMenuSheen 实测合作 UP 主下拉面板的洗光（同一族、同一个令牌）。
 func TestCollabMenuSheen(t *testing.T) {
-	_, tst := collabProbe(t, 21)
+	a, tst := collabProbe(t, 21)
 	_, first := openCollab(t, tst)
 	panel := ui.Rect{
 		X: first.X - collabMenuPad, Y: first.Y - collabMenuPad,
@@ -110,7 +111,7 @@ func TestCollabMenuSheen(t *testing.T) {
 		// 三位参与者撑不到 max-height：高度按 3 条最小条目高推。
 		H: 3*collabItemMinH + 2*collabMenuPad,
 	}
-	top, bottom := sheenDiff(t, tst, panel)
+	top, bottom := sheenDiff(t, a, tst, panel)
 	t.Logf("合作下拉 面板 %+v 洗光开/关 平均差：左上 %.2f / 左下 %.2f", panel, top, bottom)
 	if top < 5 {
 		t.Errorf("面板左上角只差 %.2f —— `--glass-sheen-static` 洗光没铺上", top)

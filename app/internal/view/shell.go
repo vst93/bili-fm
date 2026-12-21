@@ -39,46 +39,17 @@ func (a *App) Shell() {
 	// 与呈现之后读 Element.Bounds。视图每帧重建时元素句柄下一帧就退休了，
 	// 悬停的几何判定（cardHovered）只能读这份布局后的快照。
 	a.watchCardBounds()
-	PerFrameBodyFor(a, a.shellBody)
+	c := ui.Current()
+	a.noteHidden(c.WindowHidden().Get())
+	a.retainedShell()
 }
 
-// shellBody 是主窗口的每帧构建体（原 Shell 的实现，由 Shell 的 Dynamic 驱动）。
-func (a *App) shellBody() {
-	// 供没有 App 接收者的 Theme 辅助函数取动画通道（见 bridge10.go）。
-	bridgeApp = a
-	// 先记下框架报的「窗口什么都没显示」（mygo 0.8.0 的 Context.WindowHidden）。
-	// **必须在 Background 提前返回之前**：框架的规矩是「视图在隐藏时构建一次、
-	// 重新显示时再构建一次，从它第一次问这个状态开始」。在这里问，隐藏/重现
-	// 各有一帧构建，后台轮询就能准确地停下来/恢复；放在返回之后就永远不会被问。
-	c := ui.Current()
-	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	a.noteHidden(c.WindowHidden().Get())
-	// 窗口什么都没显示（最小化 / 隐藏到托盘 / 在别的 Space / 被别的窗口盖住）：
-	// **整棵树都不建**。框架本来就会把不可见窗口的绘制 hold 住（ui/runtime.go 的
-	// next/holdFrame），所以省下的是「建树」这一笔 —— 实测不可见时一帧 1.02ms
-	//（可见时 21.97ms），而这 1ms 是纯浪费：画出来的东西没人看。
-	//
-	// 为什么把 `WindowHidden` 也并进来（用户 2026-11-11 的要求「看不见就别渲染」）：
-	// `a.Background` 只在 OnHide/OnMinimize 时置位，而**被别的窗口盖住、切到别的
-	// 桌面**这些情况只有框架的 WindowHidden 知道。两者都是「没人看」。
-	//
-	// 恢复显示时框架会再构建一次（它在第一次问 WindowHidden 的那一帧之后，
-	// 每次状态翻转都重建），所以这里提前返回不会让界面停在旧内容上。
-	if a.Background || a.WindowHidden {
-		return
+// drawerBookkeeping 是原来 shellBody 里每帧做、现在属于抽屉岛的帧内收口：
+// 卡片句柄表只保留最近一屏、DrawerBack 仅对选集有意义。
+func (a *App) drawerBookkeeping() {
+	if p, ok := a.Images.(interface{ PrunePriority() }); ok {
+		p.PrunePriority()
 	}
-	// 图片缓存的「常驻」标记按帧登记：先清掉上一帧的，再由本帧的 Retain
-	// 重新登记。否则每换一集/换一个 UP 都会永久钉住一张头像 + 一个 key，
-	// 长时间播放后缓存 LRU 失效、内存只涨不落（见 imagecache.BeginFrame）。
-	// 测试桩不实现该方法时跳过。
-	if f, ok := a.Images.(interface{ BeginFrame() }); ok {
-		f.BeginFrame()
-	}
-	// DrawerBack 只在「选集」这一层有意义：一旦当前抽屉不是选集，残留的来源
-	// 必须清掉。放在每帧开头统一收口，是因为 drawer 的关闭路径不止一条
-	// （关闭键 / Esc / 点遮罩 / 下滑关闭 / 装配层 playIndex / search 清空…），
-	// 漏掉任何一条都会让下一次从主区打开选集时错误地长出「返回上一层」，
-	// 点了还会跳到那个早就不相关的列表（issue #37 ①）。
 	if a.Drawer != DrawerParts {
 		a.DrawerBack = ""
 	}
@@ -93,52 +64,13 @@ func (a *App) shellBody() {
 	}
 	clear(a.cardRectUsed)
 	// 抽屉换了：上一屏的封面位图已经不在界面上，通知主程序主动回收。
-	// 只在这里比较、不在后台 goroutine 里轮询界面字段（见 OnDrawerChange）。
 	if a.Drawer != a.drawerWatched {
 		a.drawerWatched = a.Drawer
 		if a.OnDrawerChange != nil {
 			a.OnDrawerChange()
 		}
 	}
-	// 桌面的两个无障碍偏好叠在时段令牌之上，源序是 reduced-transparency 在前、
-	// contrast 在后（见 withPreferences）。只在状态真的变了的那一帧重推整份主题
-	//（withPreferences 幂等），避免每帧无谓地写共享状态。
-	hc := c.Preferences().HighContrast
-	rt := a.ReducedTransparency()
-	if hc != a.Theme.HighContrast || rt != a.Theme.ReducedTransparency {
-		a.setTheme(a.refreshAppearance(a.Theme.withPreferences(hc, rt), a.Theme.Transparency))
-	}
-	if a.Mini {
-		a.MiniShell()
-		return
-	}
-	t := a.Theme
-	c.SetTheme(t.uiTheme())
-	a.drainToasts()
-	c.Root().Style(style.Background(style.Transparent))
-
-	// 背景：时段渐变 + 方向光晕 / 时段光罩（#root::before/::after 一块烘图）
-	// + 当前封面的氛围光（原版 #root 的 --liquid-backdrop、#root::before /
-	// ::after、.app-shell::before / ::after）。
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		a.backdrop()
-		a.lightField()
-		a.ambient()
-	})
-
-	// 前景浮在背景之上。
-	ui.Column().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		a.titleBar()
-		a.homeStage()
-		// 播放栏整条贴底、不占流式布局：原版 #player 是 position: fixed，
-		// 主区（homeStage）因此能往下探进它背后。见 homeStage 的高度说明。
-		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0)).Children(func() {
-			a.playerBar()
-		})
-		a.drawer()
-		a.modal()
-		a.toastViewport()
-	})
+	a.drawer()
 }
 
 // backdrop 铺窗口背景：原版 `#root` 的 `background: var(--liquid-backdrop)` ——
@@ -845,6 +777,7 @@ func paintAmbientVignette(p *ui.Painter, box ui.Rect, bmp *ui.Bitmap, rxPct, ryP
 // 「UP 主离搜索框太近、右栏组件位置不对」就是这个。
 // 对应地播放栏不再参与流式布局（Shell 把它整条套进贴底的 absolute 盒里）。
 func (a *App) homeStage() {
+	a.shellHomeFrame()
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	sz := c.Size().Get()

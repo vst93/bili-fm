@@ -339,6 +339,7 @@ func TestToastSheen(t *testing.T) {
 	playerSheenPaint = func(p *ui.Painter, rr ui.Rect, radius float32, _ *ui.Bitmap) {
 		calls = append(calls, sheenCall{rr, radius})
 	}
+	a.shellForceRebuild()
 	tst.Frame()
 	playerSheenPaint = saved
 	hit := false
@@ -356,9 +357,11 @@ func TestToastSheen(t *testing.T) {
 
 	// 像素：开/关洗光的逐像素差。先按真实绘制再跑一帧（上一帧是记录桩，
 	// 画面里没有洗光）。
+	a.shellForceRebuild()
 	tst.Frame()
 	on := tst.Image()
 	playerSheenPaint = func(*ui.Painter, ui.Rect, float32, *ui.Bitmap) {}
+	a.shellForceRebuild()
 	tst.Frame()
 	off := tst.Image()
 	playerSheenPaint = saved

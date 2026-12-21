@@ -491,6 +491,22 @@
 - 已知未对齐：Seek bubble 在触摸设备（`@media (hover:none), (pointer:coarse)`）原版 `display:none`，mygo 无法检测指针类型。
 - volume thumb 圆心 1px 偏移（原版 `margin-top:-5px`）在 mygo 中已修正为居中，不回退。
 
+## 保留式组件岛（2026-12-21 起）
+
+主窗外壳已从「整窗每帧重建桥」改成 1.0 保留式组件岛：
+`internal/view/shell10.go` 建保留根与各岛（背景 / 标题栏 / 主区 / 播放栏 /
+抽屉 / 弹窗 / toast / 迷你窗），`internal/view/islands.go` 是驱动与运行时，
+`internal/view/islandkeys.go` 是各岛的 key 快照 hash。**新增 / 修改视图状态时，
+凡是岛内构建体读到的 App 字段，都必须进对应岛的 key**（无头测试不再每帧重建
+兜底，漏字段会表现为「改了状态界面不动」）；纯点击回调 / 重建期写入的输出
+字段除外。悬停 / 按下 / 指针翻转按元素所在岛走本地版本号（`noteInteractionIsland`
+/ `notePointerIsland`），不触发全局 rev；滚轮 / 输入 / `Update` 走全局 rev，
+只有 key 变了的岛重建。抽屉与迷你窗先用粗粒度（全局 rev），其余岛细粒度。
+框架侧依赖 `v1.0.0-beta.14-bili.8` 的两个小补丁：`ui.FocusEpoch()`（焦点
+变化进岛 key）与 `wheelContainerKeyed` 等带 key 容器布局后再落位。测试里
+换桩全局绘制函数后要 `a.shellForceRebuild()` 再 `tt.Frame()`，保留式视图
+不会无缘无故重建。
+
 ## mygo 1.0 组件化 / 迁移桥约定（2026-12 沉淀）
 
 1.0 是保留式信号引擎；本应用状态仍大量存在 `App` 的普通字段里，所以主窗 /

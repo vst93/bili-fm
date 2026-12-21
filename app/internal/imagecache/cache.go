@@ -549,12 +549,53 @@ func (c *Cache) Get(rawURL string, width int) *ui.Bitmap {
 func (c *Cache) BeginFrame() {
 	c.mu.Lock()
 	clear(c.retained)
+	c.prunePriorityLocked()
+	c.mu.Unlock()
+}
+
+// PrunePriority 清掉 priority 集合里已经缓存 / 已失效的条目（不碰 retained）：
+// 组件岛模式下主区与抽屉各自重建，只有抽屉会登记 priority，不能让另一岛的
+// 重建顺带清掉主区钉住的头像。
+func (c *Cache) PrunePriority() {
+	c.mu.Lock()
+	c.prunePriorityLocked()
+	c.mu.Unlock()
+}
+
+func (c *Cache) prunePriorityLocked() {
 	for k := range c.priority {
 		if e := c.items[k]; e == nil || !e.pending {
 			delete(c.priority, k)
 		}
 	}
+}
+
+// Ready 报告某个 (URL, 宽度) 的位图是否已经就绪（只读，不发起抓取）。
+func (c *Cache) Ready(rawURL string, width int) bool {
+	if rawURL == "" {
+		return false
+	}
+	c.mu.Lock()
+	e := c.items[key{rawURL, width}]
+	ok := e != nil && e.bitmap != nil
 	c.mu.Unlock()
+	return ok
+}
+
+// AmbientReady 报告氛围光用的调色位图是否已就绪（只读）。
+func (c *Cache) AmbientReady(rawURL string, width int, blur bool) bool {
+	if rawURL == "" {
+		return false
+	}
+	k := key{rawURL + "\x00ambient", width}
+	if blur {
+		k.url += "\x00blur"
+	}
+	c.mu.Lock()
+	e := c.items[k]
+	ok := e != nil && e.bitmap != nil
+	c.mu.Unlock()
+	return ok
 }
 
 func (c *Cache) Retain(rawURL string, width int) {

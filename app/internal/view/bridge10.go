@@ -50,7 +50,10 @@ func (a *App) removeContext(c *ui.Context) {
 // requestRebuild asks the next frame to rebuild this App's views: hover and
 // pointer handlers whose result the body reads call it, without waking a
 // frame loop that has nothing else to do.
-func (a *App) requestRebuild() { a.localWake.Add(1) }
+func (a *App) requestRebuild() {
+	a.localWake.Add(1)
+	a.globalWake.Add(1)
+}
 
 func (a *App) Update(fn func()) {
 	a.bridgeMu.Lock()
@@ -85,10 +88,11 @@ func (a *App) interactionSig(kind byte, key string) (*ui.Signal[bool], func(bool
 	if e == nil {
 		s := ui.NewSignal(false)
 		app := a
+		ik := k
 		e = &interactionEntry{sig: s, fn: func(in bool) {
 			if s.Peek() != in {
 				s.Set(in)
-				app.requestRebuild()
+				app.notifyInteractionChanged(ik)
 			}
 		}}
 		a.interactions[k] = e
@@ -205,6 +209,7 @@ func (a *App) hovered(el ui.Element, key string) bool {
 		el.Key(key)
 	}
 	s, fn := a.interactionSig('h', key)
+	a.noteInteractionIsland(interactionKey{kind: 'h', key: key})
 	// 每次构建都挂：同帧多次构建时活下来的是最后一次，只挂第一次那个
 	// 元素的 handler 会随它一起被丢掉。
 	el.OnHover(fn)
@@ -216,6 +221,7 @@ func (a *App) hovered(el ui.Element, key string) bool {
 func (a *App) pressed(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.pressKeys, el, key)
 	s, fn := a.interactionSig('p', key)
+	a.noteInteractionIsland(interactionKey{kind: 'p', key: key})
 	// 同 hovered：按下/松开的 handler 每次构建都挂到这一帧的元素上。
 	el.OnPress(fn)
 	return s.Peek()
@@ -738,16 +744,17 @@ func (a *App) pointer(key string) *pointerPos {
 		pp := p
 		p.move = func(x, y float32) { pp.x.Set(x); pp.y.Set(y) }
 		app := a
+		key := key
 		p.hover = func(in bool) {
 			if pp.over.Peek() != in {
 				pp.over.Set(in)
-				app.requestRebuild()
+				app.notifyPointerChanged(key)
 			}
 		}
 		p.press = func(down bool) {
 			if pp.down.Peek() != down {
 				pp.down.Set(down)
-				app.requestRebuild()
+				app.notifyPointerChanged(key)
 			}
 		}
 		a.pointers[key] = p
@@ -757,7 +764,9 @@ func (a *App) pointer(key string) *pointerPos {
 
 // attachPointer 读元素 el 这一帧的指针位置（原 el.PointerPosition()）。
 func attachPointer(el ui.Element, key string) *pointerPos {
-	p := app10().pointer(key)
+	ap := app10()
+	p := ap.pointer(key)
+	ap.notePointerIsland(key)
 	// OnPress 不捕获指针：OnPointer 会把按下捕获到根元素上，按钮收不到
 	// 释放，点击就永远不触发。
 	el.OnPointerMove(p.move).OnHover(p.hover).OnPress(p.press)
@@ -972,6 +981,7 @@ func (a *App) loop(key string, period time.Duration, ease ui.Easing) *ui.Animate
 		a.loops[key] = v
 	}
 	a.bridgeMu.Unlock()
+	a.shellNoteLoop(key)
 	return v
 }
 

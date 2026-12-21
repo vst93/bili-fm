@@ -49,5 +49,7 @@ tool github.com/egoist/mygo/cmd/mygo
 // client 变了会丢弃输入法组字，中文 IME 才能持续组字）。
 // bili.14-bili.7 去掉重建兼容视图里「按键自己插入字符」的兜底（它把每个
 // 可打印键当成已处理、插到 0,0，中文输入法收不到键、英文全部插到最前面）。
+// bili.14-bili.8 给保留式视图加 FocusEpoch（岛 key 可跟焦点）与滚轮滑行等
+// 待带 key 的容器布局后再落位。
 // 见 MYGO_PATCHES.md 的 2026-12-15 / 2026-12-16 / 2026-12-17 / 2026-12-21 各节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.7
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.8

@@ -25,9 +25,7 @@ func progressProbeApp(b *testing.B) (*App, *ui.Tester) {
 	owner.CoverMode = "disc"
 	owner.Pos, owner.Dur, owner.Playing = 10, 300, true
 	owner.Track = &Track{Title: "曲目", Up: "UP主", Duration: 300}
-	tt := ui.NewTester(func() {
-		PerFrameBodyOwner(owner, func() { owner.shellBody() })
-	}, 900, 640)
+	tt := ui.NewTester(func() { owner.Shell() }, 900, 640)
 	for i := 0; i < 10; i++ {
 		tt.Advance(16 * time.Millisecond)
 	}
@@ -45,13 +43,13 @@ func BenchmarkProgressHeartbeat(b *testing.B) {
 	}
 }
 
-// 对照：一次整窗重建（旧行为：Win.Update → 重建 + 布局 + 绘制）。
+// 对照：强制所有岛重建一次（等价旧的整窗重建，不换主题/不重烘位图）。
 func BenchmarkFullRebuildFrame(b *testing.B) {
 	owner, tt := progressProbeApp(b)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		owner.Pos += 0.5
+		owner.shellForceRebuild()
 		owner.contexts[0].Post(func() {})
 		tt.Advance(16 * time.Millisecond)
 	}

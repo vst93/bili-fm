@@ -18,23 +18,17 @@ func TestProgressHeartbeatDoesNotRebuildShell(t *testing.T) {
 	owner.CoverMode = "disc"
 	owner.Pos, owner.Dur, owner.Playing = 10, 300, true
 	owner.Track = &Track{Title: "曲目", Up: "UP主", Duration: 300}
-	builds := 0
-	tt := ui.NewTester(func() {
-		PerFrameBodyOwner(owner, func() {
-			builds++
-			owner.shellBody()
-		})
-	}, 900, 640)
+	tt := ui.NewTester(func() { owner.Shell() }, 900, 640)
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	base := builds
+	base := owner.shellTestBuilds()
 	// 5 拍心跳（2.5 秒播放）。
 	for i := 0; i < 5; i++ {
 		owner.ProgressTick(func() { owner.Pos += 0.5 })
 		tt.Advance(16 * time.Millisecond)
 	}
-	if builds != base {
-		t.Errorf("进度心跳重建了整窗：%d -> %d 次", base, builds)
+	if n := owner.shellTestBuilds(); n != base {
+		t.Errorf("进度心跳重建了整窗：%d -> %d 次", base, n)
 	}
 	// 时间文本确实跟着变了：图上能找到新的时间码。
 	if _, ok := tt.Find(fmtTime(owner.Pos)); !ok {
@@ -50,26 +44,21 @@ func TestUpdateLiveDoesNotRebuildShell(t *testing.T) {
 	owner.Info = &Info{Bvid: "BV1", Title: "标题", Desc: "简介", OwnerName: "UP主"}
 	owner.Pos, owner.Dur, owner.Playing = 10, 300, true
 	owner.Track = &Track{Title: "曲目", Up: "UP主", Duration: 300}
-	builds := 0
-	tt := ui.NewTester(func() {
-		PerFrameBodyOwner(owner, func() {
-			builds++
-			owner.shellBody()
-		})
-	}, 900, 640)
+	tt := ui.NewTester(func() { owner.Shell() }, 900, 640)
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	base := builds
+	base := owner.shellTestBuilds()
 	owner.contexts[0].Post(func() {})
 	tt.Advance(16 * time.Millisecond)
-	if builds == base {
+	if n := owner.shellTestBuilds(); n == base {
 		t.Fatal("前置：Post 之后应当重建一次")
+	} else {
+		base = n
 	}
-	base = builds
 	owner.ProgressTick(func() { owner.Pos += 0.5 })
 	tt.Advance(16 * time.Millisecond)
-	if builds != base {
-		t.Errorf("进度心跳重建了整窗：%d -> %d", base, builds)
+	if n := owner.shellTestBuilds(); n != base {
+		t.Errorf("进度心跳重建了整窗：%d -> %d", base, n)
 	}
 }
 
@@ -84,19 +73,13 @@ func TestProgressTickRebuildsWhenDrawerFollowsPlayback(t *testing.T) {
 	owner.Track = &Track{Title: "曲目", Up: "UP主", Duration: 300}
 	owner.Drawer = DrawerDanmaku
 	owner.DanmakuTab = TabDanmaku
-	builds := 0
-	tt := ui.NewTester(func() {
-		PerFrameBodyOwner(owner, func() {
-			builds++
-			owner.shellBody()
-		})
-	}, 900, 640)
+	tt := ui.NewTester(func() { owner.Shell() }, 900, 640)
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	base := builds
+	base := owner.shellTestBuilds()
 	owner.ProgressTick(func() { owner.Pos += 0.5 })
 	tt.Advance(16 * time.Millisecond)
-	if builds == base {
+	if owner.shellTestBuilds() == base {
 		t.Error("弹幕抽屉开着时进度心跳没有重建整窗：当前条目高亮会停住")
 	}
 }
@@ -107,19 +90,13 @@ func TestProgressTickRebuildsOnPlayStateChange(t *testing.T) {
 	owner := NewApp(func() {})
 	owner.Win = &mygo.Window{}
 	owner.Pos, owner.Dur, owner.Playing = 10, 0, true
-	builds := 0
-	tt := ui.NewTester(func() {
-		PerFrameBodyOwner(owner, func() {
-			builds++
-			owner.shellBody()
-		})
-	}, 900, 640)
+	tt := ui.NewTester(func() { owner.Shell() }, 900, 640)
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	base := builds
+	base := owner.shellTestBuilds()
 	owner.ProgressTick(func() { owner.Dur = 300 })
 	tt.Advance(16 * time.Millisecond)
-	if builds == base {
+	if owner.shellTestBuilds() == base {
 		t.Error("时长从 0 变 300 时进度心跳没有重建整窗：进度条会停在禁用态")
 	}
 }

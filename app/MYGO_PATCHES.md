@@ -10,6 +10,21 @@
 基线为官方 `v1.0.0-beta.12`（`72c2188ea9563fe1d226d68a096395be4a1d74c9`）。
 迁移方案与调研见 [MYGO_1.0_MIGRATION.md](MYGO_1.0_MIGRATION.md)。
 
+## 2026-12-21 `v1.0.0-beta.14-bili.8`（保留式视图的两个小补丁）
+
+应用侧把主窗外壳从每帧重建改成 1.0 保留式「组件岛」（`internal/view/islands.go`、
+`islandkeys.go`、`shell10.go`）后，框架只加了两处极小改动：
+
+- `ui.FocusEpoch()`（`engine.go` / `focusring.go` / `hooks.go`）：窗口焦点或
+  `:focus-visible` 可见性变化时推进一个 epoch 信号，保留式组件把焦点状态放进
+  自己的岛 key。重建同一 Key/Label 的焦点节点不推进；帧内 / 替换中的焦点
+  变化也不推进，避免重建再次触发自己。
+- `ui/wheel.go` 的 `wheelContainerKeyed`：按 Key 找到了尚未布局的滚轮容器时
+  等布局后的那一趟（返回 0），不要退回指针命中——保留式视图的其他区域仍有
+  上一帧布局，退回命中会抓到一个非滚动节点并丢掉 glide。
+
+提交 `df97d27`（分支 `bili-fm-patches-1.0-b14`，标签 `v1.0.0-beta.14-bili.8`）。
+
 ## 2026-12-13 官方 1.0 调研与补丁覆盖核对
 
 官方 1.0 当前最新标签为 `v1.0.0-beta.12`（2026-12-12 发布），稳定版 `v1.0.0`

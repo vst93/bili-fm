@@ -745,6 +745,8 @@ type App struct {
 	contexts        []*ui.Context
 	animWindow      any
 	localWake       atomic.Uint64
+	globalWake      atomic.Uint64
+	shellRT         *shellRuntime
 	framePending    bool
 	loopUsed        map[string]bool
 	loopSweepArmed  bool

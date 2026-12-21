@@ -647,13 +647,17 @@ func playerHeatPainter(h *PlayerHeatBind) func(*ui.Painter, ui.Rect) {
 	if h == nil || !h.On || h.Dur <= 0 || len(h.Points) == 0 || h.Track == nil {
 		return nil
 	}
-	track := ui.Rect{}
-	if b := h.Track.Bounds(); b.W > 0 {
-		track = rangeTrackRect(b, timelineGeom)
-	}
 	points, dur, dark := h.Points, h.Dur, h.Dark
 	version, seen, painted := h.Version, h.Seen, h.Painted
 	return func(p *ui.Painter, r ui.Rect) {
+		// 轨道句柄的 Bounds 在布局后才有效：保留式视图只构建一次，必须画时读，
+		// 否则首次构建拿到的零矩形会让热力永远不画。
+		track := ui.Rect{}
+		if h.Track != nil {
+			if b := h.Track.Bounds(); b.W > 0 {
+				track = rangeTrackRect(b, timelineGeom)
+			}
+		}
 		// 0.7.0 的局部重绘可能漏掉 Draw 里的热力层：数据版本一变就请一次
 		// 整窗重绘，确保新热力画出来。版本不变时不做任何额外请求。
 		if seen != nil && *seen != version {

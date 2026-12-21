@@ -1037,7 +1037,7 @@ func (a *App) repliesBody() {
 	if layoutPending {
 		// 数据这一帧刚换：要再走一帧，等 List 布局完把新的可见范围写回来，
 		// 才能判断要不要继续加载下一页 / 保住锚点。
-		a.framePending = true
+		a.markFramePending()
 	}
 	st := a.repliesList
 	st.key = func(r int) any {

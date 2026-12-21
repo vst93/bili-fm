@@ -72,7 +72,9 @@ func (a *App) holdScrollBody(l *List) {
 	if l.Scroll.Scrolling() {
 		locked, needFrame = true, true
 	}
-	a.framePending = a.framePending || needFrame
+	if needFrame {
+		a.markFramePending()
+	}
 	a.scrollHoldHeld = a.scrollHoldHeld || locked
 }
 
@@ -100,7 +102,9 @@ func (a *App) holdListScroll(hold *scrollHold, st *listState, sc *ui.ScrollState
 	if sc.Scrolling() {
 		locked, needFrame = true, true
 	}
-	a.framePending = a.framePending || needFrame
+	if needFrame {
+		a.markFramePending()
+	}
 	a.scrollHoldHeld = a.scrollHoldHeld || locked
 }
 
@@ -309,7 +313,9 @@ func (a *App) prefetchWindowCovers(st *listState, gate *prefetchGate, n, cols in
 		a.Images.Touch(cover(i), imagecache.WidthCard)
 	}
 	stable := gate == nil || gate.stable(first, last)
-	a.framePending = a.framePending || !stable
+	if !stable {
+		a.markFramePending()
+	}
 	if stable {
 		for i := first; i < last; i++ {
 			a.Images.Bitmap(cover(i), imagecache.WidthCard)

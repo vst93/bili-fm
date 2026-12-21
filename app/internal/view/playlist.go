@@ -248,7 +248,7 @@ func (a *App) prefetchPlaylistCovers(st *listState, gate *prefetchGate, items []
 		}
 	} else {
 		// 窗口还在变：请求下一帧，等它稳定后再发（同 prefetchWindowCovers）。
-		a.framePending = true
+		a.markFramePending()
 	}
 	// 窗口为空（n==0）时视为「没有请求过」，不取消 —— 与 cancelOffscreen
 	// 同一条约定，避免空列表把上一帧的请求全退掉。

@@ -27,9 +27,7 @@ func BenchmarkWheelGlideFrame(b *testing.B) {
 	}
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
-	tst := ui.NewTester(func() {
-		PerFrameBodyOwner(a, func() { a.shellBody() })
-	}, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	for i := 0; i < 10; i++ {
 		tst.Frame()
 	}
