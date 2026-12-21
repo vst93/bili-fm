@@ -446,6 +446,41 @@ func (a *App) hashSliders(h *hasher, keys ...string) {
 
 // ---- 各岛的 key 函数 ----
 
+func (a *App) homeCoverKey(h *hasher, rt *shellRuntime) {
+	h.b(a.Playing)
+	h.str(a.CoverMode)
+	h.b(a.Premium)
+	h.b(a.Ambient)
+	h.b(a.ShowAppearance)
+	h.b(a.appearanceHeld)
+	h.u64(hashTrackPtr(a.Track))
+	h.u64(hashInfoPtr(a.Info))
+	url := a.coverURL()
+	h.str(url)
+	h.b(imageReady(a, url, imagecache.WidthPlayer))
+	a.hashBoolBridges(h, "appearance")
+}
+
+func (a *App) playerTransportKey(h *hasher, rt *shellRuntime) {
+	h.b(a.Playing)
+	h.b(a.Buffering)
+	h.b(a.Waiting)
+	h.u32(uint32(a.VideoBusy))
+	h.b(a.VideoOpen)
+	h.b(a.VideoOpening)
+	h.b(a.RadioOn)
+	h.str(a.PlayingPlaylist)
+	h.u64(hashPlaylistsSummary(a.Playlists))
+	h.i(len(a.Queue))
+	h.i(a.Index)
+	if cur := a.Current(); cur != nil {
+		h.str(cur.Bvid)
+		h.str(cur.Title)
+	}
+	h.u64(hashTrackPtr(a.Track))
+	h.u64(hashInfoPtr(a.Info))
+}
+
 func (a *App) backgroundKey(h *hasher, rt *shellRuntime) {
 	// 背景岛只画背景 / 光场 / 氛围光：主题（通用那几行已混入）之外只有这三
 	// 个开关、当前封面（氛围光）与它的图片就绪状态。
@@ -485,7 +520,6 @@ func (a *App) homeKey(h *hasher, rt *shellRuntime) {
 	h.b(a.Ambient)
 	h.b(a.Premium)
 	h.str(a.CoverMode)
-	h.b(a.Playing)
 	h.b(a.Buffering)
 	h.b(a.Waiting)
 	h.u32(uint32(a.VideoBusy))
@@ -557,12 +591,6 @@ func (a *App) playerBarKey(h *hasher, rt *shellRuntime) {
 	h.f32(rt.sizeR.Get().Width)
 	h.f32(rt.sizeR.Get().Height)
 	h.f64(a.Dur)
-	h.b(a.Playing)
-	h.b(a.Buffering)
-	h.b(a.Waiting)
-	h.u32(uint32(a.VideoBusy))
-	h.b(a.VideoOpen)
-	h.b(a.VideoOpening)
 	h.b(a.SeekBusy)
 	h.f64(a.SeekValue)
 	hashTime(h, a.SeekStableAt)
@@ -573,8 +601,6 @@ func (a *App) playerBarKey(h *hasher, rt *shellRuntime) {
 	h.b(a.wasVolHeld)
 	h.u64(hashSettings(&a.PlayerSettings))
 	h.u64(hashTrackPtr(a.Track))
-	h.str(a.PlayingPlaylist)
-	h.b(a.RadioOn)
 	h.b(a.Mini)
 	h.u64(hashChapters(a.Chapters))
 	h.u64(hashSegments(a.SponsorSegments))

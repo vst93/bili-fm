@@ -64,7 +64,9 @@ func (a *App) playerBar() {
 	// 只是这里的绑定目标是音频引擎（见 appPlayerBind）。
 	bar.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Padding(0, 18), style.Gap(8), style.Align(style.Center)).Children(func() {
-			playerTransportItems(b)
+			a.island(islandPlayerTransport, true, a.playerTransportKey, func() {
+				playerTransportItems(a.appPlayerBind())
+			})
 			playerTimelineItems(b)
 			// 后四列：列宽 34/40/34/40，按钮 32×32（原版 grid 列）。
 			// 音量 / 倍速这两列记下句柄：弹层挂在这两列上。

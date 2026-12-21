@@ -30,7 +30,7 @@ func TestDrawerIslandSkipsUnrelatedWake(t *testing.T) {
 		t.Fatalf("空 Update 重建了抽屉正文岛：%d -> %d", bBody, n)
 	}
 
-	bChrome, bBody, bPlayer := a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandDrawerBody), a.shellTestIslandBuilds(islandPlayerBar)
+	bChrome, bBody, bPlayer, bTransport := a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandDrawerBody), a.shellTestIslandBuilds(islandPlayerBar), a.shellTestIslandBuilds(islandPlayerTransport)
 	a.Playing = !a.Playing
 	tt.Frame()
 	if n := a.shellTestIslandBuilds(islandDrawer); n != bChrome {
@@ -39,8 +39,11 @@ func TestDrawerIslandSkipsUnrelatedWake(t *testing.T) {
 	if n := a.shellTestIslandBuilds(islandDrawerBody); n != bBody {
 		t.Errorf("播放态变化重建了抽屉正文岛：%d -> %d", bBody, n)
 	}
-	if n := a.shellTestIslandBuilds(islandPlayerBar); n == bPlayer {
-		t.Error("播放态变化没有重建播放栏岛")
+	if n := a.shellTestIslandBuilds(islandPlayerBar); n != bPlayer {
+		t.Errorf("播放态变化重建了播放栏外壳岛：%d -> %d", bPlayer, n)
+	}
+	if n := a.shellTestIslandBuilds(islandPlayerTransport); n == bTransport {
+		t.Error("播放态变化没有重建播放传输岛")
 	}
 
 	bChrome, bBody = a.shellTestIslandBuilds(islandDrawer), a.shellTestIslandBuilds(islandDrawerBody)

@@ -32,7 +32,9 @@ const (
 	islandBackground
 	islandTitleBar
 	islandHome
+	islandHomeCover
 	islandPlayerBar
+	islandPlayerTransport
 	islandDrawer
 	islandDrawerBody
 	islandModal
@@ -434,6 +436,8 @@ func (a *App) runIslandBuild(id islandID, body func()) {
 func (a *App) island(id islandID, withFocus bool, keyFn func(*hasher, *shellRuntime), body func()) {
 	rt := a.shellRT
 	if rt == nil {
+		// 组件单独在无头测试里被调用（没有 Shell 运行时）：按即时模式直接建。
+		body()
 		return
 	}
 	ui.DynamicOn(func() islandKey {
@@ -466,6 +470,7 @@ func (a *App) island(id islandID, withFocus bool, keyFn func(*hasher, *shellRunt
 func (a *App) islandCoarse(id islandID, withFocus bool, extra func(*hasher, *shellRuntime), body func()) {
 	rt := a.shellRT
 	if rt == nil {
+		body()
 		return
 	}
 	ui.DynamicOn(func() islandKey {

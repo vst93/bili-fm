@@ -612,3 +612,6 @@
   保留旧 `animValue`/`animColorValue` 包装函数供单元测试直接调用，生产路径
   不再调用（`grep -n 'animValue\|animColorValue' internal/view` 只剩定义与
   测试探针）。
+
+主区封面 `islandHomeCover` 与播放栏传输键 `islandPlayerTransport` 也拆成子岛：播放/暂停只重建这两块，不再整块重建主区与播放栏。
+

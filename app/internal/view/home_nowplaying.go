@@ -20,7 +20,7 @@ func (a *App) nowPlaying(l homeLayout) {
 	if l.Single {
 		ui.ScrollView().Key("scroll:nowplaying").Style(style.Width(style.Fill), style.Grow(1), style.Shrink(1), style.Padding(16, nowPlayingPadX, 12, nowPlayingPadX)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-				a.coverDisc(l.CoverShell)
+				a.coverDiscIsland(l.CoverShell)
 				// 窄窗标题盒高随折行数变化，需要标题列宽：主区宽减两侧内边距
 				// （本块的 nowPlayingPadX，与下同）。
 				a.videoInfo(false, windowWidth()-2*(l.StagePadX+nowPlayingPadX))
@@ -29,9 +29,13 @@ func (a *App) nowPlaying(l homeLayout) {
 		return
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Shrink(1), style.Gap(28), style.Align(style.Center), style.Padding(0, nowPlayingPadX, 32, nowPlayingPadX)).Children(func() {
-		ui.Box().Style(style.Width(304), style.NoShrink(true)).Children(func() { a.coverDisc(l.CoverShell) })
+		ui.Box().Style(style.Width(304), style.NoShrink(true)).Children(func() { a.coverDiscIsland(l.CoverShell) })
 		a.videoInfo(true, 0)
 	})
+}
+
+func (a *App) coverDiscIsland(side float32) {
+	a.island(islandHomeCover, true, a.homeCoverKey, func() { a.coverDisc(side) })
 }
 
 // coverDisc 是左栏的封面（原版 .cover-shell 292px，内部 #video-cover）：
