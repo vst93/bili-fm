@@ -213,9 +213,16 @@ func (a *App) observeDrawerScroll() (needFrame bool) {
 	if dk == "" {
 		dk = a.drawerShown
 	}
-	if dk == DrawerDanmaku && a.DanmakuTab == TabReply {
-		a.observeRepliesScroll()
-		return false
+	if dk == DrawerDanmaku {
+		switch a.DanmakuTab {
+		case TabReply:
+			a.observeRepliesScroll()
+			return false
+		case TabDanmaku:
+			return a.observeDanmakuScroll()
+		case TabSubtitle:
+			return a.observeSubtitleScroll()
+		}
 	}
 	if usesCardGridFor(a, dk) {
 		return a.observeCardGridScroll(dk)

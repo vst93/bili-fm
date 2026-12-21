@@ -1372,6 +1372,8 @@ func (a *App) drawerBody() {
 		a.scrollHoldHeld = a.partsHold.holding()
 	case a.Drawer == DrawerPlaylist:
 		a.scrollHoldHeld = a.playlistHold.holding()
+	case a.Drawer == DrawerDanmaku && a.DanmakuTab == TabSubtitle:
+		a.scrollHoldHeld = l.liftHold.holding()
 	default:
 		a.scrollHoldHeld = false
 	}

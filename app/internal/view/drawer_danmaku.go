@@ -329,34 +329,6 @@ func (a *App) subtitlesBody() {
 		return fmt.Sprintf("sub-%d-%d", i, int(a.Subtitles[i].From*1000))
 	}
 	cur := subtitleIndexAt(a.Subtitles, a.Pos)
-	if a.SubtitleFollow && cur >= 0 {
-		first, last := st.Visible()
-		if a.subtitleScrollPending {
-			// ScrollTo 的目标通常下一帧才反映到 Visible()；等落地后清掉
-			// pending，否则接下来用户滚动会被误判成跟随自己的滚动。
-			if first <= cur && cur <= last {
-				a.subtitleScrollPending = false
-			}
-		} else if a.subtitleListReady && a.subtitleVisibleFirst >= 0 &&
-			(first != a.subtitleVisibleFirst || last != a.subtitleVisibleLast) {
-			// 没有我们的 ScrollTo，却看到视口移动 = 用户主动滚动。即使当前句
-			// 还在视口里也尊重用户，先停止跟随；再点跟随键才恢复。
-			a.SubtitleFollow = false
-			if a.Act.PersistFollow != nil {
-				a.Act.PersistFollow()
-			}
-		}
-		if a.SubtitleFollow && cur != a.subtitleScrollIdx {
-			st.ScrollTo(cur, style.Center)
-			a.subtitleScrollIdx = cur
-			a.subtitleScrollPending = true
-		}
-		// 第一帧 List 还没有可用的 Visible()，基线要等 Ready 后再记。
-		if a.subtitleListReady {
-			a.subtitleVisibleFirst, a.subtitleVisibleLast = first, last
-		}
-	}
-	a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
 	list := listRows(st, len(a.Subtitles), func(i int) {
 		cue := a.Subtitles[i]
 		active := i == cur
@@ -616,34 +588,6 @@ func (a *App) danmakuBody() {
 		a.danmakuScrollPending = false
 		a.danmakuVisibleFirst, a.danmakuVisibleLast = -1, -1
 		a.danmakuListReady = false
-	}
-
-	// 跟随当前组：在构建 List 前先处理视口变化。和字幕页同一套状态机：
-	// 没有我们的 ScrollTo 却看到 Visible() 变化 = 用户手动滚动，立即关掉
-	// 跟随并落盘；等用户再点跟随键才恢复。
-	if a.DanmakuAutoScroll && cur >= 0 {
-		first, last := a.danmakuList.Visible()
-		if a.danmakuScrollPending {
-			if first <= cur && cur <= last {
-				a.danmakuScrollPending = false
-			}
-		} else if a.danmakuListReady && a.danmakuVisibleFirst >= 0 &&
-			(first != a.danmakuVisibleFirst || last != a.danmakuVisibleLast) {
-			a.DanmakuAutoScroll = false
-			if a.Act.PersistFollow != nil {
-				a.Act.PersistFollow()
-			}
-		}
-		// 还没滚到位（pending）就每帧重发：列表每帧重建，只发一次的话
-		// 目标只落在当帧那个列表元素上，下一帧就被状态还原回顶部。
-		if a.DanmakuAutoScroll && (a.danmakuScrollIdx != cur || a.danmakuScrollPending) {
-			a.danmakuList.ScrollTo(cur, style.Center)
-			a.danmakuScrollIdx = cur
-			a.danmakuScrollPending = true
-		}
-		if a.danmakuListReady {
-			a.danmakuVisibleFirst, a.danmakuVisibleLast = first, last
-		}
 	}
 
 	// 虚拟化：这条列表在 bba0c7c 里从 ui.List 改成了 ui.Column，之后每帧都重建
@@ -1391,4 +1335,102 @@ func (a *App) collectScrollBtn(key, label string, delta float32) {
 		// 收藏夹胶囊是横向滚动容器：X 是横向偏移，y 必须是 0。
 		a.CollectScroll.ScrollTo(max(0, a.CollectScroll.X()+delta), 0)
 	})
+}
+
+// observeDanmakuScroll 在布局后做弹幕列表的跟随/手动滚动判定与滚动定位：
+// 滚动本身不重建正文；只在状态变化需要重建时返回 true。
+func (a *App) observeDanmakuScroll() (needFrame bool) {
+	if len(a.Danmaku) == 0 || a.danmakuList == nil {
+		return false
+	}
+	groups := a.danmakuGroups()
+	cur := a.danmakuCurrentIndex(groups)
+	if a.DanmakuAutoScroll && cur >= 0 {
+		first, last := a.danmakuList.Visible()
+		if a.danmakuScrollPending {
+			if first <= cur && cur <= last {
+				a.danmakuScrollPending = false
+			}
+		} else if a.danmakuListReady && a.danmakuVisibleFirst >= 0 &&
+			(first != a.danmakuVisibleFirst || last != a.danmakuVisibleLast) {
+			a.DanmakuAutoScroll = false
+			if a.Act.PersistFollow != nil {
+				a.Act.PersistFollow()
+			}
+			a.shellQueueLocal(islandDrawer)
+			needFrame = true
+		}
+		if a.DanmakuAutoScroll && (a.danmakuScrollIdx != cur || a.danmakuScrollPending) {
+			a.danmakuList.scrollToNow(cur, style.Center)
+			a.danmakuScrollIdx = cur
+			a.danmakuScrollPending = true
+			needFrame = true
+		}
+		if a.danmakuListReady {
+			a.danmakuVisibleFirst, a.danmakuVisibleLast = first, last
+		}
+	}
+	return needFrame
+}
+
+// observeSubtitleScroll 同 observeDanmakuScroll，作用于字幕文稿列表；另负责
+// 字幕列表的滚动锁。
+func (a *App) observeSubtitleScroll() (needFrame bool) {
+	if len(a.Subtitles) == 0 || a.subtitleList == nil {
+		return false
+	}
+	l := a.peekList(a.Drawer)
+	if l == nil || l.GridScroll == nil {
+		return false
+	}
+	st := a.subtitleList
+	locked, need := a.holdListScroll(&l.liftHold, st, l.GridScroll, true)
+	if need {
+		needFrame = true
+	}
+	if locked != a.scrollHoldHeld {
+		a.scrollHoldHeld = locked
+		a.shellQueueLocal(islandDrawerBody)
+		needFrame = true
+	}
+	cur := subtitleIndexAt(a.Subtitles, a.Pos)
+	if a.SubtitleFollow && cur >= 0 {
+		first, last := st.Visible()
+		if a.subtitleScrollPending {
+			if first <= cur && cur <= last {
+				a.subtitleScrollPending = false
+			}
+		} else if a.subtitleListReady && a.subtitleVisibleFirst >= 0 &&
+			(first != a.subtitleVisibleFirst || last != a.subtitleVisibleLast) {
+			a.SubtitleFollow = false
+			if a.Act.PersistFollow != nil {
+				a.Act.PersistFollow()
+			}
+			a.shellQueueLocal(islandDrawer)
+			needFrame = true
+		}
+		if a.SubtitleFollow && cur != a.subtitleScrollIdx {
+			st.scrollToNow(cur, style.Center)
+			a.subtitleScrollIdx = cur
+			a.subtitleScrollPending = true
+			needFrame = true
+		}
+		if a.subtitleListReady {
+			a.subtitleVisibleFirst, a.subtitleVisibleLast = first, last
+		}
+	}
+	return needFrame
+}
+
+// scrollToNow 对当前已挂载的列表元素立刻应用滚动（观察器在布局后调用，
+// 不能只排队等下一次正文构建）。
+func (st *listState) scrollToNow(i int, align style.Alignment) {
+	if st == nil {
+		return
+	}
+	if st.prev != nil {
+		st.prev.ScrollTo(i, align)
+		return
+	}
+	st.ScrollTo(i, align)
 }

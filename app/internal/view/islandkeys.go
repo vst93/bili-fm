@@ -893,7 +893,9 @@ func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 	if !(renderKey == DrawerDanmaku && a.DanmakuTab == TabReply) {
 		hashScrollState(h, a.repliesScroll)
 	}
-	hashScrollState(h, a.danmakuScroll)
+	if !(renderKey == DrawerDanmaku && a.DanmakuTab == TabDanmaku) {
+		hashScrollState(h, a.danmakuScroll)
+	}
 	h.i(a.Section)
 	h.b(a.Incognito)
 	h.b(a.LoggedIn)
@@ -1002,7 +1004,7 @@ func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 	if dk2 == "" {
 		dk2 = a.drawerShown
 	}
-	skipGrid := usesCardGridFor(a, dk2) || dk2 == DrawerParts
+	skipGrid := usesCardGridFor(a, dk2) || dk2 == DrawerParts || (dk2 == DrawerDanmaku && a.DanmakuTab == TabSubtitle)
 	skipRows := dk2 == DrawerPlaylist
 	a.hashDrawerList(h, l, sz.Width, skipGrid, skipRows)
 
