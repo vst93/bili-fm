@@ -1365,9 +1365,14 @@ func (a *App) drawerBody() {
 	l := a.ListFor(a.Drawer)
 	// 「滚动时锁住上浮」的帧首闸门：卡片网格的锁由 AfterFrame 观察器维护
 	// （滚动不重建正文），其余网格 / 列表在下面各自的构建里更新。
-	if a.usesCardGrid() {
+	switch {
+	case a.usesCardGrid():
 		a.scrollHoldHeld = l.liftHold.holding()
-	} else {
+	case a.Drawer == DrawerParts:
+		a.scrollHoldHeld = a.partsHold.holding()
+	case a.Drawer == DrawerPlaylist:
+		a.scrollHoldHeld = a.playlistHold.holding()
+	default:
 		a.scrollHoldHeld = false
 	}
 	if a.Drawer == DrawerDanmaku {

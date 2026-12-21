@@ -188,17 +188,6 @@ func (a *App) playlistBody() {
 	if a.locateNow && a.Index >= 0 && a.Index < len(items) {
 		list.ScrollTo(a.Index, style.Start)
 	}
-	if a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items) {
-		a.markFramePending()
-	}
-	if locked, need := a.holdListScroll(&a.playlistHold, st, l.RowsScroll, true); locked || need {
-		if locked {
-			a.scrollHoldHeld = true
-		}
-		if need {
-			a.markFramePending()
-		}
-	}
 	st.observe(list)
 	list.Style(style.Width(style.Fill), style.Grow(1), style.Gap(4), style.Padding(8, 24)).Key(scrollKey("playlist", st)).TrackScroll(l.RowsScroll).
 		// 播放列表常常上百条（用户报过「历史添加的作品左侧图标不显示」的那个

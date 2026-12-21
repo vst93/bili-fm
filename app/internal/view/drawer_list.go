@@ -199,23 +199,79 @@ func (a *App) cardGrid(l *List) {
 	list.KeepScrollbars(true)
 }
 
-// observeCardGridScroll 在布局后观察卡片网格的滚动锁、封面预取窗口与到底
-// 自动翻页：这些东西不必重建正文岛（虚拟列表自己滚/画），只在滚动锁翻转、
-// 预取窗口还没稳定或要再走一帧时告诉调用方请求下一帧。
-func (a *App) observeCardGridScroll() (needFrame bool) {
+// observeDrawerScroll 在布局后观察网格/列表的滚动锁、封面预取窗口与到底自动
+// 翻页：这些东西不必重建正文岛（虚拟列表自己滚/画），只在滚动锁翻转、预取
+// 窗口还没稳定或要再走一帧时告诉调用方请求下一帧。
+func (a *App) observeDrawerScroll() (needFrame bool) {
 	if a.Background || a.Hidden() {
 		return false
 	}
 	if a.Drawer == "" && a.drawerShown == "" {
 		return false
 	}
-	if !a.usesCardGrid() {
-		return false
-	}
 	dk := a.Drawer
 	if dk == "" {
 		dk = a.drawerShown
 	}
+	if usesCardGridFor(a, dk) {
+		return a.observeCardGridScroll(dk)
+	}
+	l := a.peekList(dk)
+	if l == nil {
+		return false
+	}
+	switch dk {
+	case DrawerParts:
+		bi := a.Browse()
+		if bi == nil || len(bi.Parts) == 0 || l.Grid == nil || l.GridScroll == nil {
+			return false
+		}
+		st := l.Grid
+		locked, need := a.holdListScroll(&a.partsHold, st, l.GridScroll, true)
+		if need {
+			needFrame = true
+		}
+		if locked != a.scrollHoldHeld {
+			a.scrollHoldHeld = locked
+			a.shellQueueLocal(islandDrawerBody)
+			needFrame = true
+		}
+		if a.prefetchPartCovers(st, &l.prefetch, bi.Parts, gridColsFor(windowWidth())) {
+			needFrame = true
+		}
+	case DrawerPlaylist:
+		items := a.playlistActive(a.PlaylistTab)
+		if len(items) == 0 || l.Rows == nil || l.RowsScroll == nil {
+			return false
+		}
+		st := l.Rows
+		locked, need := a.holdListScroll(&a.playlistHold, st, l.RowsScroll, true)
+		if need {
+			needFrame = true
+		}
+		if locked != a.scrollHoldHeld {
+			a.scrollHoldHeld = locked
+			a.shellQueueLocal(islandDrawerBody)
+			needFrame = true
+		}
+		if a.prefetchPlaylistCovers(st, &l.rowsPrefetch, items) {
+			needFrame = true
+		}
+	}
+	return needFrame
+}
+
+func usesCardGridFor(a *App, key string) bool {
+	switch key {
+	case DrawerParts, DrawerPlaylist, DrawerDanmaku:
+		return false
+	case DrawerUp:
+		return a.UpTab != UpTabSeries
+	}
+	return true
+}
+
+func (a *App) observeCardGridScroll(dk string) (needFrame bool) {
 	l := a.peekList(dk)
 	if l == nil || l.Grid == nil || l.GridScroll == nil || len(l.Cards) == 0 {
 		return false
@@ -837,7 +893,7 @@ func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch b
 // a.cardBounds（下一帧的 cardHovered 读它）。只在 Shell() 里调用一次。
 func (a *App) watchCardBounds() {
 	ui.AfterFrame(func() {
-		if a.observeCardGridScroll() {
+		if a.observeDrawerScroll() {
 			a.requestNextDrawFrame()
 			if c := ui.Current(); c != nil {
 				c.Post(func() {})
