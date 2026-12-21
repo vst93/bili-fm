@@ -613,5 +613,5 @@
   不再调用（`grep -n 'animValue\|animColorValue' internal/view` 只剩定义与
   测试探针）。
 
-主区封面 `islandHomeCover` 与播放栏传输键 `islandPlayerTransport` 也拆成子岛：播放/暂停只重建这两块，不再整块重建主区与播放栏。
+主区拆成 `homeStage` 外壳（只按尺寸重建）+ `islandHomeSearch`（搜索/入口/头像）+ `islandHomeInfo`（视频信息）+ `islandHomeCover`（封面/外观弹层）；播放栏拆成外壳（背景/热力/边）+ `islandPlayerTransport`（播放/下一集）+ `islandPlayerTimeline`（时间/进度）+ `islandPlayerSettings`（音量/倍速/均衡/跳过与弹层）。输入搜索、播放暂停、拖进度、调音量只重建对应子岛。
 

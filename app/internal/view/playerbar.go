@@ -21,13 +21,11 @@ import (
 // 音量 / 倍速 / 均衡 / 跳过赞助。原版没有封面和标题 —— 那些在主区。
 func (a *App) playerBar() {
 	t := a.Theme
-	// 后四列里音量 / 倍速两列的句柄：弹层要挂在它们上面（见 playerBar 末尾）。
-	var volumeSlot, speedSlot ui.Element
 	playerBarEdge(t)
 	// 控件本身来自 playerbar_shared.go：与视频窗控件条是同一份代码，只是这里
 	// 的绑定目标是音频引擎（见 appPlayerBind）。热力条也是同一份（playerHeatPainter
 	// + paintHeatBackdrop），数据是本窗的热力桶。
-	b := a.appPlayerBind()
+	heat := a.heatBarBind()
 	// 音量弹层（共享实现）读的是 PlayerSettings.Muted/Volume，主窗的开关在
 	// App.Muted/Volume 上 —— 每帧把主窗状态同步进设置，两个窗口才一致。
 	// PlayerSettings 是 App 的嵌入字段：a.Volume/a.Muted 与设置对象是同一份
@@ -53,7 +51,7 @@ func (a *App) playerBar() {
 		// 原版 --player-shadow 的第三层：向**上**投到内容区的一道淡影，
 		// 随时段变化（深色更淡）。见 playerBarShadowSpec。
 		[]shadowSpec{playerBarShadowSpec(t, false)}),
-		t.PlayerBorder, playerHeatPainter(b.Heat))
+		t.PlayerBorder, playerHeatPainter(heat))
 	// `background-image` 的整面洗光 + 顶边 1px（原版 border-top）都由
 	// playerBarPaint 的 Draw 画：Draw 在元素自身的背景/材质之后、**所有子
 	// 元素之前**；Absolute 子盒却在本元素的所有流式子元素之后绘制。进度条
@@ -67,13 +65,22 @@ func (a *App) playerBar() {
 			a.island(islandPlayerTransport, true, a.playerTransportKey, func() {
 				playerTransportItems(a.appPlayerBind())
 			})
-			playerTimelineItems(b)
+			a.island(islandPlayerTimeline, true, a.playerTimelineKey, func() {
+				playerTimelineItems(a.appPlayerBind())
+			})
 			// 后四列：列宽 34/40/34/40，按钮 32×32（原版 grid 列）。
 			// 音量 / 倍速这两列记下句柄：弹层挂在这两列上。
-			playerSettingsItems(b, &volumeSlot, &speedSlot)
+			a.island(islandPlayerSettings, true, a.playerSettingsKey, a.playerBarSettingsIsland)
 		})
 	})
+}
 
+// playerBarSettingsIsland 是播放栏设置区（音量/倍速/均衡/跳过）及其两枚弹层
+// 的子岛：弹层锚在设置区里建出的列上，因此和这排键一起常驻/重建。
+func (a *App) playerBarSettingsIsland() {
+	b := a.appPlayerBind()
+	var volumeSlot, speedSlot ui.Element
+	playerSettingsItems(b, &volumeSlot, &speedSlot)
 	// 倍速 / 音量弹层：与视频窗共用同一份弹层实现。
 	if a.ShowSpeed {
 		playerSpeedPopover(a.Theme, &a.PlayerSettings, &a.ShowSpeed, speedSlot, 0, !b.ShowSpeed)

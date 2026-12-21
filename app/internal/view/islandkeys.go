@@ -459,6 +459,7 @@ func (a *App) homeCoverKey(h *hasher, rt *shellRuntime) {
 	h.str(url)
 	h.b(imageReady(a, url, imagecache.WidthPlayer))
 	a.hashBoolBridges(h, "appearance")
+	a.hashSliders(h, "appearance-transparency")
 }
 
 func (a *App) playerTransportKey(h *hasher, rt *shellRuntime) {
@@ -510,28 +511,33 @@ func (a *App) titleBarKey(h *hasher, rt *shellRuntime) {
 	h.f32(a.settingsMenuViewH)
 }
 
-func (a *App) homeKey(h *hasher, rt *shellRuntime) {
+func (a *App) homeLayoutKey(h *hasher, rt *shellRuntime) {
 	hashSize(h, rt.sizeR.Get())
+}
+
+func (a *App) homeSearchKey(h *hasher, rt *shellRuntime) {
+	h.str(a.Query)
+	if a.querySig != nil {
+		h.str(a.querySig.Get())
+	}
+	h.str(a.queryBound)
+	h.b(a.listLoadingFor(a.Drawer))
+	if a.Drawer == "" && a.drawerShown != "" {
+		h.b(a.listLoadingFor(a.drawerShown))
+	}
+	h.str(a.Drawer)
+	h.b(a.LoggedIn)
+	h.str(a.UName)
+	h.str(a.Face)
+	h.b(imageReady(a, a.Face, imagecache.WidthAvatar))
+}
+
+func (a *App) homeInfoKey(h *hasher, rt *shellRuntime) {
 	h.u64(hashInfoPtr(a.Info))
 	h.u64(hashTrackPtr(a.Track))
 	h.str(a.Face)
 	h.b(a.LoggedIn)
 	h.str(a.UName)
-	h.b(a.Ambient)
-	h.b(a.Premium)
-	h.str(a.CoverMode)
-	h.b(a.Buffering)
-	h.b(a.Waiting)
-	h.u32(uint32(a.VideoBusy))
-	h.b(a.VideoOpen)
-	h.b(a.VideoOpening)
-	h.str(a.Appearance)
-	h.b(a.ShowAppearance)
-	h.b(a.appearanceHeld)
-	h.i64(a.CollabMid)
-	h.str(a.CollabFor)
-	h.b(a.CollabOpen)
-	h.str(a.CollabOpenFor)
 	h.b(a.Faved)
 	h.b(a.FavPending)
 	h.b(a.Liked)
@@ -543,23 +549,12 @@ func (a *App) homeKey(h *hasher, rt *shellRuntime) {
 	h.str(a.PlaylistTab)
 	h.str(a.PlaylistAddTarget)
 	h.u64(hashPlaylistsSummary(a.Playlists))
-	h.str(a.Drawer)
-	h.str(a.DrawerBack)
-	h.i(a.Section)
-	h.str(a.UpTab)
+	h.i64(a.SeriesID)
 	h.str(a.Query)
-	if a.querySig != nil {
-		h.str(a.querySig.Get())
-	}
-	h.str(a.queryBound)
-	h.b(a.ShowSettings)
-	h.b(a.Incognito)
-	// 搜索提交键的 spinner 读 a.list().Loading（当前抽屉或退场抽屉的列表）。
-	h.b(a.listLoadingFor(a.Drawer))
-	if a.Drawer == "" && a.drawerShown != "" {
-		h.b(a.listLoadingFor(a.drawerShown))
-	}
-	// 播放列表选择器（主区按钮打开）/ 添加目标。
+	h.i64(a.CollabMid)
+	h.str(a.CollabFor)
+	h.b(a.CollabOpen)
+	h.str(a.CollabOpenFor)
 	h.b(a.PlaylistPickerOpen)
 	h.str(a.PlaylistPickerMode)
 	h.str(a.PlaylistPickerItem)
@@ -568,13 +563,11 @@ func (a *App) homeKey(h *hasher, rt *shellRuntime) {
 	h.str(a.PlaylistPickerRenameID)
 	h.str(a.PlaylistPickerConfirm)
 	h.str(a.PlaylistPickerInput)
-	a.hashBoolBridges(h, "appearance", "collab-menu", "playlist-picker")
-	a.hashSliders(h, "appearance-transparency")
-	// 图片就绪：封面 / 登录头像 / UP 主头像。
-	url := a.coverURL()
-	h.b(imageReady(a, url, imagecache.WidthPlayer))
-	h.b(imageReady(a, a.Face, imagecache.WidthAvatar))
+	h.b(a.ShowAppearance)
+	h.b(a.appearanceHeld)
+	a.hashBoolBridges(h, "collab-menu", "playlist-picker")
 	h.b(imageReady(a, a.ownerFace(), imagecache.WidthAvatar))
+	h.b(imageReady(a, a.Face, imagecache.WidthAvatar))
 }
 
 func (a *App) listLoadingFor(key string) bool {
@@ -588,27 +581,39 @@ func (a *App) listLoadingFor(key string) bool {
 }
 
 func (a *App) playerBarKey(h *hasher, rt *shellRuntime) {
-	h.f32(rt.sizeR.Get().Width)
-	h.f32(rt.sizeR.Get().Height)
+	hashSize(h, rt.sizeR.Get())
+	h.f64(a.Dur)
+	h.u64(hashHeat(a.DanmakuHeat))
+	h.b(a.HeatOn)
+	h.u64(a.HeatVersion)
+	h.b(a.Mini)
+}
+
+func (a *App) playerTimelineKey(h *hasher, rt *shellRuntime) {
 	h.f64(a.Dur)
 	h.b(a.SeekBusy)
 	h.f64(a.SeekValue)
 	hashTime(h, a.SeekStableAt)
+	h.b(a.wasHeld)
+	h.u64(hashChapters(a.Chapters))
+	h.u64(hashSegments(a.SponsorSegments))
+	a.hashSliders(h)
+}
+
+func (a *App) playerSettingsKey(h *hasher, rt *shellRuntime) {
+	h.u64(hashSettings(&a.PlayerSettings))
 	h.b(a.ShowSpeed)
 	h.b(a.ShowVolume)
 	h.b(a.volPopoverOpen)
-	h.b(a.wasHeld)
 	h.b(a.wasVolHeld)
-	h.u64(hashSettings(&a.PlayerSettings))
-	h.u64(hashTrackPtr(a.Track))
-	h.b(a.Mini)
-	h.u64(hashChapters(a.Chapters))
-	h.u64(hashSegments(a.SponsorSegments))
-	h.u64(hashHeat(a.DanmakuHeat))
-	h.b(a.HeatOn)
-	h.u64(a.HeatVersion)
-	a.hashSliders(h, "volume-main", "volume")
+	h.i(len(a.Queue))
+	h.i(a.Index)
+	if cur := a.Current(); cur != nil {
+		h.str(cur.Bvid)
+		h.str(cur.Title)
+	}
 	h.u64(hashPlaylistsSummary(a.Playlists))
+	a.hashSliders(h, "volume-main", "volume")
 }
 
 func scrollPos(sc *ui.ScrollState) (float32, float32) {

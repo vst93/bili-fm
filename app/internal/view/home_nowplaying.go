@@ -17,6 +17,15 @@ import (
 // 窄窗（≤680）退化成单列 —— 封面在上、信息在下，间距 12、整体可纵向滚动
 // （原版 @media (max-width: 680px) 把 grid 改成 1fr 并加 overflow-y:auto）。
 func (a *App) nowPlaying(l homeLayout) {
+	a.shellHomeFrame()
+	if a.Images != nil {
+		if a.Face != "" {
+			a.Images.Retain(a.Face, imagecache.WidthAvatar)
+		}
+		if owner := a.ownerFace(); owner != "" {
+			a.Images.Retain(owner, imagecache.WidthAvatar)
+		}
+	}
 	if l.Single {
 		ui.ScrollView().Key("scroll:nowplaying").Style(style.Width(style.Fill), style.Grow(1), style.Shrink(1), style.Padding(16, nowPlayingPadX, 12, nowPlayingPadX)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {

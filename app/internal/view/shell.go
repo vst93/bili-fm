@@ -797,7 +797,6 @@ func paintAmbientVignette(p *ui.Painter, box ui.Rect, bmp *ui.Bitmap, rxPct, ryP
 // 「UP 主离搜索框太近、右栏组件位置不对」就是这个。
 // 对应地播放栏不再参与流式布局（Shell 把它整条套进贴底的 absolute 盒里）。
 func (a *App) homeStage() {
-	a.shellHomeFrame()
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	sz := c.Size().Get()
@@ -806,7 +805,7 @@ func (a *App) homeStage() {
 	// TODO(mygo 1.0): .Height(h - PlayerBarHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Padding(l.StagePadY) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(style.Width(style.Fill), style.Height(h-PlayerBarHeight), style.NoShrink(true), style.Padding(l.StagePadY, l.StagePadX, 0, l.StagePadX)).Children(func() {
-		a.searchBar(l)
-		a.nowPlaying(l)
+		a.island(islandHomeSearch, true, a.homeSearchKey, func() { a.searchBar(l) })
+		a.island(islandHomeInfo, true, a.homeInfoKey, func() { a.nowPlaying(l) })
 	})
 }

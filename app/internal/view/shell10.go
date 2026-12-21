@@ -55,7 +55,7 @@ func (a *App) retainedShell() {
 		// 前景浮在背景之上。
 		ui.Column().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			a.island(islandTitleBar, true, a.titleBarKey, a.titleBar)
-			a.island(islandHome, true, a.homeKey, a.homeStage)
+			a.island(islandHome, true, a.homeLayoutKey, a.homeStage)
 			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0)).Children(func() {
 				a.island(islandPlayerBar, true, a.playerBarKey, a.playerBar)
 			})

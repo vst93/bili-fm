@@ -33,8 +33,12 @@ const (
 	islandTitleBar
 	islandHome
 	islandHomeCover
+	islandHomeSearch
+	islandHomeInfo
 	islandPlayerBar
 	islandPlayerTransport
+	islandPlayerTimeline
+	islandPlayerSettings
 	islandDrawer
 	islandDrawerBody
 	islandModal
