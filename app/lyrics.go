@@ -273,20 +273,20 @@ func (c *controller) lyricsGearHotNow() bool {
 // 标志（ui/input.go 的 `interactive&^flagDragWindow == 0`），而设置键是按钮。
 //
 // 平台分三路：
-//   - Wayland 普通 toplevel（GNOME 等没有 layer-shell）：交给 GDK4 的
-//     gdk_toplevel_begin_move，由合成器接管（app 侧 SetPosition 在 Wayland
-//     对普通顶层无效，屏幕指针坐标也拿不到）；原生失败才走窗口坐标兜底。
+//   - Linux X11 与 Wayland 普通 toplevel（GNOME 等没有 layer-shell）：交给
+//     GDK4 的 gdk_toplevel_begin_move，由窗口管理器 / 合成器接管拖动——X11 上
+//     app 逐帧 SetPosition 要过异步 ConfigureRequest，看起来滞后、不跟手。
 //   - Wayland layer surface（Sway/Hyprland/KDE/COSMIC 等有 gtk4-layer-shell）：
 //     合成器不允许移动 layer surface，gdk_toplevel_begin_move 是空操作；
 //     由 app 按指针在窗口里的坐标 + 当前窗口位置改 layer margin 摆位。
-//   - X11 / Windows / macOS：屏幕指针坐标可用，窗口位置由客户端说了算，按
+//   - Windows / macOS：屏幕指针坐标可用，窗口位置由客户端说了算，按
 //     「指针屏幕坐标 − 按下时窗口左上角」逐帧 SetPosition（严格跟手）。
 func (c *controller) beginLyricsDrag() {
 	if c.lyricsWin == nil || c.lyricsDragging {
 		return
 	}
-	// 先试原生拖动：交给合成器之后指针与窗口的关系由它维护。
-	if lyricsBeginWindowDrag(c.lyricsWin) {
+	// 先试原生拖动：交给合成器 / 窗口管理器之后指针与窗口的关系由它维护。
+	if lyricsBeginWindowDrag(c.lyricsWin, c.app.LyricsDragClickX, c.app.LyricsDragClickY) {
 		c.lyricsDragging = true
 		// 合成器拖动期间 OnMove 会连续触发；先压住逐帧落盘，松手时
 		// endLyricsDrag 统一存一次（每帧写 KV 会让拖动发涩/抽搐）。

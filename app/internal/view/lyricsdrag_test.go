@@ -34,6 +34,9 @@ func TestLyricsGearDragSequence(t *testing.T) {
 
 	tst.Press(ui.Point{X: cx, Y: cy}, 0)
 	tst.Frame()
+	if a.LyricsDragClickX == 0 && a.LyricsDragClickY == 0 {
+		t.Fatal("按下时没有记下点击的窗口坐标（GDK 原生拖动需要按下点坐标）")
+	}
 	if begins != 0 {
 		t.Fatalf("只按下没移动就调了 Begin（%d 次）：点一下设置键不该拖动窗口", begins)
 	}

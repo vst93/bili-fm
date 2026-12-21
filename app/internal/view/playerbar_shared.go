@@ -840,11 +840,10 @@ func playerSponsorKey(b PlayerBarBind) {
 // 排（视频窗窄，7 个档位一行放不下）；0 表示主窗那一条横排。
 func playerSpeedPopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, columns int, justOpened bool) ui.Element {
 	var panel ui.Element
-	if columns > 0 {
-		panel = ui.Column()
-	} else {
-		panel = ui.Row()
-	}
+	// 注意：不能在 AttachTo 之前先建 ui.Row()/ui.Column() 当占位。那会往当前
+	// 上下文（播放栏设置岛的 group）里塞进一个空的流式子节点，flex 行按它多算
+	// 一个 8px gap —— 主窗打开倍速弹层时进度条就被挤短 8px（用户报的「进度条
+	// 被压缩掉一点点」）。面板必须只在 AttachTo 的 layer 回调里创建。
 	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: speedPopoverEdgeGap}, func(p ui.Element) {
 		dir := style.Horizontal
 		if columns > 0 {
@@ -924,15 +923,13 @@ func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func())
 
 // playerVolumePopover 是音量弹层（主窗与视频窗共用）：静音键 + 音量条。
 // onRelease 在拖动提交时调用一次（落盘），held 是各自的「上一帧是否按住」。
-// place 是弹层相对音量列的挂法：主窗弹在栏上方（不覆盖进度条），视频窗沿用
-// 左侧挂法（两行布局里弹在上方会盖住时间行）。
-func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, place ui.Placement, held *bool, justOpened bool, onRelease func()) ui.Element {
+func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, held *bool, justOpened bool, onRelease func()) ui.Element {
 	lift := playerPopoverLiftSpec(t)
 	var panel ui.Element
 	// 1.0 的弹层定位不吃 Margin：间距用 Placement.Offset 给（同迷你窗
 	// volumePopoverAt）。此前写 Margin 时弹层贴着锚点（间距被吞），
 	// 与测试按 edgeGap 算的几何差 10px。
-	ui.AttachTo(anchor, place, func(p ui.Element) {
+	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: volumePopoverEdgeGap}, func(p ui.Element) {
 		panel = p.Style(style.Direction(style.Horizontal), style.Origin(1, 0.5), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
 		border := playerPopoverBorder(t, t.GlassBorder)
 		panel = playerPopoverMaterial(t, panel,

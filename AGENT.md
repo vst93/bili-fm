@@ -311,14 +311,16 @@
   时生效（`ui/input.go` 的 `interactive&^flagDragWindow == 0`），按钮拿不到。
   **`Dragged()` 报的是每帧增量**（`forgetInput` 每帧清零），绝不能拿它累加位移
   —— 只用它判「越过 4 DIP 起步阈值」（累计位移按按下起点算，不能每帧覆盖起点）；
-  位置按**指针绝对坐标**算。平台分三路：Wayland 普通 toplevel 走 GDK4
-  `gdk_toplevel_begin_move`（GNOME 等无 layer-shell）；Wayland layer surface 由
-  app 按「窗口位置 + 指针窗口内坐标变化」改 layer margin；X11 / Windows / macOS
-  用屏幕指针坐标逐帧 `SetPosition`（Begin 记「指针 − 窗口左上角」偏移）。
-  Linux 不要 dlopen GTK3 或调 `gtk_window_begin_move_drag`（进程是 GTK4，指针
-  类型/ABI 都不匹配，拖动会漂）；`ls` 的 `lyricsLayerSurface()` 按运行时 GDK
-  后端 + `gtk_layer_is_supported()` 判，不能只看 `WAYLAND_DISPLAY`。拖动期间不写
-  KV（逐帧 OnMove 会把中间坐标/0,0 写进去），松手统一落盘。
+  位置按**指针绝对坐标**算。平台分三路：Linux X11 与 Wayland 普通 toplevel 走
+  GDK4 `gdk_toplevel_begin_move`（传**按下点**坐标；X11 时间戳用
+  `gdk_x11_get_server_time`，Wayland 0 即可）；Wayland layer surface 由 app 按
+  「窗口位置 + 指针窗口内坐标变化」改 layer margin（拖动中在指针事件里当场
+  摆，不等下一帧）；Windows / macOS 用屏幕指针坐标逐帧 `SetPosition`（Begin
+  记「指针 − 窗口左上角」偏移）。Linux 不要 dlopen GTK3 或调
+  `gtk_window_begin_move_drag`（进程是 GTK4，ABI/指针类型不匹配，拖动会漂）；
+  `lyricsLayerSurface()` 按运行时 GDK 后端 + `gtk_layer_is_supported()` 判，
+  不能只看 `WAYLAND_DISPLAY`。拖动期间不写 KV（逐帧 OnMove 会把中间坐标 /0,0
+  写进去），松手统一落盘。
   **拖动后必须吞掉那次 `Clicked()`**：mygo 的 `Released()` 只在元素调过
   `Draggable()` 时才算拖动，用 `Dragged()` 时松手照样给 click —— 判定要写在
   `Clicked()` 之前，且「吞点击」标记只能活到松手后两帧（拖到按钮外松手根本
@@ -546,8 +548,14 @@
   事件处理器闭包按 key 复用；元素重建时由 fork 的 rebuildCompat 按 Key/Label
   接回按压（松手清除，拖出元素外保持捕获）。
 - **无障碍**：每帧重建的节点靠 `AccessNode.Match`（父 Match + role +
-  Key/Label + 同身份兄弟序号）稳定身份，Linux 端按 Match 复用 GtkAccessible，
-  不再每帧重建（也避免 GTK tab list 的 `gtk_widget_get_parent` critical 刷屏）。
+  Key/Label + 同身份兄弟序号）稳定身份，Linux 端按 Match 复用 GtkAccessible。
+  另外 GTK 4.24 会把任何 `RoleTabList` 当成 GtkNotebook 的 tab list 并刷
+  `gtk_widget_get_parent` critical，所以抽屉 / 收藏夹 / 导入导出的 tab 排走
+  `tabListRole()`：Linux 返回带 Label 的 `RoleGroup`（FocusGroup / RoleTab 选中
+  态不变），其余平台保持 `RoleTabList`。
+- **播放器弹层不要在 `ui.AttachTo` 前先建占位元素**：`playerSpeedPopover`
+  曾先 `ui.Row()` 再在 layer 回调里换成 `p.Style(...)`，那个空 Row 仍留在设置
+  岛的 flex 子节点里，会多算一个 8px gap，打开倍速弹层时把进度条挤短 8px。
 - **视频窗**：控件条收起（alpha==0）播放中不重建；控件可见时才续帧更新进度；
   弹幕/全屏淡入/点击仲裁/seek 用 `framePending` 或 `Context.After` 定时唤醒。
 - **指针移动**：裸 `PointerMove` 不增加 `WakeEpoch`；需要重建的指针逻辑

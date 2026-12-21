@@ -17,10 +17,6 @@ const (
 	speedPopoverEdgeGap      = 10
 	volumePopoverEdgeGap     = 10
 	miniVolumePopoverEdgeGap = 8
-	// volumePopoverAboveGap 是主窗音量弹层挂在播放栏上方时离音量列的垂直
-	// 间距：音量列高 32 在 56 高的栏里上下各留 12，弹层底边正好落在栏顶，
-	// 不压住进度条也不切进栏体。
-	volumePopoverAboveGap = 12
 )
 
 // playerPopoverVeil 是弹层的 background-color（原版两层的底色）。

@@ -645,7 +645,7 @@ func (a *App) drawerTabs() {
 			// 收藏夹胶囊一排也是 HeroUI 的 <Tabs aria-label="收藏夹切换">：
 			// 整排是 role=tablist + FocusGroup，每颗胶囊是 role=tab + aria-selected。
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).
-				Role(ui.RoleTabList).FocusGroup(ui.Horizontal).Label("收藏夹切换").
+				Role(tabListRole()).FocusGroup(ui.Horizontal).Label("收藏夹切换").
 				Children(func() {
 					var els []ui.Element
 					for _, f := range a.Folders {
@@ -1062,6 +1062,21 @@ var drawerTabGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element {
 	return b
 }
 
+// tabListRole 是抽屉 tab 排（也用于收藏夹一排 / 导入导出切换）的无障碍角色。
+//
+// GTK 4.24 的 at-spi selection 代码把任何 role=tab list 的 accessible 当成
+// GtkNotebook 的 tab list（IS_NOTEBOOK_TAB_LIST），在我们的非 GtkWidget 对象上
+// 调 gtk_widget_get_parent 会一直刷 Gtk-CRITICAL critical（框架注释也记了这条
+// GTK 缺陷）。Linux 上换成带 aria-label 的 RoleGroup：键盘 FocusGroup 与每颗
+// RoleTab 的选中态都不变，只是避开 GTK 的 notebook 误判；其余平台保持
+// RoleTabList。
+func tabListRole() ui.AccessRole {
+	if isLinux() {
+		return ui.RoleGroup
+	}
+	return ui.RoleTabList
+}
+
 // tabs 是一排胶囊 tab（原版抽屉表头的 HeroUI Tabs）：
 // 高 32、内边距 0 14、圆角 8、字号 13/600；选中态填充更实、文字变蓝。
 // 无障碍（原版 <Tabs aria-label=…>）：整排是一个 `role=tablist` 的
@@ -1072,7 +1087,7 @@ var drawerTabGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element {
 func (a *App) tabs(group string, items []tabItem, selected string, onSelect func(string)) {
 	var els []ui.Element
 	list := ui.Row().Style(style.Gap(6), style.NoShrink(true), style.Align(style.Center)).
-		Role(ui.RoleTabList).FocusGroup(ui.Horizontal).Label(tabListLabel(group))
+		Role(tabListRole()).FocusGroup(ui.Horizontal).Label(tabListLabel(group))
 	list.Children(func() {
 		for _, it := range items {
 			els = append(els, a.tab(group, it, it.Key == selected, onSelect))

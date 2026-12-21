@@ -278,7 +278,14 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 							// 按钮自己的点击处理照常。
 							pp := attachPointer(b, "lyrics-drag")
 							b.OnPointer(func(ev ui.PointerEvent) {
-								if ev.Kind == ui.PointerMove {
+								switch ev.Kind {
+								case ui.PointerPress:
+									// GDK 的 begin_move 要「按下点」在 surface 里的坐标；
+									// 同时把当前位置设成按下点（没先 hover 移动过时也能
+									// 给 Wayland layer 拖动的起点兜底）。
+									a.LyricsDragClickX, a.LyricsDragClickY = ev.Window.X, ev.Window.Y
+									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+								case ui.PointerMove:
 									pp.x.Set(ev.X)
 									pp.y.Set(ev.Y)
 									// Wayland layer surface 上拿不到屏幕指针坐标
@@ -287,6 +294,12 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 									// 把窗口坐标与事件序号交给 app 侧拖动逻辑。
 									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
 									a.LyricsDragPointerSeq++
+									// 拖动中在指针事件里当场摆窗口，不等下一帧重建：
+									// 少一帧延迟才跟手；layer surface 上也不会把多个
+									// 指针事件攒到一帧之后才一次性补动。
+									if a.lyricsDragging && a.Act.MoveLyricsDrag != nil {
+										a.Act.MoveLyricsDrag()
+									}
 								}
 							})
 							held := pp.down.Peek()

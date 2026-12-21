@@ -522,9 +522,8 @@ func (v *VideoChrome) controlBar(t Theme, alpha float32, full bool) {
 		if v.showVolume {
 			justOpened := !v.volPopoverOpen
 			v.volPopoverOpen = true
-			playerVolumePopover(t, b.Set, &v.showVolume, volumeSlot,
-				ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: volumePopoverEdgeGap},
-				&v.wasVolHeld, justOpened, func() { b.Set.PersistVolume() })
+			playerVolumePopover(t, b.Set, &v.showVolume, volumeSlot, &v.wasVolHeld,
+				justOpened, func() { b.Set.PersistVolume() })
 		} else {
 			v.volPopoverOpen = false
 		}

@@ -40,6 +40,8 @@ var (
 	lyricsGDKToplevelBeginMove     func(surface, device uintptr, button int32, x, y float64, timestamp uint32)
 	lyricsGTKNativeGetSurface      func(native uintptr) uintptr
 	lyricsGTypeNameFromInstance    func(instance uintptr) *byte
+	// gdk_x11_get_server_time 只在 X11 后端调用；Wayland 下不需要时间戳。
+	lyricsGDKX11GetServerTime func(surface uintptr) uint32
 
 	lyricsLayerOnce sync.Once
 	lyricsLayerOK   bool
@@ -47,6 +49,7 @@ var (
 
 	lyricsBackendOnce    sync.Once
 	lyricsBackendWayland bool
+	lyricsBackendX11     bool
 )
 
 // lyricsInputRegionAvailable 报告本平台能不能用输入区域实现穿透：Linux 上
@@ -86,6 +89,9 @@ func lyricsBindGTK4() bool {
 			}
 			purego.RegisterFunc(s.fn, sym)
 		}
+		if sym, symErr := purego.Dlsym(gtk, "gdk_x11_get_server_time"); symErr == nil && sym != 0 {
+			purego.RegisterFunc(&lyricsGDKX11GetServerTime, sym)
+		}
 		lyricsGTKOK = true
 	})
 	return lyricsGTKOK
@@ -117,8 +123,14 @@ func lyricsGDKOnWayland() bool {
 		}
 		name := lyricsCString(lyricsGTypeNameFromInstance(display))
 		lyricsBackendWayland = strings.HasPrefix(name, "GdkWayland")
+		lyricsBackendX11 = strings.HasPrefix(name, "GdkX11")
 	})
 	return lyricsBackendWayland
+}
+
+func lyricsGDKOnX11() bool {
+	lyricsGDKOnWayland() // 同一次探测填好两个标志
+	return lyricsBackendX11
 }
 
 // lyricsLayerShellSupported 报告当前 Wayland 合成器是否支持 gtk4-layer-shell
@@ -148,11 +160,18 @@ func lyricsLayerSurface() bool {
 	return lyricsLayerShellSupported()
 }
 
-// lyricsBeginWindowDrag 在 Linux 上只对 Wayland 普通 toplevel 尝试原生拖动：
-// 用 GDK4 的 gdk_toplevel_begin_move 把移动交给合成器。X11 走 app 的屏幕指针
-// 逐帧 SetPosition；layer surface 返回 false 走 app 的窗口坐标拖法。
-func lyricsBeginWindowDrag(win *mygo.Window) bool {
-	if win == nil || !lyricsGDKOnWayland() || lyricsLayerSurface() || !lyricsBindGTK4() {
+// lyricsBeginWindowDrag 在 Linux 上对非 layer surface 的窗口都用 GDK4 的
+// `gdk_toplevel_begin_move` 把移动交给窗口管理器 / 合成器：X11 与 Wayland 普通
+// toplevel 都原生跟手（app 自己逐帧 SetPosition 在 X11 上要经过 WM 的异步
+// ConfigureRequest，拖起来发涩/滞后）。layer surface 上该调用是空操作，返回
+// false 走 app 的窗口坐标拖法。
+//
+// clickX/clickY 是触发这次拖动的那次按下点在窗口（surface）里的坐标：
+// gdk_toplevel_begin_move 要的是**按下点**坐标，不是阈值越过时的当前指针
+// 坐标（否则窗口一上来就偏一截）。X11 还要合法的时间戳，用
+// gdk_x11_get_server_time 取；Wayland 用 0（实现取的是 device 的隐式 grab serial）。
+func lyricsBeginWindowDrag(win *mygo.Window, clickX, clickY float32) bool {
+	if win == nil || lyricsLayerSurface() || !lyricsBindGTK4() {
 		return false
 	}
 	native := win.NativeHandle()
@@ -178,11 +197,20 @@ func lyricsBeginWindowDrag(win *mygo.Window) bool {
 	if device == 0 {
 		return false
 	}
-	var x, y float64
-	var mask uint32
-	if lyricsGDKSurfaceGetDevicePos(surface, device, &x, &y, &mask) == 0 {
-		return false
+	x, y := float64(clickX), float64(clickY)
+	if x == 0 && y == 0 {
+		// 没有收到 Press 坐标（极少）：退回当前指针在 surface 里的位置。
+		var dx, dy float64
+		var mask uint32
+		if lyricsGDKSurfaceGetDevicePos(surface, device, &dx, &dy, &mask) == 0 {
+			return false
+		}
+		x, y = dx, dy
 	}
-	lyricsGDKToplevelBeginMove(surface, device, 1, x, y, 0)
+	var timestamp uint32
+	if lyricsGDKOnX11() && lyricsGDKX11GetServerTime != nil {
+		timestamp = lyricsGDKX11GetServerTime(surface)
+	}
+	lyricsGDKToplevelBeginMove(surface, device, 1, x, y, timestamp)
 	return true
 }

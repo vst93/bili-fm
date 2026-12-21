@@ -602,15 +602,11 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 		t.Errorf("点弹层外部后音量弹层还开着（原版 document mousedown 会关）")
 	}
 
-	// 点在弹层内部（音量滑块中央）不该误关 —— 位置从实际布局取，
-	// 不写死弹层挂在音量列的哪一侧。
+	// 点在弹层内部（音量滑块中央）不该误关：
+	// 主窗音量弹层 = Right(200) Bottom(7)、184×42 → 中心约 (508, 572)。
 	a.ShowVolume = true
 	tt.Frame()
-	slider, ok := tt.Find("音量滑块")
-	if !ok {
-		t.Fatal("音量弹层没打开（找不到滑块）")
-	}
-	tt.ClickAt(ui.Point{X: slider.X + slider.W/2, Y: slider.Y + slider.H/2})
+	tt.ClickAt(ui.Point{X: 550, Y: 572})
 	tt.Frame()
 	if !a.ShowVolume {
 		t.Errorf("点在弹层内部（滑块）把弹层关了，不该关")

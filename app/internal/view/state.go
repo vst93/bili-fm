@@ -1015,8 +1015,12 @@ type App struct {
 	// 拖动期间指针在窗口坐标里的最新位置与事件序号（见 lyrics.go 的 OnPointer）：
 	// Linux Wayland layer surface 上屏幕指针坐标不可得，app 侧要按窗口坐标 +
 	// 当前窗口位置摆窗口；单独的入口窗（Wayland 普通 toplevel）走 GDK 原生拖动。
-	LyricsDragWindowX    float32
-	LyricsDragWindowY    float32
+	LyricsDragWindowX float32
+	LyricsDragWindowY float32
+	// LyricsDragClickX / LyricsDragClickY 是这次按下时指针在窗口坐标里的位置
+	// （GDK 原生拖动要的是「开始拖动的那次按下点」的 surface 坐标）。
+	LyricsDragClickX     float32
+	LyricsDragClickY     float32
 	LyricsDragPointerSeq uint64
 	// LyricsClickThrough 为真时桌面字幕窗把指针事件穿透给下面的窗口，只有
 	// 设置键那一块仍收点击（mygo 的 Window.SetInputRegion，三平台同一个 API；

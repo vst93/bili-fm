@@ -81,7 +81,7 @@ func (a *App) playlistIOHeader(m *Modal, t Theme) {
 }
 
 func (a *App) playlistIOTabs(io *PlaylistIOModal, t Theme) {
-	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Role(ui.RoleTabList).Label("导入导出切换").Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Role(tabListRole()).Label("导入导出切换").Children(func() {
 		a.playlistIOTab(io, PlaylistIOTabExport, "导出", "导出", t)
 		a.playlistIOTab(io, PlaylistIOTabImport, "导入", "导入", t)
 	})

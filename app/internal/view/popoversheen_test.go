@@ -139,11 +139,11 @@ func TestVolumePopoverSheenBrightens(t *testing.T) {
 	}
 
 	luma := func(tst *ui.Tester) int {
-		slider, ok := tst.Find("音量滑块")
+		anchor, ok := tst.Find("音量")
 		if !ok {
-			t.Fatal("播放栏里找不到音量弹层滑块")
+			t.Fatal("播放栏里找不到音量键")
 		}
-		r := volumePopoverFromSlider(slider)
+		r := volumePopoverRect(anchor, volumePopoverW, volumePopoverH, volumePopoverEdgeGap)
 		img := tst.Image()
 		sum := 0
 		for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {

@@ -86,11 +86,7 @@ func (a *App) playerBarSettingsIsland() {
 		playerSpeedPopover(a.Theme, &a.PlayerSettings, &a.ShowSpeed, speedSlot, 0, !b.ShowSpeed)
 	}
 	if a.ShowVolume {
-		// 主窗播放栏弹在音量列上方并右对齐：原先挂在音量列左侧时 184px 的
-		// 面板会横盖进度条右段（宽窗里看着像进度条被压缩了一截）。上方悬浮
-		// 不遮时间轴；播放栏贴在窗口底部，自动翻转会把它放到栏上沿之外。
 		playerVolumePopover(a.Theme, &a.PlayerSettings, &a.ShowVolume, volumeSlot,
-			ui.Placement{Side: ui.SideTop, Align: style.End, Offset: volumePopoverAboveGap},
 			&a.wasVolHeld, a.volumePopoverJustOpened(), func() {
 				if a.Act.PersistVolume != nil {
 					a.Act.PersistVolume(a.Volume)

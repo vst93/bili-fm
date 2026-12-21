@@ -415,14 +415,15 @@ func TestDanmakuTabSwitchKeepsAutoScroll(t *testing.T) {
 // TestDrawerTabGroupRoleAndSelection 钉住抽屉 tab 排的无障碍结构与键盘行为，
 // 对齐原版 HeroUI <Tabs aria-label=…>（每个抽屉表头都是它）：
 //
-//   - 整排是 role=tablist（mygo RoleTabList）+ FocusGroup(Horizontal)；
+//   - 整排是 role=tablist（非 Linux 是 mygo RoleTabList；Linux 为避开 GTK 4.24
+//     的 notebook tab-list critical 用 RoleGroup）+ FocusGroup(Horizontal)；
 //   - 每颗 tab 是 role=tab（RoleTab），选中态带 checked（aria-selected）；
 //   - 左右方向键在 tab 间移动焦点，且**移动即选中**（HeroUI Tabs 默认
 //     keyboardActivation="automatic"）。
 func TestDrawerTabGroupRoleAndSelection(t *testing.T) {
 	// 源码链（无头 Tester 不导出无障碍树）：
 	flat := flattenNoComments(t, "drawer.go")
-	if !strings.Contains(flat, `Role(ui.RoleTabList).FocusGroup(ui.Horizontal).Label(tabListLabel(group))`) {
+	if !strings.Contains(flat, `Role(tabListRole()).FocusGroup(ui.Horizontal).Label(tabListLabel(group))`) {
 		t.Error("tab 排没有接 role=tablist + FocusGroup(Horizontal) + aria-label")
 	}
 	if !strings.Contains(flat, `Role(ui.RoleTab).Checked(active)`) {
@@ -478,5 +479,26 @@ func TestDrawerTabGroupRoleAndSelection(t *testing.T) {
 	if !tt.Focused("最多播放") || a.SortOrder != SortClick {
 		t.Errorf("按 ← 后没有回到「最多播放」（focused=%v sort=%q）",
 			tt.Focused("最多播放"), a.SortOrder)
+	}
+}
+
+// TestTabListRoleLinuxWorkaround 钉住 Linux 的 tablist 角色回退：GTK 4.24 会把
+// 任何 RoleTabList accessible 误当 GtkNotebook，在非 GtkWidget 对象上调
+// gtk_widget_get_parent 刷 critical。Linux 改用带 Label 的 RoleGroup，其他平台
+// 仍是 RoleTabList。
+func TestTabListRoleLinuxWorkaround(t *testing.T) {
+	orig := viewGOOS
+	defer func() { viewGOOS = orig }()
+	viewGOOS = "linux"
+	if got := tabListRole(); got != ui.RoleGroup {
+		t.Errorf("linux tabListRole() = %v，应为 RoleGroup（避开 GTK 4.24 critical）", got)
+	}
+	viewGOOS = "darwin"
+	if got := tabListRole(); got != ui.RoleTabList {
+		t.Errorf("darwin tabListRole() = %v，应为 RoleTabList", got)
+	}
+	viewGOOS = "windows"
+	if got := tabListRole(); got != ui.RoleTabList {
+		t.Errorf("windows tabListRole() = %v，应为 RoleTabList", got)
 	}
 }
