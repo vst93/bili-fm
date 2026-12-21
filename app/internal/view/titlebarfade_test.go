@@ -248,6 +248,7 @@ func TestMiniControlFadeHonorsReduceMotion(t *testing.T) {
 		tt := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tt.SetPreferences(ui.Preferences{ReduceMotion: reduce})
 		seen = nil
+		a.shellForceRebuild()
 		tt.Frame()
 		return seen
 	}

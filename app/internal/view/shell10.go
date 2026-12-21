@@ -37,7 +37,7 @@ func (a *App) retainedShell() {
 		return a.Mini
 	}, func(mini bool) {
 		if mini {
-			a.islandCoarse(islandMini, true, a.miniKey, func() {
+			a.island(islandMini, true, a.miniKey, func() {
 				a.MiniShell()
 			})
 			return

@@ -956,7 +956,17 @@ func (a *App) toastKey(h *hasher, rt *shellRuntime) {}
 func (a *App) miniKey(h *hasher, rt *shellRuntime) {
 	hashSize(h, rt.sizeR.Get())
 	hashTitleBar(h, rt.titleR.Get())
+	h.u64(hashInfoPtr(a.Info))
 	h.u64(hashTrackPtr(a.Track))
+	h.i(len(a.Queue))
+	h.i(a.Index)
+	if cur := a.Current(); cur != nil {
+		h.str(cur.Bvid)
+		h.str(cur.Title)
+		h.i64(cur.Cid)
+	}
+	h.u64(hashPlaylistsSummary(a.Playlists))
+	h.str(a.PlaylistTab)
 	h.u64(hashChapters(a.Chapters))
 	h.u64(hashSegments(a.SponsorSegments))
 	h.u64(hashSettings(&a.PlayerSettings))

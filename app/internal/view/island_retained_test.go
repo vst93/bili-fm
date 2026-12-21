@@ -87,3 +87,27 @@ func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
 		t.Error("指针离开卡片后抽屉岛没有重建（悬停外观不会回落）")
 	}
 }
+
+// 迷你窗岛同样按自己的 key 重建：改抽屉/隐身等主窗状态不重建迷你窗；
+// 改当前曲目 / 播放态才重建。
+func TestMiniIslandSkipsUnrelatedWake(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Mini = true
+	a.Info = &Info{Bvid: "BV1", Title: "标题", OwnerName: "UP主"}
+	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP主", Cover: "https://example.com/a.jpg"}
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 400, 155))
+	b := a.shellTestIslandBuilds(islandMini)
+	a.Incognito = !a.Incognito
+	a.Drawer = "feed"
+	tt.Frame()
+	if n := a.shellTestIslandBuilds(islandMini); n != b {
+		t.Errorf("主窗状态变化重建了迷你窗岛：%d -> %d", b, n)
+	}
+	b = a.shellTestIslandBuilds(islandMini)
+	a.Playing = !a.Playing
+	tt.Frame()
+	if n := a.shellTestIslandBuilds(islandMini); n == b {
+		t.Error("播放态变化没有重建迷你窗岛")
+	}
+}
