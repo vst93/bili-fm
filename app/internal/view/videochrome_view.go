@@ -156,9 +156,10 @@ func (v *VideoChrome) View() {
 	// 完全隐藏后不再为每一帧视频构建按钮、进度条、热力和弹层。
 	// 媒体推进、弹幕、画面点击、快捷键与自动唤醒仍照常运行。
 	if alpha > 0 {
-		gear := v.titleBar(t, alpha, full)
+		v.titleBar(t, alpha, full)
 		v.controlBar(t, alpha, full)
-		v.settingsPanel(t, gear)
+		v.settingsPanel(t, v.gearAnchor)
+		v.qualityPanel(t)
 	}
 
 	// 全屏进出的黑幕（画在控件条之上，连它们一起过渡）。
@@ -372,7 +373,7 @@ func (v *VideoChrome) holdChrome(full bool) bool {
 	case v.Pl == nil:
 		return true
 	case !v.Pl.Playing(), v.playerBusy() != PlayerIdle, v.seek.wasHeld, v.barHover,
-		v.showVolume, v.showSpeed, v.showSettings, v.fs.inFlight:
+		v.showVolume, v.showSpeed, v.showSettings, v.showQuality, v.fs.inFlight:
 		return true
 	}
 	return false
@@ -396,7 +397,7 @@ func (v *VideoChrome) holdChrome(full bool) bool {
 // 设置与退出视频播放仍在 —— 全屏里除了 Esc，还需要一条纯指针的出路。
 //
 // 返回值是这一帧的齿轮键（设置面板的锚点）。
-func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) ui.Element {
+func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) {
 	bar := ui.Row().Key("video-title-bar").Style(style.Position(style.Absolute), style.Left(videoInset), style.Right(videoInset), style.Top(videoInset), style.Height(videoChromeTitleH), style.Padding(0, videoPadX), style.Radius(videoChromeRadius), style.Align(style.Center), style.Gap(videoGap)).DragWindow()
 	// 顶栏的 hairline 在**下沿**（对着画面的那条边）：一条 1px 低对比线，
 	// 不靠更厚的玻璃建立层次。
@@ -406,7 +407,6 @@ func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) ui.Element {
 	if alpha <= 0.01 {
 		bar.IgnoreInput(true)
 	}
-	var gear ui.Element
 	bar.Children(func() {
 		// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(v.Title).Style(style.FontSize(videoFontTitle), style.FontWeight(style.Weight(videoTitleWeight)), style.TextColor(t.Ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
@@ -415,8 +415,11 @@ func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) ui.Element {
 		// 弹幕：与设置面板里的「弹幕总开关」是同一个事实源（主窗落盘后
 		// 同步回来）。主窗菜单与 macOS 菜单里的入口本轮已按用户要求移除。
 		v.danmakuKey(t)
+		// 清晰度：单独的快捷切换按钮（显示当前档位，点开下拉菜单）；只在
+		// 有实际可选档位时出现（见 videoquality.go）。
+		v.qualityKey(t)
 		// 设置：弹出视频窗内置设置面板（同一族：30×30、齿轮、同一套悬停态）。
-		gear = v.settingsGearKey(t)
+		v.gearAnchor = v.settingsGearKey(t)
 		if !full {
 			videoKeyTitle(t, "video-min", "最小化", "最小化", iconMinus, false).OnClick(func() {
 				v.minimize()
@@ -430,7 +433,6 @@ func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) ui.Element {
 	// 键盘焦点也算「在这条栏上」；指针位置已由 pointerInChrome 的几何判定
 	// 计入（不再用 Hovered：那条路依赖 alpha，会与淡出互相拽着抖）。
 	v.barHover = v.barHover || bar.FocusWithin()
-	return gear
 }
 
 // settingsGearKey 是顶栏的「设置」键（齿轮）：与置顶 / 弹幕 / 最小化 /
@@ -448,9 +450,9 @@ func (v *VideoChrome) settingsGearKey(t Theme) ui.Element {
 	// TODO(mygo 1.0): this handler changes v.showSettings, v.showSpeed, v.showVolume, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
 		v.showSettings = !v.showSettings
-		// 两个控件条弹层与设置面板是同一类东西：同一时刻只开一个。
+		// 两个控件条弹层与设置面板 / 清晰度菜单是同一类东西：同一时刻只开一个。
 		if v.showSettings {
-			v.showSpeed, v.showVolume = false, false
+			v.showSpeed, v.showVolume, v.showQuality = false, false, false
 		}
 		v.idle.touch(c.Now())
 	})
@@ -573,11 +575,13 @@ func (v *VideoChrome) videoPlayerBind(t Theme, lo videoChromeLayout, full bool) 
 		OnVolumeKey: func() {
 			v.showVolume = !v.showVolume
 			v.showSpeed = false
+			v.showQuality = false
 			v.idle.touch(c.Now())
 		},
 		OnSpeedKey: func() {
 			v.showSpeed = !v.showSpeed
 			v.showVolume = false
+			v.showQuality = false
 			v.idle.touch(c.Now())
 		},
 		ShowPos:  lo.TimePos,

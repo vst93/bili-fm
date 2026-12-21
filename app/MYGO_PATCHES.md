@@ -346,3 +346,27 @@ LiveOpacity、`Repaint`）不算。应用侧逐帧重建桥改用它，于是唱
    记住上一个 `textEdit`，新的一帧继承插入点、选区、undo 历史与组字状态；
    节点退休且没被新节点接替时清掉记录。
    回归：`ui/wheel_rebuilt_test.go::TestTextInputKeepsCompositionAcrossRebuilds`。
+
+## 2026-12-21 bili.14-bili.6：文本输入框的 client 身份跨重建
+
+标签 `v1.0.0-beta.14-bili.6`（分支 `bili-fm-patches-1.0-b14`，提交 `ae4c6d24`）。
+
+**问题**（用户 2026-12 报）：主页搜索框、抽屉里的选集搜索框与播放列表名称
+输入框都无法正常输入中文，像输入法不兼容。bili.5 已经跨重建保留了
+`composing`，但每帧新建的 `textEdit` 会新建一个 `clientEditor`，`inputState()`
+交给平台的 `TextInputState.Client` 每帧都换指针；macOS 的
+`SetTextInput`（`s.input.Client != t.Client` → `discardComposition`）、
+Linux 的 `gtkIMContextReset`、Windows 的 `ImmNotifyIME(cancel)` 都认为换了输入
+框，每一帧都把输入法的 marked text 丢掉 —— 中文拼音永远组不起来。
+
+**补丁**（`ui/textedit.go`）：`newTextEdit` 从旧编辑器继承编辑状态时，也把旧的
+`clientEditor` 复用到新编辑器上（把 `e/id/gen/c` 指向新编辑器），并把
+`tx` / `txStep`（组字的历史步骤归属）一并继承。平台看到的 client 指针跨重建
+不变，「client 变了就丢弃组字」的分支不再触发，`tellTextInput` 的
+`TextInputState` 相等判断也稳定下来。
+
+**回归**：框架 `TestTextInputKeepsCompositionAcrossRebuilds` 增断言
+`TextInputState().Client` 跨帧指针相同；应用 `TestHomeSearchIMECompositionAcrossRebuilds`
+（主搜索框）与 `TestAddTargetChipOpensPickerAndCreatesList`（播放列表名称输入框）
+实测 Compose 组字跨帧保留并提交。
+

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/vst93/bili-fm/app/internal/view"
 )
 
@@ -100,4 +102,34 @@ func TestSetVideoQualityWritesBack(t *testing.T) {
 	if ch.Quality != 64 || len(ch.Qualities) != 2 {
 		t.Fatalf("外壳没收到回写：quality=%d qualities=%v", ch.Quality, ch.Qualities)
 	}
+}
+
+// TestSwitchSourceRebuildsVideoLayer 钉住画面层随播放器换代重建：ui.Video
+// 只认创建时的 *ui.VideoPlayer，换源后必须推 plSig 让 Dynamic 重挂画面层，
+// 否则新播放器的帧不会进渲染树（画面冻在旧播放器最后一帧 —— 用户报的
+// 「切清晰度卡住，关窗重开才生效」）。
+func TestSwitchSourceRebuildsVideoLayer(t *testing.T) {
+	old := &stubPlayer{ready: true, playing: true, pos: 12 * time.Second}
+	next := &stubPlayer{ready: true}
+	m := New()
+	m.openNative = func(string) (playerAPI, error) { return next, nil }
+	o := Options{Src: "http://old/master.m3u8", SrcFallback: "http://local/combined.mp4"}
+	n := stubNativeWindow(o, old)
+	n.title = "一集"
+	m.wireNativeSource(n, o, "linux")
+	m.native = n
+
+	tt := ui.NewTester(n.viewAll, 320, 200)
+	tt.Frame()
+	if n.plSig == nil {
+		t.Fatal("viewAll 没有建出播放器换代信号")
+	}
+	before := n.plSig.Peek()
+	if err := m.SwitchSource("http://new/master.m3u8", o.SrcFallback); err != nil {
+		t.Fatalf("SwitchSource: %v", err)
+	}
+	if got := n.plSig.Peek(); got <= before {
+		t.Errorf("换源后 plSig 没推进（%d → %d），画面层不会重建", before, got)
+	}
+	tt.Frame()
 }

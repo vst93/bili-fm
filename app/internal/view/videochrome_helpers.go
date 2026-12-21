@@ -118,14 +118,22 @@ func (v *VideoChrome) do(a videoKeyAction, now time.Time) {
 	case videoKeyFullScreen:
 		v.toggleFullScreen(now)
 	case videoKeyExitFullScreen:
-		// 设置面板开着时 Esc 先关面板（只关面板，不退全屏）。
+		// 清晰度菜单 / 设置面板开着时 Esc 先关它们（只关面板，不退全屏）。
+		if v.showQuality {
+			v.showQuality = false
+			return
+		}
 		if v.showSettings {
 			v.showSettings = false
 			return
 		}
 		v.fs.exit(now, v.Win)
 	case videoKeyExit:
-		// 同上：面板开着时 Esc 只关面板 —— 调设置时误关一整集的代价太高。
+		// 同上：面板 / 菜单开着时 Esc 只关它们 —— 调设置时误关一整集的代价太高。
+		if v.showQuality {
+			v.showQuality = false
+			return
+		}
 		if v.showSettings {
 			v.showSettings = false
 			return

@@ -45,6 +45,22 @@ func TestAddTargetChipOpensPickerAndCreatesList(t *testing.T) {
 	if _, ok := tt.Find("列表名称"); !ok {
 		t.Fatal("新建列表后没有出现名称输入框")
 	}
+	// 中文输入法组字跨重建：每帧重建的视图必须把同一个 TextInputClient 交给
+	// 平台，否则 macOS/GTK/TSF 会把组字丢掉（用户 2026-12 报主页与抽屉输入框
+	// 无法正常输入中文）。
+	tt.Compose("tongqin", 7)
+	client := tt.TextInputState().Client
+	if client == nil {
+		t.Fatal("列表名称输入框没有 TextInputClient")
+	}
+	tt.Frame()
+	st := tt.TextInputState()
+	if st.Client != client {
+		t.Fatal("列表名称输入框的 client 跨重建换了：平台会丢弃输入法组字")
+	}
+	if mr, ok := st.Client.MarkedRange(); !ok || mr.End-mr.Start != 7 {
+		t.Fatalf("列表名称输入框组字丢了：marked=%+v ok=%v", mr, ok)
+	}
 	tt.Type("通勤")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()

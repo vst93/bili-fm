@@ -72,5 +72,6 @@ func (n *nativeWindow) prepareFastPlayback() {
 	}
 	n.pl = next
 	n.haveState = false
+	n.playerChanged()
 	old.Close()
 }

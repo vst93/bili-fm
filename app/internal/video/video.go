@@ -911,6 +911,8 @@ func (m *Manager) switchNative(n *nativeWindow, o Options) error {
 		if old != nil {
 			old.Close()
 		}
+		// 换了播放器：画面层要重建并绑到新播放器（见 nativeWindow.playerChanged）。
+		n.playerChanged()
 		// 换了播放器就要重新挂失败处理（见 wireNativeFail 的说明）。
 		m.wireNativeSource(n, o, runtime.GOOS)
 	})

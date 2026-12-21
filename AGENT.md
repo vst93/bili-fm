@@ -211,8 +211,13 @@
   `videoTrackSnapshot` 重选轨道、起新的本地 HLS 会话，再经 `video.Manager.SwitchSource`
   在已开着的原生窗原地换源（保留位置 / 暂停态 / 倍速 / 音量），成功后
   `SetVideoQuality` 回写实际档位（权限不足降档时 toast）。设置面板「清晰度」走 3 列
-  网格（`view/videoquality.go`）；WebView 路径与 >2 倍速合流不支持切换（提示）。
+  网格（`view/videoquality.go`），顶栏另有一颗显示当前档位的快捷按钮（「清晰度 360P ▾」，
+  点开下拉 2 列菜单）；WebView 路径与 >2 倍速合流不支持切换（提示）。
   `videoQuality=0` 仍是旧默认 360P；音频播放本来就只走 DASH AAC-LC 音轨、不拉视频流。
+  **换播放器（切集 / 切清晰度 / >2 倍速换合流）必须调 `nativeWindow.playerChanged()`**
+  （推进 `plSig`，`viewAll` 用 `ui.Dynamic` 包住 `PlaceVideo`）：`ui.Video` 元素只认
+  创建时绑定的那个 `*ui.VideoPlayer`，不重建画面层的话新播放器不挂进渲染树，表现为画面
+  冻住 / 像卡死（用户实测切清晰度卡住、关窗重开才生效）。
 - **>2 倍速在 darwin 与 windows 都改用合流 MP4**（2026-11-23）：
   `PreferProgressive = rate > 2 && progressivePlatform(platform)`，后者是
   darwin || windows。Windows 的理由是 MF 的流式源不保证 `SetPlaybackRate` >2
@@ -557,7 +562,9 @@
 - **虚拟列表滚动条**：`scrollBar` 调完 `xe.onScroll` 要立即 `tracks.wrote(id)`，
   否则每帧重建会把列表按旧 `ScrollState` 重造（拖动/点轨道都不生效）。
 - **文本输入框跨重建**：框架按 value 信号继承 `textEdit` 的插入点/选区/
-  undo/组字（`engine.textEditors`），不要自己重建输入状态。
+  undo/组字（`engine.textEditors`），并复用同一个 `clientEditor` 身份
+  （`TextInputState.Client` 跨重建不变；平台发现 client 变了会丢弃输入法组字，
+  中文 IME 会组不起来），不要自己重建输入状态。
 - **滚动条拖动跨重建**（mygo `bili.14-bili.4`）：`barDrag` 按容器 Key 认回
   重建出来的新节点；新增滚动容器要有 Key。
 - **悬停离开跨重建**（2026-12-17，mygo `bili.14-bili.3`）：每帧重建的视图里，

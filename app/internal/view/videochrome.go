@@ -267,6 +267,14 @@ type VideoChrome struct {
 	// showSettings 表示顶栏齿轮键弹出的**设置面板**展开着（见
 	// videosettings.go）。展开期间控件条不自动隐藏（holdChrome）。
 	showSettings bool
+	// showQuality 表示顶栏清晰度快捷按钮弹出的下拉菜单展开着（见
+	// videoquality.go）；qualityAnchor 是这一帧那颗按钮（弹层的锚点）。
+	showQuality     bool
+	gearAnchor      ui.Element
+	qualityAnchor   ui.Element
+	qualityOff      float32
+	qualityViewH    float32
+	qualityContentH float32
 	// bubble 是进度条的悬停时间气泡（与主窗共用 seekBubbleState.draw）。
 	bubble seekBubbleState
 	// progressHandle 是这条进度条的 ui.Handle：拖动走共享 playerTimeline，

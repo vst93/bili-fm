@@ -89,6 +89,7 @@ func (m *Manager) SwitchSource(src, fallback string) error {
 		n.endedFired = false
 		// 新的一路源有它自己的自动降级机会（上一路源用掉的不能顺延）。
 		n.fallbackTried = false
+		n.playerChanged()
 		old.Close()
 		// 换源后失败处理按新地址重新挂（退回合流 / 问用户换 WebView）。
 		o := n.opts

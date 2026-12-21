@@ -90,6 +90,12 @@ type nativeWindow struct {
 	// opts 是当前这一路源的打开参数（wireNativeSource 每次换源都会更新）：
 	// 清晰度切换 / 故障降级都要用最新的 Src / SrcFallback 重挂失败处理。
 	opts Options
+	// plSig 是「播放器换代」信号：ui.Video 元素只认创建时绑定的那个
+	// *ui.VideoPlayer，换源（切集 / 切清晰度 / >2x 换合流）后必须靠它重建
+	// 画面层，否则新播放器的帧不会进渲染树（表现为画面冻在旧播放器最后一帧，
+	// 声音也停 —— 关窗重开才恢复）。首次 viewAll 时才建（无需同步锁：
+	// 只在主线程读写；换代通知见 playerChanged）。
+	plSig *ui.Signal[uint64]
 	// settings 是主窗与视频窗共享的音频设置（音量/静音/倍速/均衡/广告
 	// 跳过）。由 Options.Shared 注入；没有时建一份本窗口自己的。
 	settings *view.PlayerSettings
@@ -495,16 +501,34 @@ func (n *nativeWindow) focus() {
 //     音量键 / 倍速菜单也会改它们，两边必须同源；
 //  2. 每帧把状态回传主窗（约每秒一次，见 report）。
 //
-// viewAll 是窗口的 Content：画面层只挂一次，外壳每帧重建。
+// viewAll 是窗口的 Content：画面层按播放器换代重建，外壳每帧重建。
 func (n *nativeWindow) viewAll() {
 	ch := n.chromeFor()
 	ch.UseBridgeContext()
 	// 1.0：VideoPlayer 是保留式元素，每帧重建会反复注册状态效果（reactive
-	// 会报「effects keep waking each other」）。画面在这里挂一次，外壳的
-	// View 只画控件（ChromeOnly）。
+	// 会报「effects keep waking each other」）。画面层只在**播放器换代**时
+	// 重建（plSig 变化）：平时挂一次，切集 / 切清晰度 / >2 倍速换合流时信号
+	// 一跳，ui.Video 重新绑到新播放器上。不重建的话 ui.Video 仍指着旧播放器
+	// 的位图，新播放器不挂进视图 —— 画面冻住、看起来像「卡住」。
 	ch.ChromeOnly = true
-	ch.PlaceVideo()
+	if n.plSig == nil {
+		n.plSig = ui.NewSignal(uint64(0))
+	}
+	ui.Dynamic(func() {
+		n.plSig.Get()
+		ch.PlaceVideo()
+	})
 	view.PerFrameBodyOwner(ch.Bridge(), n.view)
+}
+
+// playerChanged 在 n.pl 换成新播放器之后调用：让 ui.Video 画面层重建并绑到
+// 新播放器。没有窗口 / 视图还没建（无头测试直接构造 nativeWindow）时什么都不
+// 用做 —— 首次 viewAll 本来就会用当前的 n.pl。
+func (n *nativeWindow) playerChanged() {
+	if n.plSig == nil {
+		return
+	}
+	n.plSig.Update(func(v uint64) uint64 { return v + 1 })
 }
 
 func (n *nativeWindow) view() {
