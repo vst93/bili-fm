@@ -74,6 +74,7 @@ func appMenuTemplate(goos string, c *controller) []*mygo.MenuItem {
 			c.menuCheckbox("弹幕热力", c.app != nil && c.app.HeatOn, c.menuToggleHeat),
 			c.menuCheckbox("原生视频播放", c.app != nil && c.app.NativeVideo, c.menuToggleNativeVideo),
 			c.menuCheckbox("顺着听", c.app != nil && c.app.RadioOn, c.menuToggleRadio),
+			c.menuCheckbox("低内存模式", c.app != nil && c.app.LowMemory, c.menuToggleLowMemory),
 			mygo.Separator(),
 			// 隐身入口上移（见 app/internal/view/settingsmenu.go）：它影响所有
 			// 列表的云端进度同步，藏在历史抽屉里太深；历史抽屉原开关保留。
@@ -103,6 +104,8 @@ func (c *controller) menuCheckbox(label string, checked bool, click func(*mygo.M
 		c.menuRadio = it
 	case "原生视频播放":
 		c.menuNativeVideo = it
+	case "低内存模式":
+		c.menuLowMemory = it
 	}
 	return it
 }
@@ -127,6 +130,9 @@ func (c *controller) syncMenuToggles() {
 	}
 	if c.menuNativeVideo != nil {
 		c.menuNativeVideo.SetChecked(c.app.NativeVideo)
+	}
+	if c.menuLowMemory != nil {
+		c.menuLowMemory.SetChecked(c.app.LowMemory)
 	}
 }
 
@@ -187,6 +193,21 @@ func (c *controller) menuToggleNativeVideo(it *mygo.MenuItem) {
 		c.setNativeVideo(want)
 	}
 	it.SetChecked(c.app.NativeVideo)
+}
+
+// menuToggleLowMemory 是 macOS 原生菜单里「低内存模式」复选框的回调：
+// 与设置菜单走同一个 setLowMemory（落盘 lowMemoryMode，重启后生效）。
+func (c *controller) menuToggleLowMemory(it *mygo.MenuItem) {
+	if c.app == nil {
+		return
+	}
+	want := it != nil && it.IsChecked()
+	if c.app.LowMemory != want {
+		c.setLowMemory(want)
+	}
+	if it != nil {
+		it.SetChecked(c.app.LowMemory)
+	}
 }
 
 // menuToggleIncognito 是 macOS 原生菜单里「隐身模式」复选框的点击回调。

@@ -286,6 +286,30 @@ func TestSettingsMenuClickThroughToggle(t *testing.T) {
 	}
 }
 
+// TestSettingsMenuLowMemoryToggle 钉住设置菜单里的「低内存模式」开关：
+// 入口在设置下拉里（重启后生效），点击走 Act.ToggleLowMemory 且菜单保持展开。
+func TestSettingsMenuLowMemoryToggle(t *testing.T) {
+	a, tst := settingsProbe(t, 12)
+	got := 0
+	a.Act.ToggleLowMemory = func() { got++ }
+	if err := tst.Click("设置"); err != nil {
+		t.Fatalf("点设置键失败：%v", err)
+	}
+	tst.Frame()
+	if _, ok := tst.Find("设置：低内存模式"); !ok {
+		t.Fatal("设置菜单里找不到「低内存模式」开关")
+	}
+	if err := tst.Click("设置：低内存模式"); err != nil {
+		t.Fatalf("点低内存模式开关失败：%v", err)
+	}
+	if got != 1 {
+		t.Fatalf("低内存模式回调 %d 次，应为 1", got)
+	}
+	if !a.ShowSettings {
+		t.Fatal("切换低内存模式后设置菜单不应收起")
+	}
+}
+
 // TestSettingsMenuPlaybackToggles 钉住设置菜单里的三个播放偏好开关：
 // 默认值来自 App，点击后回调触发、菜单不收起，方便连续调整。
 func TestSettingsMenuPlaybackToggles(t *testing.T) {

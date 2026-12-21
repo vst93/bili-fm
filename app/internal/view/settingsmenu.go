@@ -248,10 +248,17 @@ func settingsMenuBody(a *App) {
 				a.Act.ToggleRadio()
 			}
 		})
+		// 低内存模式：下次启动改走 CPU 光栅化（省 ~45MB Metal 工作集，帧
+		// 时间变差）。渲染后端在首帧前选定，切换后由上层弹重启确认。
+		a.settingsToggle("低内存模式", a.LowMemory, func() {
+			if a.Act.ToggleLowMemory != nil {
+				a.Act.ToggleLowMemory()
+			}
+		})
 		// 弹幕 5 项**不在**这里：它们跟着画面走 —— 视频窗顶栏的齿轮键弹出
 		// 内置设置面板（videosettings.go）。主窗菜单只管主窗自己的东西
-		// （桌面字幕 / 穿透 / 弹幕热力 / 原生视频播放 / 顺着听）；原生开关
-		// 留在这里是 WebView 回退后切回原生的兜底入口，macOS 原生菜单同源。
+		// （桌面字幕 / 穿透 / 弹幕热力 / 原生视频播放 / 顺着听 / 低内存模式）；
+		// 原生开关留在这里是 WebView 回退后切回原生的兜底入口，macOS 原生菜单同源。
 	})
 }
 

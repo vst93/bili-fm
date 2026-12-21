@@ -627,6 +627,8 @@ type Actions struct {
 	// ToggleNativeVideo 开启 / 关闭「原生视频播放」（ui/video 系统媒体框架）。
 	// 回退到 WebView 后，主窗设置菜单里这颗开关是切回原生播放的入口。
 	ToggleNativeVideo func()
+	// ToggleLowMemory 开启 / 关闭「低内存模式」（CPU 光栅化，重启应用后生效）。
+	ToggleLowMemory func()
 	// ToggleDesktopLyrics 开启 / 关闭桌面字幕悬浮窗。
 	ToggleDesktopLyrics func()
 	// ToggleLyricsClickThrough 开启 / 关闭桌面字幕的鼠标穿透。
@@ -1286,6 +1288,9 @@ type App struct {
 	CoverMode string // "disc"（默认，转动的圆盘）或 "square"（静态方块）
 	Ambient   bool   // 封面背景（氛围光）开关
 	Premium   bool   // 高级质感
+	// LowMemory 是「低内存模式」偏好：开启后下次启动用 CPU 光栅化
+	// （MYGO_GPU=0，内存优先、帧时间变差，见 app/memory.go）。
+	LowMemory bool
 
 	// Modal 是当前显示的模态对话框（nil 表示没有）。
 	Modal *Modal
