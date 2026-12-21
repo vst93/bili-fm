@@ -157,6 +157,9 @@ func hashTrackPtr(t *Track) uint64 {
 	return h.h
 }
 
+// hashPlaylistsSummary 只看列表身份与条目数：主区 / 播放栏 / 弹窗只显示名字、
+// 当前列表与「有没有歌」，不需要逐条内容（长播放列表上千条时每帧 key 求值
+// 会把全部标题都 hash 一遍）。
 func hashPlaylistsSummary(ps []Playlist) uint64 {
 	h := newHasher()
 	h.i(len(ps))
@@ -164,12 +167,6 @@ func hashPlaylistsSummary(ps []Playlist) uint64 {
 		h.str(p.ID)
 		h.str(p.Name)
 		h.i(len(p.Items))
-		for _, it := range p.Items {
-			h.str(it.ID)
-			h.str(it.Bvid)
-			h.i64(it.Cid)
-			h.str(it.Title)
-		}
 	}
 	return h.h
 }
@@ -827,7 +824,13 @@ func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 	h.u64(hashInt64BoolMap(a.WLRemovePending))
 	h.str(a.PlaylistTab)
 	h.str(a.PlaylistAddTarget)
-	h.u64(hashPlaylistsFull(a.Playlists))
+	// 只有播放列表 / 选集抽屉显示具体记录（选集卡上的「已在列表」也要逐条查）；
+	// 其余抽屉用摘要就够（长列表不逐条 hash）。
+	if a.Drawer == DrawerPlaylist || a.drawerShown == DrawerPlaylist || a.Drawer == DrawerParts || a.drawerShown == DrawerParts {
+		h.u64(hashPlaylistsFull(a.Playlists))
+	} else {
+		h.u64(hashPlaylistsSummary(a.Playlists))
+	}
 	h.b(a.PlaylistPickerOpen)
 	h.str(a.PlaylistPickerMode)
 	h.str(a.PlaylistPickerItem)
