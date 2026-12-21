@@ -370,3 +370,23 @@ Linux 的 `gtkIMContextReset`、Windows 的 `ImmNotifyIME(cancel)` 都认为换�
 （主搜索框）与 `TestAddTargetChipOpensPickerAndCreatesList`（播放列表名称输入框）
 实测 Compose 组字跨帧保留并提交。
 
+## 2026-12-21 bili.14-bili.7：可打印键交还给平台文本输入
+
+标签 `v1.0.0-beta.14-bili.7`（分支 `bili-fm-patches-1.0-b14`，提交 `93a7f004`）。
+
+**问题**（用户 2026-12 报）：输入框还是不行，中英文新字符都会插到输入框最开头。
+根因是 bili.14 合并上游时在 `ui/textedit_input.go` 的 `editKey` 里塞了一条
+`rebuildCompat` 兜底：可打印键直接 `ed.insert(string(r), true, 0, 0)` 并返回
+已处理。真实平台上按键先到内容层，这条分支先把字符插到 `(0,0)`（所以永远在
+最前面），同时把 `Handled` 置真，macOS `keyDown:` / GTK 输入法再也收不到这个
+键 —— 中文 IME 完全无法组字。它本来只是为了测试器只发 KeyPressed 不发文本事件。
+
+**补丁**：删掉该分支，可打印键在 `editKey` 里返回 false，由平台输入法/文本事件
+按当前光标送来。应用里 `TestSpaceInSearchField` 改为按真实平台顺序发
+`Key(Space)` + `Type(" ")`。
+
+**回归**：框架 `TestRebuiltTextInputLeavesTypingToPlatform`（可打印键不得被
+`Handled`、不得自己改文本，平台文本到来后按光标追加）；应用
+`TestHomeSearchIMECompositionAcrossRebuilds` 增英文键序列断言（单独按 B 键不
+插入，平台文本 `b` 追加成 `中ab`）。
+

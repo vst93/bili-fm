@@ -47,5 +47,7 @@ tool github.com/egoist/mygo/cmd/mygo
 // 每帧重建的文本输入框跨帧保留插入点/选区/输入法组字（中文 IME 不再倒序）。
 // bili.14-bili.6 文本输入框跨重建复用同一个 TextInputClient 身份（平台发现
 // client 变了会丢弃输入法组字，中文 IME 才能持续组字）。
+// bili.14-bili.7 去掉重建兼容视图里「按键自己插入字符」的兜底（它把每个
+// 可打印键当成已处理、插到 0,0，中文输入法收不到键、英文全部插到最前面）。
 // 见 MYGO_PATCHES.md 的 2026-12-15 / 2026-12-16 / 2026-12-17 / 2026-12-21 各节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.6
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.14-bili.7

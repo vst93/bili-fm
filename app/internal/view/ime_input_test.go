@@ -44,4 +44,19 @@ func TestHomeSearchIMECompositionAcrossRebuilds(t *testing.T) {
 	if a.Query != "中" {
 		t.Errorf("提交组字后 Query=%q，应为 %q", a.Query, "中")
 	}
+	// 普通可打印键必须留给平台文本输入：框架不能在按键阶段自己插入
+	// （以前用 replace 0,0 自己插，等于每个新字符都插到最开头，中文输入法
+	// 也永远收不到按键）。
+	tt.Type("a")
+	tt.Frame()
+	tt.Key(0, ui.KeyB)
+	tt.Frame()
+	if a.Query != "中a" {
+		t.Fatalf("单独按 B 键不该直接插入字符：Query=%q，应为 中a", a.Query)
+	}
+	tt.Type("b")
+	tt.Frame()
+	if a.Query != "中ab" {
+		t.Errorf("平台文本应按光标追加：Query=%q，应为 中ab", a.Query)
+	}
 }

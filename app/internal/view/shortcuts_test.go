@@ -86,7 +86,10 @@ func TestSpaceInSearchField(t *testing.T) {
 	if !focused {
 		t.Fatal("Tab 多次后焦点仍未落到搜索输入框上（找不到可编辑光标）")
 	}
+	// Key events are left to the platform's text input: space arrives as
+	// text after the key press, as on the real platforms.
 	tt.Key(0, ui.KeySpace)
+	tt.Type(" ")
 	tt.Frame()
 	if a.Query != " " {
 		t.Errorf("搜索框里按空格：Query=%q，想 %q", a.Query, " ")
