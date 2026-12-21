@@ -9,6 +9,7 @@ package main
 // 透明度 / 时间微调），设置存本地 KV，重启后继续生效。
 
 import (
+	"math"
 	"runtime"
 	"strconv"
 	"time"
@@ -271,8 +272,15 @@ func (c *controller) lyricsGearHotNow() bool {
 // 为什么不给设置键挂 mygo 的 `DragWindow()`：那条路径要求元素**没有**其它交互
 // 标志（ui/input.go 的 `interactive&^flagDragWindow == 0`），而设置键是按钮。
 //
-// 能原生拖的平台（Linux 的 GTK begin_move_drag）交给合成器，之后不再自己摆
-// （否则会和系统拖动打架）；其余平台（Windows / macOS）逐帧 SetPosition。
+// 平台分三路：
+//   - Wayland 普通 toplevel（GNOME 等没有 layer-shell）：交给 GDK4 的
+//     gdk_toplevel_begin_move，由合成器接管（app 侧 SetPosition 在 Wayland
+//     对普通顶层无效，屏幕指针坐标也拿不到）；原生失败才走窗口坐标兜底。
+//   - Wayland layer surface（Sway/Hyprland/KDE/COSMIC 等有 gtk4-layer-shell）：
+//     合成器不允许移动 layer surface，gdk_toplevel_begin_move 是空操作；
+//     由 app 按指针在窗口里的坐标 + 当前窗口位置改 layer margin 摆位。
+//   - X11 / Windows / macOS：屏幕指针坐标可用，窗口位置由客户端说了算，按
+//     「指针屏幕坐标 − 按下时窗口左上角」逐帧 SetPosition（严格跟手）。
 func (c *controller) beginLyricsDrag() {
 	if c.lyricsWin == nil || c.lyricsDragging {
 		return
@@ -285,7 +293,20 @@ func (c *controller) beginLyricsDrag() {
 		c.lyricsDragSuspended = true
 		return
 	}
-	// 兜底：记下指针在窗口里的位置，后续每帧让窗口跟着指针。
+	// Wayland layer surface：记下按下点的窗口内坐标与事件序号。之后每次
+	// 指针事件按「当前窗口位置 +（这次窗口内坐标 − 按下点）」摆 layer；
+	// 窗口跟着指针挪后，窗口内坐标会回到按下点，不会重复位移。
+	if lyricsLayerSurface() {
+		c.lyricsDragging = true
+		c.lyricsDraggingOwn = true
+		c.lyricsDragLayer = true
+		c.lyricsDragPX, c.lyricsDragPY = c.app.LyricsDragWindowX, c.app.LyricsDragWindowY
+		c.lyricsDragSeq = c.app.LyricsDragPointerSeq
+		c.lyricsDragSuspended = true
+		return
+	}
+	// 其余平台 / X11：记下屏幕指针相对窗口左上角的偏移，后续每帧让窗口
+	// 跟着屏幕指针走。
 	//
 	// 基准位置优先 `Position()`；Wayland 上普通顶层窗口常常恒返回 (0,0)
 	// （见 saveLyricsPos 的同一条注释），那时才退回 KV 里记的坐标 —— 拿 (0,0)
@@ -313,6 +334,22 @@ func (c *controller) moveLyricsDrag() {
 	if c.lyricsWin == nil || !c.lyricsDraggingOwn {
 		return
 	}
+	if c.lyricsDragLayer {
+		// 没有新的指针事件就不动：窗口已经摆到上一次指针位置了，拿旧坐标
+		// 再算一次会把同一段位移重复叠上去（越拖越飞）。
+		if seq := c.app.LyricsDragPointerSeq; seq == c.lyricsDragSeq {
+			return
+		} else {
+			c.lyricsDragSeq = seq
+		}
+		b := c.lyricsWin.Bounds()
+		dx := int(math.Round(float64(c.app.LyricsDragWindowX - c.lyricsDragPX)))
+		dy := int(math.Round(float64(c.app.LyricsDragWindowY - c.lyricsDragPY)))
+		if dx != 0 || dy != 0 {
+			c.lyricsWin.SetPosition(b.X+dx, b.Y+dy)
+		}
+		return
+	}
 	cursor := mygo.Screen.CursorScreenPoint()
 	c.lyricsWin.SetPosition(cursor.X-c.lyricsDragDX, cursor.Y-c.lyricsDragDY)
 }
@@ -322,7 +359,7 @@ func (c *controller) endLyricsDrag() {
 	if !c.lyricsDragging {
 		return
 	}
-	c.lyricsDragging, c.lyricsDraggingOwn = false, false
+	c.lyricsDragging, c.lyricsDraggingOwn, c.lyricsDragLayer = false, false, false
 	c.lyricsDragSuspended = false
 	// 拖动结束：把落点写回 KV，下次打开/重启还在用户放的地方。
 	if c.lyricsWin != nil {

@@ -137,11 +137,11 @@ func TestPlayerPopoverReducedTransparencySolid(t *testing.T) {
 			a.Theme = theme
 			a.ShowVolume = true
 		})
-		anchor, ok := tst.Find("音量")
+		slider, ok := tst.Find("音量滑块")
 		if !ok {
-			t.Fatal("播放栏里找不到音量键")
+			t.Fatal("播放栏里找不到音量弹层滑块")
 		}
-		r := volumePopoverRect(anchor, volumePopoverW, volumePopoverH, volumePopoverEdgeGap)
+		r := volumePopoverFromSlider(slider)
 		// 上缘中点内 4px（圆角之外、静音键/轨道之上）落在弹层实底上。
 		c := rgbAt(tst.Image(), int(r.X+r.W/2), int(r.Y)+4)
 		return c, BackdropLayers()

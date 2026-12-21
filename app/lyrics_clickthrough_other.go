@@ -19,3 +19,6 @@ func lyricsInputRegionAvailable() bool { return true }
 // （见 app/lyrics.go 的 dragLyricsWindow）。这两条平台的窗口位置完全由客户端
 // 说了算，逐帧移动是可靠的。
 func lyricsBeginWindowDrag(win *mygo.Window) bool { return false }
+
+// lyricsLayerSurface：Windows / macOS 没有 Wayland layer surface 概念。
+func lyricsLayerSurface() bool { return false }

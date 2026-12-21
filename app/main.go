@@ -235,11 +235,20 @@ type controller struct {
 	// 见 lyrics.go 的 beginLyricsDrag / moveLyricsDrag / endLyricsDrag。
 	lyricsDragging    bool
 	lyricsDraggingOwn bool
+	// lyricsDragLayer 表示 app 自己拖的是 Wayland layer surface（窗口位置
+	// 靠 layer margin 摆）：此时不能用屏幕指针坐标（Wayland 拿不到），按
+	// 「指针在窗口里的坐标 + 当前窗口位置」算新位置。
+	lyricsDragLayer bool
 	// lyricsDragSuspended 在逐帧拖动期间为真：此时不要用 OnMove 写 KV
 	// （中间坐标 / Wayland 恒返回的 0,0 会覆盖有效坐标）。
 	lyricsDragSuspended bool
 	lyricsDragDX        int
 	lyricsDragDY        int
+	// layer 拖动：按下起点时指针在窗口里的坐标与事件序号（避免同一帧/无新
+	// 指针事件时重复按旧坐标位移）。
+	lyricsDragPX  float32
+	lyricsDragPY  float32
+	lyricsDragSeq uint64
 	// lyricsPollStop 是「指针在不在字幕设置键上」轮询的停止信号。
 	lyricsPollStop chan struct{}
 	// lyricsIgnoring 是字幕窗**当前**的整窗穿透状态（回退路径用；避免每个

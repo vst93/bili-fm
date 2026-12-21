@@ -281,13 +281,21 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 								if ev.Kind == ui.PointerMove {
 									pp.x.Set(ev.X)
 									pp.y.Set(ev.Y)
+									// Wayland layer surface 上拿不到屏幕指针坐标
+									// （CursorScreenPoint 恒 0）：层表面自己由 app 按
+									// 「窗口位置 + 指针在窗口里的坐标」摆，所以这里
+									// 把窗口坐标与事件序号交给 app 侧拖动逻辑。
+									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+									a.LyricsDragPointerSeq++
 								}
 							})
 							held := pp.down.Peek()
 							if held && !a.lyricsDragArmed {
 								// 按下的第一帧先记下起点：起点没记时 dx/dy 会拿
 								// 0 当原点，指针在键内的任何位置都算「越过阈值」，
-								// 点一下设置键就起拖。
+								// 点一下设置键就起拖。起点必须保持到松手：之前每帧
+								// 覆盖成上一帧位置，算的是「单帧位移」，慢慢挪永远
+								// 过不了阈值，突然一顿抖又瞬间起拖（Linux 上像乱飘）。
 								a.lyricsDragArmed = true
 								a.lyricsDragX, a.lyricsDragY = pp.x.Peek(), pp.y.Peek()
 							}
@@ -295,7 +303,6 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 								a.lyricsDragArmed = false
 							}
 							dx, dy := pp.x.Peek()-a.lyricsDragX, pp.y.Peek()-a.lyricsDragY
-							a.lyricsDragX, a.lyricsDragY = pp.x.Peek(), pp.y.Peek()
 							if held {
 								a.lyricsDragIdle = 0
 								if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {

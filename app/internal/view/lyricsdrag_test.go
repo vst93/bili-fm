@@ -109,3 +109,43 @@ func TestLyricsGearDragSequence(t *testing.T) {
 		t.Errorf("拖动之后再点击：切换 %d 次，应为 1（「吞点击」标记不能残留）", toggles)
 	}
 }
+
+// TestLyricsGearDragCumulativeThreshold 钉住起步阈值判的是「从按下的起点
+// 算起的总位移」，不是单帧位移。
+//
+// 上一版每帧都把起点改成上一帧位置，等于只比较单帧 delta：慢慢挪一帧
+// 2px 永远过不了 4px 阈值（要突然一顿快抖才起拖，起拖时机还带着跳变），
+// Linux 上手感就是「不跟手 / 乱飘」。
+func TestLyricsGearDragCumulativeThreshold(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.LyricCurrent, a.LyricNext = "第一句", "第二句"
+	begins := 0
+	a.Act.BeginLyricsDrag = func() { begins++ }
+	a.Act.MoveLyricsDrag = func() {}
+	tst := perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
+	tst.Frame()
+	tst.MoveTo(ui.Point{X: 280, Y: 40})
+	tst.Frame()
+	r, ok := tst.Find("桌面字幕设置")
+	if !ok {
+		t.Fatal("设置键不在")
+	}
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	tst.Press(ui.Point{X: cx, Y: cy}, 0)
+	tst.Frame()
+	// 每帧只挪 2px（永远小于 4px 阈值）：第 1 帧累计 2 不该起拖，
+	// 第 2 帧累计 4 正好越过阈值，起拖。
+	tst.MoveTo(ui.Point{X: cx - 2, Y: cy})
+	tst.Frame()
+	if begins != 0 {
+		t.Fatalf("累计位移 2px 就起拖了（阈值 4px）")
+	}
+	tst.MoveTo(ui.Point{X: cx - 4, Y: cy})
+	tst.Frame()
+	if begins != 1 {
+		t.Fatalf("累计位移 4px 后 Begin 调用 %d 次，应为 1（单帧只有 2px）", begins)
+	}
+	tst.Release(ui.Point{X: cx - 4, Y: cy})
+	tst.Frame()
+}

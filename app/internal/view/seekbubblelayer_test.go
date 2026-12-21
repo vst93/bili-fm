@@ -21,57 +21,37 @@ import (
 // PointerPosition 的矩形包含；播放栏顶边从 Absolute 子盒改为 Draw（Draw 在
 // 子元素之前绘制）。
 
-// seekBubblePopoverOverlap 打开音量弹层，返回（App、tester、弹层与进度条
-// 重叠区里的一个点）。断言两者确实重叠，否则测试本身没意义。
-func seekBubblePopoverOverlap(t *testing.T) (*App, *ui.Tester, float32, float32) {
-	t.Helper()
+// TestVolumePopoverNoLongerCoversTimeline 钉住本轮修复：主窗音量弹层挂在
+// 播放栏上方，不再和进度条在垂直方向重叠；进度条悬停时间胶囊在弹层开着时
+// 照常工作（原先把弹层挂在音量列左侧会盖住进度条右段，看着像被压短）。
+func TestVolumePopoverNoLongerCoversTimeline(t *testing.T) {
 	a, tst := playerBarProbe(t, func(a *App) { a.ShowVolume = true })
 	timeline, ok := tst.Find("播放进度")
 	if !ok {
 		t.Fatal("播放栏里找不到进度条")
 	}
-	vol, ok := tst.Find("音量")
+	slider, ok := tst.Find("音量滑块")
 	if !ok {
-		t.Fatal("播放栏里找不到音量键")
+		t.Fatal("找不到音量弹层滑块")
 	}
-	panel := volumePopoverRect(vol, volumePopoverW, volumePopoverH, volumePopoverEdgeGap)
-	// 弹层与进度条在水平方向的重叠区。
-	x0 := panel.X
-	if timeline.X > x0 {
-		x0 = timeline.X
+	panel := volumePopoverFromSlider(slider)
+	if panel.Y < timeline.Y+timeline.H && timeline.Y < panel.Y+panel.H &&
+		panel.X < timeline.X+timeline.W && timeline.X < panel.X+panel.W {
+		t.Errorf("音量弹层仍与进度条重叠：panel=%+v timeline=%+v", panel, timeline)
 	}
-	x1 := panel.X + panel.W
-	if timeline.X+timeline.W < x1 {
-		x1 = timeline.X + timeline.W
-	}
-	if x1-x0 < 8 {
-		t.Fatalf("音量弹层与进度条没有足够重叠（弹层 x=[%v,%v] 进度条 x=[%v,%v]）",
-			panel.X, panel.X+panel.W, timeline.X, timeline.X+timeline.W)
-	}
-	return a, tst, (x0 + x1) / 2, timeline.Y + timeline.H/2
-}
 
-// TestSeekBubbleIgnoresPopoverHover 钉住：指针在音量弹层上（弹层矩形与进度条
-// 重叠）时，进度条的悬浮时间胶囊不应出现——弹层是更上层的命中目标，
-// 「事件」不该穿透到下一层的进度条。
-func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
-	a, tst, x, y := seekBubblePopoverOverlap(t)
-
-	tst.MoveTo(ui.Point{X: x, Y: y})
+	// 指针在弹层上（静音键中央）不该触发下面进度条的时间胶囊。
+	mute := playerMuteRect(t, tst)
+	tst.MoveTo(ui.Point{X: mute.X + mute.W/2, Y: mute.Y + mute.H/2})
 	tst.Frame()
 	if a.seekBubbleLabel != "" {
-		t.Errorf("指针在音量弹层上时时间胶囊被点亮（label=%q）：弹层交互穿透到了进度条",
-			a.seekBubbleLabel)
+		t.Errorf("指针在音量弹层上时时间胶囊被点亮（label=%q）", a.seekBubbleLabel)
 	}
-
-	// 反证：同一个点、关掉弹层后应正常点亮（证明这一点确实在进度条上，
-	// 上面的断言不是「点在进度条外」的假通过）。
-	a.ShowVolume = false
-	tst.Frame()
-	tst.MoveTo(ui.Point{X: x, Y: y}) // 指针没动也要重推一帧命中链
+	// 指针在进度条上照常点亮（弹层开着也不受影响）。
+	tst.MoveTo(ui.Point{X: timeline.X + timeline.W/2, Y: timeline.Y + timeline.H/2})
 	tst.Frame()
 	if a.seekBubbleLabel == "" {
-		t.Error("关掉弹层后同一个点仍不点亮时间胶囊：点位根本不在进度条上，测试前提有误")
+		t.Error("弹层开着时进度条悬停时间胶囊不出现了")
 	}
 }
 

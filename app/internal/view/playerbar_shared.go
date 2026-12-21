@@ -924,13 +924,15 @@ func playerSpeedOption(t Theme, set *PlayerSettings, opt float64, onPick func())
 
 // playerVolumePopover 是音量弹层（主窗与视频窗共用）：静音键 + 音量条。
 // onRelease 在拖动提交时调用一次（落盘），held 是各自的「上一帧是否按住」。
-func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, held *bool, justOpened bool, onRelease func()) ui.Element {
+// place 是弹层相对音量列的挂法：主窗弹在栏上方（不覆盖进度条），视频窗沿用
+// 左侧挂法（两行布局里弹在上方会盖住时间行）。
+func playerVolumePopover(t Theme, set *PlayerSettings, show *bool, anchor ui.Element, place ui.Placement, held *bool, justOpened bool, onRelease func()) ui.Element {
 	lift := playerPopoverLiftSpec(t)
 	var panel ui.Element
 	// 1.0 的弹层定位不吃 Margin：间距用 Placement.Offset 给（同迷你窗
 	// volumePopoverAt）。此前写 Margin 时弹层贴着锚点（间距被吞），
 	// 与测试按 edgeGap 算的几何差 10px。
-	ui.AttachTo(anchor, ui.Placement{Side: ui.SideLeft, Align: style.Center, Offset: volumePopoverEdgeGap}, func(p ui.Element) {
+	ui.AttachTo(anchor, place, func(p ui.Element) {
 		panel = p.Style(style.Direction(style.Horizontal), style.Origin(1, 0.5), style.Width(volumePopoverW), style.Height(volumePopoverH), style.Padding(0, volumePopoverPadR, 0, volumePopoverPadL), style.Radius(volumePopoverRadius), style.Shadow(style.BoxShadow{X: lift.X, Y: lift.Y, Blur: lift.Blur, Spread: lift.Spread, Color: lift.C}), style.Gap(volumePopoverGap), style.Align(style.Center))
 		border := playerPopoverBorder(t, t.GlassBorder)
 		panel = playerPopoverMaterial(t, panel,

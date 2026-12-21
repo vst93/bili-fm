@@ -71,6 +71,7 @@ func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
 	}
 	a.Drawer = "feed"
 	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 700))
+	chrome := a.shellTestIslandBuilds(islandDrawer)
 	key := "card-" + l.Cards[0].Bvid
 	r := a.cardRect(key)
 	if r.W <= 0 {
@@ -81,6 +82,12 @@ func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
 	tt.Frame()
 	if a.cardHoverKey != key {
 		t.Fatalf("指针进入卡片后悬停态 = %q，应为 %q", a.cardHoverKey, key)
+	}
+	// 悬停只该重建抽屉正文岛；外壳（含表头 tablist）不能跟着重建 ——
+	// 否则鼠标扫卡时表头的 role=tablist 每张卡重新 realize 一次，Linux
+	// GTK 4.24 会持续刷 gtk_widget_get_parent critical。
+	if n := a.shellTestIslandBuilds(islandDrawer); n != chrome {
+		t.Errorf("卡片悬停重建了抽屉外壳/表头岛：%d -> %d", chrome, n)
 	}
 	b := a.shellTestIslandBuilds(islandDrawerBody)
 	tt.MoveTo(ui.Point{X: p1.X + 3, Y: p1.Y + 3})
@@ -97,6 +104,9 @@ func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
 	}
 	if n := a.shellTestIslandBuilds(islandDrawerBody); n == b {
 		t.Error("指针离开卡片后抽屉岛没有重建（悬停外观不会回落）")
+	}
+	if n := a.shellTestIslandBuilds(islandDrawer); n != chrome {
+		t.Errorf("指针离开卡片重建了抽屉外壳/表头岛：%d -> %d", chrome, n)
 	}
 }
 

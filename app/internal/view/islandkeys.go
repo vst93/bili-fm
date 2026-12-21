@@ -860,8 +860,13 @@ func (a *App) drawerChromeKey(h *hasher, rt *shellRuntime) {
 	if dk == "" {
 		dk = a.drawerShown
 	}
-	if l := a.peekList(dk); l != nil {
-		h.b(l.Loading)
+	// 表头里真正读 list.Loading 的只有历史抽屉刷新键（图标自转 + 禁用）；
+	// 收藏 / 热门推荐等表头不显示加载态，把它们加载中的 Loading 塞进外壳
+	// key 会让表头 tablist 无谓重建（Linux 上每次 realize 都刷 GTK critical）。
+	if dk == "history" {
+		if l := a.peekList(dk); l != nil {
+			h.b(l.Loading)
+		}
 	}
 	if a.Drawer == DrawerSeries || a.drawerShown == DrawerSeries {
 		if sl := a.peekList(DrawerSeries); sl != nil {

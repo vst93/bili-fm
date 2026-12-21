@@ -40,23 +40,21 @@ func playerBarProbeAt(t *testing.T, period Period, mutate func(a *App)) (*App, *
 	return a, tst
 }
 
-// volumePopoverRect 按视图的挂法（AttachTo(音量列, AnchorLeft, AnchorRight)
-// + 右边距 volumePopoverEdgeGap、垂直居中）算出音量弹层矩形：弹层右边 =
-// 列左 - edgeGap、中缝对齐列中心。传音量列的矩形（无头测试里用音量键的矩形，
-// 它贴在列左侧，两者左边与中线一致）。
-func volumePopoverRect(anchor ui.Rect, w, h, edgeGap float32) ui.Rect {
-	// anchor 是音量键（32 宽）的矩形，弹层挂在它外面那列（ToolSlot 34 宽）上，
-	// 列左边比键左边左 1px。
-	return ui.Rect{X: anchor.X - 1 - edgeGap - w, Y: anchor.Y + anchor.H/2 - h/2, W: w, H: h}
+// volumePopoverFromSlider 从弹层里音量滑块的布局矩形反推整个面板矩形：
+// 面板内边距 0 10 0 8 / gap 8 / 静音键 26×26，滑块在面板里垂直居中
+// （高 24 在 42 里上下各让 9）。不写死挂在哪一侧：主窗挂在栏上方、
+// 视频窗挂在左侧，测试都按真实布局量。
+func volumePopoverFromSlider(slider ui.Rect) ui.Rect {
+	return ui.Rect{
+		X: slider.X - volumePopoverPadL - volumeMuteSize - volumePopoverGap,
+		Y: slider.Y - (volumePopoverH-timelineH)/2,
+		W: volumePopoverW, H: volumePopoverH,
+	}
 }
 
-// volumeTrackRect 按视图用的同一份几何算出音量弹层里的轨道矩形 ——
-// 弹层几何与内边距都是 view 里的常量，测试按同一份推导取样，改一处就够。
-func volumeTrackRect(anchor ui.Rect) ui.Rect {
-	panel := volumePopoverRect(anchor, volumePopoverW, volumePopoverH, volumePopoverEdgeGap)
-	sliderX := panel.X + volumePopoverPadL + volumeMuteSize + volumePopoverGap
-	sliderW := float32(volumePopoverW - volumePopoverPadL - volumePopoverPadR - volumeMuteSize - volumePopoverGap)
-	return rangeTrackRect(ui.Rect{X: sliderX, Y: panel.Y, W: sliderW, H: volumePopoverH}, volumeGeom)
+// volumeTrackRect 从弹层里滑块元素的布局矩形取轨道矩形（同一条 rangeGeom）。
+func volumeTrackRect(slider ui.Rect) ui.Rect {
+	return rangeTrackRect(slider, volumeGeom)
 }
 
 // TestRangeColorsForTheme 钉住轨道那两个令牌随时段的取值（原版
@@ -178,12 +176,11 @@ func TestRangeTrackUsesThemeColors(t *testing.T) {
 func TestPlayerBarVolumeSliderPaint(t *testing.T) {
 	_, tst := playerBarProbe(t, func(a *App) { a.ShowVolume = true })
 	img := tst.Image()
-	// 音量键贴在音量列左侧（两者左边/中线一致），拿它当弹层的锚点算几何。
-	anchor, ok := tst.Find("音量")
+	slider, ok := tst.Find("音量滑块")
 	if !ok {
-		t.Fatal("播放栏里找不到音量键")
+		t.Fatal("播放栏里找不到音量弹层滑块")
 	}
-	tr := volumeTrackRect(anchor)
+	tr := volumeTrackRect(slider)
 	cy := int(tr.Y + tr.H/2)
 
 	// 音量条的 volumeGeom TrackInset 是 0（渐变从轨道左端起画），左端取样
@@ -207,6 +204,40 @@ func TestPlayerBarVolumeSliderPaint(t *testing.T) {
 	// 底下那层比原来的 Regular 玻璃暗 2~3 级，阈值从 235 放到 228。
 	if right[0] < 228 || right[1] < 228 || right[2] < 228 {
 		t.Errorf("音量条未播部分 = %v，应为近乎白的轨道底", right)
+	}
+}
+
+// TestMainVolumePopoverAboveTimeline 钉住用户报的「点音量弹出音量条时，播放时间
+// 的进度条被压缩/盖掉一截」：主窗音量弹层挂在播放栏上方，不占也不遮进度条；
+// 打开弹层前后进度条矩形逐值不变。
+func TestMainVolumePopoverAboveTimeline(t *testing.T) {
+	a, tst := playerBarProbe(t, nil)
+	before, ok := tst.Find("播放进度")
+	if !ok {
+		t.Fatal("播放栏里找不到进度条")
+	}
+	a.ShowVolume = true
+	a.contexts[0].Post(func() {})
+	tst.Frame()
+	tst.Advance(200 * time.Millisecond)
+	after, ok := tst.Find("播放进度")
+	if !ok {
+		t.Fatal("打开音量弹层后找不到进度条")
+	}
+	if before != after {
+		t.Errorf("打开音量弹层后进度条矩形变了：%+v -> %+v", before, after)
+	}
+	slider, ok := tst.Find("音量滑块")
+	if !ok {
+		t.Fatal("音量弹层没打开（找不到滑块）")
+	}
+	panel := volumePopoverFromSlider(slider)
+	if panel.X < 0 || panel.X+panel.W > 1000 || panel.Y < 0 || panel.Y+panel.H > 700 {
+		t.Errorf("音量弹层不在窗口内：%+v", panel)
+	}
+	if panel.Y+panel.H > before.Y {
+		t.Errorf("音量弹层盖住了进度条：弹层底 %v > 进度条顶 %v（panel=%+v bar=%+v）",
+			panel.Y+panel.H, before.Y, panel, before)
 	}
 }
 
@@ -457,11 +488,11 @@ func TestPlayerBarTimelineDarkWired(t *testing.T) {
 func TestPlayerBarVolumeDarkWired(t *testing.T) {
 	topAt := func() [3]int {
 		_, tst := playerBarProbeAt(t, PeriodAt(0), func(a *App) { a.ShowVolume = true })
-		anchor, ok := tst.Find("音量")
+		slider, ok := tst.Find("音量滑块")
 		if !ok {
-			t.Fatal("播放栏里找不到音量键")
+			t.Fatal("播放栏里找不到音量弹层滑块")
 		}
-		tr := volumeTrackRect(anchor)
+		tr := volumeTrackRect(slider)
 		return rgbAt(tst.Image(), int(tr.X+tr.W*0.25), int(tr.Y)+1)
 	}
 	dark := topAt()

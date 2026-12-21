@@ -310,10 +310,15 @@
   `EndLyricsDrag`）：mygo 的 `Element.DragWindow()` 只在元素**没有**其它交互标志
   时生效（`ui/input.go` 的 `interactive&^flagDragWindow == 0`），按钮拿不到。
   **`Dragged()` 报的是每帧增量**（`forgetInput` 每帧清零），绝不能拿它累加位移
-  —— 只用它判「越过 4 DIP 起步阈值」；位置按**指针绝对坐标**算（Begin 记
-  「指针 − 窗口左上角」偏移，Move 每帧摆窗口）。原生拖动（Linux
-  `begin_move_drag`）只在**非 layer surface** 时采用（gtk-layer-shell 里是空操作），
-  拖动期间不写 KV（逐帧 OnMove 会把中间坐标/0,0 写进去），松手统一落盘。
+  —— 只用它判「越过 4 DIP 起步阈值」（累计位移按按下起点算，不能每帧覆盖起点）；
+  位置按**指针绝对坐标**算。平台分三路：Wayland 普通 toplevel 走 GDK4
+  `gdk_toplevel_begin_move`（GNOME 等无 layer-shell）；Wayland layer surface 由
+  app 按「窗口位置 + 指针窗口内坐标变化」改 layer margin；X11 / Windows / macOS
+  用屏幕指针坐标逐帧 `SetPosition`（Begin 记「指针 − 窗口左上角」偏移）。
+  Linux 不要 dlopen GTK3 或调 `gtk_window_begin_move_drag`（进程是 GTK4，指针
+  类型/ABI 都不匹配，拖动会漂）；`ls` 的 `lyricsLayerSurface()` 按运行时 GDK
+  后端 + `gtk_layer_is_supported()` 判，不能只看 `WAYLAND_DISPLAY`。拖动期间不写
+  KV（逐帧 OnMove 会把中间坐标/0,0 写进去），松手统一落盘。
   **拖动后必须吞掉那次 `Clicked()`**：mygo 的 `Released()` 只在元素调过
   `Draggable()` 时才算拖动，用 `Dragged()` 时松手照样给 click —— 判定要写在
   `Clicked()` 之前，且「吞点击」标记只能活到松手后两帧（拖到按钮外松手根本
