@@ -22,6 +22,7 @@ func TestProgressHeartbeatDoesNotRebuildShell(t *testing.T) {
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
 	base := owner.shellTestBuilds()
+	st0 := tt.Stats()
 	// 5 拍心跳（2.5 秒播放）。
 	for i := 0; i < 5; i++ {
 		owner.ProgressTick(func() { owner.Pos += 0.5 })
@@ -29,6 +30,10 @@ func TestProgressHeartbeatDoesNotRebuildShell(t *testing.T) {
 	}
 	if n := owner.shellTestBuilds(); n != base {
 		t.Errorf("进度心跳重建了整窗：%d -> %d 次", base, n)
+	}
+	// 工作预算：只更新文字绑定与绘制，不新建元素。
+	if st := tt.Stats(); st.Made != st0.Made {
+		t.Errorf("进度心跳新建了 %d 个元素（应只更新绑定）", st.Made-st0.Made)
 	}
 	// 时间文本确实跟着变了：图上能找到新的时间码。
 	if _, ok := tt.Find(fmtTime(owner.Pos)); !ok {
@@ -47,14 +52,11 @@ func TestUpdateLiveDoesNotRebuildShell(t *testing.T) {
 	tt := ui.NewTester(func() { owner.Shell() }, 900, 640)
 	tt.Frame()
 	tt.Advance(16 * time.Millisecond)
-	base := owner.shellTestBuilds()
+	// Post 只唤醒一帧；保留式岛只在 key 变化时重建。先把这次唤醒的新基线
+	// 记下（可能重建一次，也可能所有岛 key 本来就没变而零重建）。
 	owner.contexts[0].Post(func() {})
 	tt.Advance(16 * time.Millisecond)
-	if n := owner.shellTestBuilds(); n == base {
-		t.Fatal("前置：Post 之后应当重建一次")
-	} else {
-		base = n
-	}
+	base := owner.shellTestBuilds()
 	owner.ProgressTick(func() { owner.Pos += 0.5 })
 	tt.Advance(16 * time.Millisecond)
 	if n := owner.shellTestBuilds(); n != base {

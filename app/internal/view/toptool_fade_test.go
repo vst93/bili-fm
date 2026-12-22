@@ -180,16 +180,15 @@ func TestTopToolInkFadeWired(t *testing.T) {
 // 把 topToolInk 换成只记录目标色、仍写 TextColor 的桩，悬停入口键后应记录到目标
 // 色 #0284c7 —— 反证这条过渡真的接在按钮图标上，而不只是孤立的 helper。
 func TestTopToolInkWired(t *testing.T) {
-	saved := topToolInk
+	saved := topToolInkUpdate
 	var seenBlue bool
-	topToolInk = func(b ui.Element, target s.Color) ui.Element {
+	topToolInkUpdate = func(ap *App, b ui.Element, target s.Color) {
 		if target == s.Hex("#0284c7") {
 			seenBlue = true
 		}
-		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		return b.Style(s.TextColor(target))
+		saved(ap, b, target)
 	}
-	defer func() { topToolInk = saved }()
+	defer func() { topToolInkUpdate = saved }()
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))

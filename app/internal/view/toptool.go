@@ -77,11 +77,46 @@ func topToolPoseFor(pressed, hovered bool) style.Transform {
 	return style.Transform{}
 }
 
+func topToolSignals(b ui.Element) (*ui.Signal[bool], *ui.Signal[bool]) {
+	ap := app10()
+	return ap.softHover(b, "top-tool-hover"), ap.softPressed(b, "top-tool-press")
+}
+
 func topToolPose(b ui.Element) {
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	animatePose(b, "toptool.go:84", topToolPoseFor(elPressed(b, "toptool.go:84"), elHovered(b, "toptool.go:84")), navIconAnim)
+	ap := app10()
+	hov, prs := topToolSignals(b)
+	scaleY := func(pressed, hovered bool) (float32, float32) {
+		t := topToolPoseFor(pressed, hovered)
+		if t.Scale == 0 {
+			t.Scale = 1
+		}
+		return t.Scale, t.Y
+	}
+	scT, yT := scaleY(prs.Peek(), hov.Peek())
+	sc := ap.elPoseAnim(b, "toptool.go:84", "|scale", scT, navIconAnim)
+	yy := ap.elPoseAnim(b, "toptool.go:84", "|y", yT, navIconAnim)
+	if reduceMotion() {
+		sc.Jump(scT)
+		yy.Jump(yT)
+	}
+	b.Style(style.Dynamic(func() style.Attr {
+		v, y := sc.Get(), yy.Get()
+		if v == 1 && y == 0 {
+			return style.Of()
+		}
+		return style.Pose(style.Transform{Scale: v, Y: y})
+	}))
+	update := func(_, _ bool) {
+		st, yt := scaleY(prs.Peek(), hov.Peek())
+		ap.elPoseAnim(b, "toptool.go:84", "|scale", st, navIconAnim)
+		ap.elPoseAnim(b, "toptool.go:84", "|y", yt, navIconAnim)
+		if reduceMotion() {
+			ap.elPoseAnim(b, "toptool.go:84", "|scale", st, navIconAnim).Jump(st)
+			ap.elPoseAnim(b, "toptool.go:84", "|y", yt, navIconAnim).Jump(yt)
+		}
+	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
 }
 
 // topToolBgColor / topToolFadeValue / topToolBgTo / topToolFade 是
@@ -117,27 +152,54 @@ func topToolInkColor(b ui.Element, target style.Color) style.Color {
 
 var (
 	topToolBgTo = func(b ui.Element, target style.Color) ui.Element {
-		if reduceMotion() {
-			return b.Style(style.Background(target))
-		}
-		v := app10().elAnimColorLive(b, "top-tool-bg", "", target, navIconBgAnim)
+		v := app10().topToolBgLive(b, target)
 		return b.Style(style.Background(func() style.Color { return v.Get() }))
 	}
 	topToolFade = func(b ui.Element, target float32) ui.Element {
-		v := app10().elPoseAnim(b, "top-tool-fade", "", target, navIconFadeAnim)
-		if reduceMotion() {
-			v.Jump(target)
-		}
+		v := app10().topToolFadeLive(b, target)
 		return b.Style(ui.LiveOpacity(v))
 	}
 	topToolInk = func(b ui.Element, target style.Color) ui.Element {
-		if reduceMotion() {
-			return b.Style(style.TextColor(target))
-		}
-		v := app10().elAnimColorLive(b, "top-tool-ink", "", target, navIconBgAnim)
+		v := app10().topToolInkLive(b, target)
 		return b.Style(style.TextColor(func() style.Color { return v.Get() }))
 	}
 )
+
+func (a *App) topToolBgLive(b ui.Element, target style.Color) *ui.AnimatedColor {
+	v := a.elAnimColorLive(b, "top-tool-bg", "", target, navIconBgAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+func (a *App) topToolFadeLive(b ui.Element, target float32) *ui.Animated {
+	v := a.elPoseAnim(b, "top-tool-fade", "", target, navIconFadeAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+func (a *App) topToolInkLive(b ui.Element, target style.Color) *ui.AnimatedColor {
+	v := a.elAnimColorLive(b, "top-tool-ink", "", target, navIconBgAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+func topToolBgUpdate(ap *App, b ui.Element, target style.Color) {
+	ap.topToolBgLive(b, target)
+}
+
+func topToolFadeUpdate(ap *App, b ui.Element, target float32) {
+	ap.topToolFadeLive(b, target)
+}
+
+var topToolInkUpdate = func(ap *App, b ui.Element, target style.Color) {
+	ap.topToolInkLive(b, target)
+}
 
 // shadowSpec 是一条 box-shadow（原版 CSS 里的 x y blur spread color）。
 type shadowSpec struct {
@@ -163,17 +225,45 @@ func searchPillShadows(hovered bool) []shadowSpec {
 }
 
 // applyShadows 按顺序把一串**外投影** box-shadow 落到元素上。
+func boxShadows(ss []shadowSpec) []style.BoxShadow {
+	out := make([]style.BoxShadow, len(ss))
+	for i, s := range ss {
+		out[i] = style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}
+	}
+	return out
+}
+
+// shadowSpecsAttr 把一组投影作为单个 style.Shadow 属性返回（空组返回空属性）。
+func shadowSpecsAttr(ss []shadowSpec) style.Attr {
+	if len(ss) == 0 {
+		return style.Of()
+	}
+	bs := boxShadows(ss)
+	return style.Shadow(bs[0], bs[1:]...)
+}
+
 func applyShadows(e ui.Element, ss []shadowSpec) ui.Element {
 	if len(ss) == 0 {
 		return e
 	}
 	// 1.0 的阴影是**一个**属性：分多次 Style(Shadow) 会互相覆盖（只剩最后一条）。
 	// 一次 s.Shadow(first, more…) 铺完。
-	shadows := make([]style.BoxShadow, len(ss))
-	for i, s := range ss {
-		shadows[i] = style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C}
-	}
+	shadows := boxShadows(ss)
 	return e.Style(style.Shadow(shadows[0], shadows[1:]...))
+}
+
+// applyShadowsHover 把常态 / 悬停两组外投影写进同一个元素的样式与悬停
+// 状态：悬停由引擎解析（零绑定、不重建岛），两组仍互斥替换而不是相加。
+func applyShadowsHover(e ui.Element, rest, hover []shadowSpec) ui.Element {
+	if len(rest) > 0 {
+		rs := boxShadows(rest)
+		e = e.Style(style.Shadow(rs[0], rs[1:]...))
+	}
+	if len(hover) > 0 {
+		hs := boxShadows(hover)
+		e = e.Style(style.Hover(style.Shadow(hs[0], hs[1:]...)))
+	}
+	return e
 }
 
 // applyInsetShadows 同 applyShadows，但落的是**内影**（原版 CSS 的 `inset`）。
@@ -267,6 +357,14 @@ var navHoverHighlight = func(b ui.Element) ui.Element {
 }
 
 // topToolHoverHighlight 同 navHoverHighlight，作用于搜索药丸两类小键。
+var topToolHoverLive = func(k topToolKind) style.Attr {
+	return highlightAttr(topToolHoverHighlightSpecs(k))
+}
+
+var topToolPressLive = func() style.Attr {
+	return insetShadowAttr(pressShadowSpecs())
+}
+
 var topToolHoverHighlight = func(b ui.Element, k topToolKind) ui.Element {
 	return applyHighlight(b, topToolHoverHighlightSpecs(k))
 }
@@ -283,24 +381,16 @@ var navPressShadow = func(b ui.Element) ui.Element {
 // 常态 0 6px 16px rgba(15,23,42,.08)；悬停 0 12px 28px rgba(14,165,233,.2)。
 // mygo 的投影是累加的，所以两态必须二选一（不能用「先铺常态再叠悬停」）。
 func avatarShadow(b ui.Element) {
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elHovered(b, "toptool.go:259") {
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.20)}))
-		return
-	}
-	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: shadowInk.Alpha(0.08)}))
+	// 两态投影交给引擎悬停状态：悬停蓝调替换常态墨影，不再请岛重建。
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: 0, Color: shadowInk.Alpha(0.08)}),
+		style.Hover(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.20)})))
 }
 
 // avatarLift 是原版 .home-user-avatar:hover 的 translateY(-1px)，
 // 走 `transition: transform 0.18s ease`（与 UP 头像同一时长/曲线）。
 // 头像键没有 :active 缩放，所以只上浮。
 func avatarLift(b ui.Element) {
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if !elHovered(b, "toptool.go:273") {
-		return
-	}
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	animatePose(b, "toptool.go:277", style.Transform{Y: -1}, faceHoverAnim)
+	// 上浮走 1.0 的声明式状态过渡（原版 0.18s ease）：引擎推进动画轨道，
+	// 不跑绑定、不重建岛。
+	b.Style(ui.Animate(&ui.Transition{Animation: faceHoverAnim, Pose: true}), style.Hover(style.Y(-1)))
 }

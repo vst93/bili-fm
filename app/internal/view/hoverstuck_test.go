@@ -23,7 +23,7 @@ func TestHoverClearsWhenDrawerCoversButton(t *testing.T) {
 	hovered := func() bool {
 		a.bridgeMu.Lock()
 		defer a.bridgeMu.Unlock()
-		if e, ok := a.interactions[interactionKey{kind: 'h', key: "nav-feed"}]; ok {
+		if e, ok := a.interactions[interactionKey{kind: 'q', key: "nav-feed"}]; ok {
 			return e.sig.Peek()
 		}
 		return false

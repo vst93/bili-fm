@@ -136,9 +136,9 @@ func TestNavHoverHighlightWired(t *testing.T) {
 	}
 
 	on, rect := render()
-	saved := navHoverHighlight
-	navHoverHighlight = func(b ui.Element) ui.Element { return b }
-	defer func() { navHoverHighlight = saved }()
+	saved := navHoverLive
+	navHoverLive = func(t Theme) s.Attr { return s.Of() }
+	defer func() { navHoverLive = saved }()
 	off, _ := render()
 
 	diff, total := 0, 0
@@ -176,9 +176,9 @@ func TestTopToolHoverHighlightWired(t *testing.T) {
 	}
 
 	on, rect := render()
-	saved := topToolHoverHighlight
-	topToolHoverHighlight = func(b ui.Element, k topToolKind) ui.Element { return b }
-	defer func() { topToolHoverHighlight = saved }()
+	saved := topToolHoverLive
+	topToolHoverLive = func(k topToolKind) s.Attr { return s.Of() }
+	defer func() { topToolHoverLive = saved }()
 	off, _ := render()
 
 	diff, total := 0, 0

@@ -142,6 +142,21 @@ func collabTriggerOpacity(expanded, hovered bool) float32 {
 	return navIconRestOpacityFor(navIconGeneric)
 }
 
+// collabItemChrome 是条目（合作 UP 主下拉 / 播放列表选择器）的引擎状态样式：
+// 悬停玻璃底 + 内高光、按下 GlassActive + 内压阴影 + .98 收缩。状态由引擎
+// 解析，悬停/按下不再触发父岛重建；收缩走 100ms 过渡（原 animatePose 时长）。
+func collabItemChrome(t Theme) []style.Attr {
+	return []style.Attr{
+		style.Background(style.Transparent),
+		style.Hover(style.Background(t.GlassHover),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true})),
+		style.Pressed(style.Background(t.GlassActive),
+			style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex(collabPressedInk).Alpha(collabPressedAlpha), Inset: true}),
+			style.Pose(style.Transform{Scale: 0.98})),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut}, Pose: true}),
+	}
+}
+
 // collabChecker 报告某位参与者是否就是当前面板显示的那位（原版 DropdownMenu
 // 的 selectedKeys = displayedOwner.mid）。
 //
@@ -180,30 +195,43 @@ func (a *App) collabPicker() {
 	}
 	b := ui.ButtonBase().Key("owner-picker").Style(style.Width(32), style.Height(32), style.Radius(DockIconR), style.Align(style.Center), style.Justify(style.Center)).
 		Label("选择合作 UP 主").Tooltip(fmt.Sprintf("选择合作 UP 主 (%d)", n))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	st := collabTriggerStyleFor(t, a.CollabOpen, elHovered(b, "collabpicker.go:185"), elPressed(b, "collabpicker.go:185"))
+	ap := app10()
+	hov, prs := navIconSignals(b)
+	st := collabTriggerStyleFor(t, a.CollabOpen, hov.Peek(), prs.Peek())
 	// 底色 0.18s 淡入（与三族 .nav-icon-btn 同一过渡）。
 	navIconBgTo(b, st.Bg)
 	// 原版 `.nav-icon-btn` 基础 opacity .92；这个键没被 content/dock 两族的
 	// 覆盖规则命中，但 `.nav-icon-btn:hover` / `[aria-expanded=true]` 会回到 1，
 	// 走 0.16s 过渡。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, elHovered(b, "collabpicker.go:192")))
+	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, hov.Peek()))
 	// 悬停/展开的内高光；按下时 ::after 归零、换成 :active 的内压阴影。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if elPressed(b, "collabpicker.go:195") {
-		navPressShadow(b)
-	} else if st.InsetInk.A != 0 {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: st.InsetDy, Blur: st.InsetBlur, Spread: 0, Color: st.InsetInk, Inset: true}))
+	b.Style(style.Dynamic(func() style.Attr {
+		h, p := hov.Get(), prs.Get()
+		s := collabTriggerStyleFor(t, a.CollabOpen, h, p)
+		if p {
+			return insetShadowAttr(pressShadowSpecs())
+		}
+		if s.InsetInk.A != 0 {
+			return style.Shadow(style.BoxShadow{X: 0, Y: s.InsetDy, Blur: s.InsetBlur, Spread: 0, Color: s.InsetInk, Inset: true})
+		}
+		return style.Of()
+	}))
+	update := func(_, _ bool) {
+		h, p := hov.Peek(), prs.Peek()
+		s := collabTriggerStyleFor(t, a.CollabOpen, h, p)
+		navIconBgUpdate(ap, b, s.Bg)
+		navIconFadeUpdate(ap, b, false, collabTriggerOpacity(a.CollabOpen, h))
 	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
 	// .nav-icon-btn:hover 上浮 1px、:active 缩到 .94（原版 transition
 	// transform 0.16s ease），选择键属通用族、与三族同一套手感。
 	navIconPose(b)
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(st.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(iconPeoples).Style(style.Width(18), style.Height(18), style.TextColor(a.Theme.text(st.Ink)))
+		ui.Icon(iconPeoples).Style(style.Width(18), style.Height(18), style.Dynamic(func() style.Attr {
+			s := collabTriggerStyleFor(t, a.CollabOpen, hov.Get(), prs.Get())
+			return style.TextColor(a.Theme.text(s.Ink))
+		}))
 	})
 	// 原版 `.nav-icon-btn.video-owner-picker-button:focus-visible`：
 	// `outline: 2px solid var(--studio-blue); outline-offset: 2px`。
@@ -268,18 +296,11 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 	// 原版 aria-label 用名字（textValue = name），tooltip 也给它，长名字截断时
 	// 悬停还能看全。
 	it.Tooltip(st.Name)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	stl := collabItemStyleFor(t, checked, elHovered(it, "collabpicker.go:280"), elPressed(it, "collabpicker.go:280"))
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	it.Style(style.Background(stl.Bg))
-	if stl.InsetInk.A != 0 {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		it.Style(style.Shadow(style.BoxShadow{X: 0, Y: stl.InsetDy, Blur: stl.InsetBlur, Spread: 0, Color: stl.InsetInk, Inset: true}))
-	}
-	if stl.Scale != 1 {
-		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-		animatePose(it, "collabpicker.go:289", style.Transform{Scale: stl.Scale}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
+	it.Group()
+	it.Style(collabItemChrome(t)...)
+	nameInk := style.Hex(collabItemInk)
+	if checked {
+		nameInk = t.Blue
 	}
 	it.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -288,11 +309,11 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 				// 写死的 20px / 16px 行高，见 collabNameBoxH）。
 				nh, nsh := pxLineBox(collabNameSize, collabNameBoxH)
 				rh, rsh := pxLineBox(collabRoleSize, collabRoleBoxH)
-				// TODO(mygo 1.0): .TextColor(a.Theme.text(stl.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .Height(nh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): .Padding(nsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(st.Name).Style(style.FontSize(collabNameSize), style.FontWeight(style.Weight(
-					collabNameWeight)), style.TextColor(a.Theme.text(stl.Ink)), style.SingleLine(true), style.Height(nh), style.Padding(nsh, 0, 0, 0))
+				nameText := ui.Text(st.Name).Style(style.FontSize(collabNameSize), style.FontWeight(style.Weight(
+					collabNameWeight)), style.TextColor(a.Theme.text(nameInk)), style.SingleLine(true), style.Height(nh), style.Padding(nsh, 0, 0, 0))
+				if !checked {
+					nameText.Style(style.GroupHover(style.TextColor(a.Theme.text(t.Blue))))
+				}
 				if st.Title != "" {
 					// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					// TODO(mygo 1.0): .Height(rh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -303,8 +324,7 @@ func (a *App) collabItem(st Collaborator, checked bool) {
 			// 选中项右侧一个对勾（原版 HeroUI single-select 的选中指示），
 			// 与文案同色（蓝）。
 			if checked {
-				// TODO(mygo 1.0): .TextColor(a.Theme.text(stl.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Icon(iconCheck).Style(style.Width(collabCheckSize), style.Height(collabCheckSize), style.TextColor(a.Theme.text(stl.Ink)), style.NoShrink(true))
+				ui.Icon(iconCheck).Style(style.Width(collabCheckSize), style.Height(collabCheckSize), style.TextColor(a.Theme.text(t.Blue)), style.NoShrink(true))
 			}
 		})
 	})

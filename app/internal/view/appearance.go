@@ -199,37 +199,51 @@ func (t Theme) topTool(s topToolStyle, selected, hovered, pressed bool) topToolS
 
 // Search tools share one lighting layer. Dark appearance uses a broad, fading
 // blue reflection so hover and selection never introduce a white top edge.
-func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed, interactive bool) {
+func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, interactive bool) {
+	ap := app10()
+	hov, prs := topToolSignals(b)
 	if t.Mode != "dark" {
-		if pressed {
-			btnLightPress.draw(b, ToolButtonR)
-		} else {
-			btnLightTool.draw(b, ToolButtonR)
-		}
-		if !interactive {
-			return
-		}
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if pressed {
-			navPressShadow(b)
-		} else if elHovered(b, "appearance.go:215") {
-			topToolHoverHighlight(b, kind)
+		b.Draw(func(p *ui.Painter, r ui.Rect) {
+			l := btnLightTool
+			if prs.Peek() {
+				l = btnLightPress
+			}
+			bmp := l.bitmap()
+			p.Clip(r, ToolButtonR, func() { p.Image(bmp, r, ui.FillBox) })
+		})
+		ui.Effect(func() {
+			hov.Get()
+			prs.Get()
+			b.Repaint()
+		})
+		if interactive {
+			b.Style(style.Dynamic(func() style.Attr {
+				if prs.Get() {
+					return topToolPressLive()
+				}
+				if hov.Get() {
+					return topToolHoverLive(kind)
+				}
+				return style.Of()
+			}))
 		}
 		return
 	}
-	target := float32(.025)
-	if selected {
-		target = .065
+	targetFor := func(hovered, pressed bool) float32 {
+		target := float32(.025)
+		if selected {
+			target = .065
+		}
+		if interactive && hovered {
+			target = .10
+		}
+		if pressed {
+			target = .025
+		}
+		return target
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if interactive && elHovered(b, "appearance.go:225") {
-		target = .10
-	}
-	if pressed {
-		target = .025
-	}
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	strengthAnim := app10().elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim)
+	target := targetFor(hov.Peek(), prs.Peek())
+	strengthAnim := ap.elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim)
 	if reduceMotion() {
 		strengthAnim.Jump(target)
 	}
@@ -245,10 +259,21 @@ func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed
 		strengthAnim.Get()
 		b.Repaint()
 	})
-	if pressed {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.18), Inset: true}))
+	b.Style(style.Dynamic(func() style.Attr {
+		if prs.Get() {
+			return style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.18), Inset: true})
+		}
+		return style.Of()
+	}))
+	update := func(_, _ bool) {
+		target := targetFor(hov.Peek(), prs.Peek())
+		ap.elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim)
+		if reduceMotion() {
+			ap.elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim).Jump(target)
+		}
 	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
 }
 
 // navIconLighting 给内容操作行 / 工具条那批 .nav-icon-btn 铺常态的径向聚光。
@@ -261,6 +286,36 @@ func (t Theme) navIconLighting(b ui.Element, radius float32) ui.Element {
 	}
 	btnLightNav.draw(b, radius)
 	return b
+}
+
+// navHoverLive / navPressLive 是 nav 族按钮悬停高光与按下内压的动态属性
+// 版本（静默 hover/press 状态下由 style.Dynamic 读取）。
+var navHoverLive = func(t Theme) style.Attr {
+	if t.Mode != "dark" {
+		return highlightAttr(navHoverHighlightSpecs())
+	}
+	return style.Of(
+		style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}),
+		style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#020914").Alpha(.28), Inset: true}),
+		style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: 0, Color: style.Hex("#020914").Alpha(.22)}),
+	)
+}
+
+var navPressLive = func(t Theme) style.Attr {
+	if t.Mode != "dark" {
+		return insetShadowAttr(pressShadowSpecs())
+	}
+	return style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.38), Inset: true})
+}
+
+func navLiveShadowAttr(t Theme, hovered, pressed bool) style.Attr {
+	if pressed {
+		return navPressLive(t)
+	}
+	if hovered {
+		return navHoverLive(t)
+	}
+	return style.Of()
 }
 
 // navIconHover 是 .nav-icon-btn 悬停时 ::after 的内高光。深色下原版那条
@@ -331,15 +386,18 @@ func (a *App) appearanceButton() ui.Element {
 	t := a.Theme
 	b := ui.ButtonBase().Key("cover-appearance").Style(style.Width(28), style.Height(28), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center)).Label("外观").Tooltip("外观 · 主题与透明度").
 		Expanded(a.ShowAppearance)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	bg, border, ink := coverToggleStyle(a.ShowAppearance, elHovered(b, "appearance.go:327"))
-	if t.Mode == "dark" {
-		bg, border, ink = t.Glass, t.GlassBorder, t.Muted
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if elHovered(b, "appearance.go:331") || a.ShowAppearance {
-			bg, ink = t.GlassHover, t.Blue
+	hov := app10().softHover(b, "appearance.go:327")
+	styleFor := func(on bool) (bg, border, ink style.Color) {
+		bg, border, ink = coverToggleStyle(a.ShowAppearance, on)
+		if t.Mode == "dark" {
+			bg, border, ink = t.Glass, t.GlassBorder, t.Muted
+			if on || a.ShowAppearance {
+				bg, ink = t.GlassHover, t.Blue
+			}
 		}
+		return bg, border, ink
 	}
+	bg, border, _ := styleFor(hov.Peek())
 	// 与边上的封面开关同一套：底色 200ms 过渡，按下不缩放。此前这颗键
 	// 瞬时换底、按下直接 Scale(.97)，既和邻居不一致，缩放还会在亚像素
 	// 落点上让图标“往下跳一下”。
@@ -352,10 +410,16 @@ func (a *App) appearanceButton() ui.Element {
 		bgAnim := app10().elAnimColorLive(b, "cover-appearance-bg", "", bg, coverToggleAnim)
 		b.Style(style.Background(func() style.Color { return bgAnim.Get() }), style.BorderWidth(1), style.BorderColor(border))
 	}
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		nbg, _, _ := styleFor(on)
+		app10().elAnimColorLive(b, "cover-appearance-bg", "", nbg, coverToggleAnim)
+	})
 	focusOutline(b, RadiusPill, focusStudio)
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(iconAppearance).Style(style.Width(14), style.Height(14), style.TextColor(ink))
+		ui.Icon(iconAppearance).Style(style.Width(14), style.Height(14), style.Dynamic(func() style.Attr {
+			_, _, ink := styleFor(hov.Get())
+			return style.TextColor(ink)
+		}))
 	})
 	// TODO(mygo 1.0): this handler changes a.ShowAppearance, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
@@ -387,12 +451,8 @@ func (a *App) appearancePopover(anchor ui.Element) {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text("外观").Style(style.FontSize(14), style.FontWeight(600), style.TextColor(t.Ink), style.Grow(1))
-				b := ui.ButtonBase().Key("appearance-close").Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center)).Label("关闭外观设置").Tooltip("关闭")
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				if elHovered(b, "appearance.go:382") {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Style(style.Background(t.GlassHover))
-				}
+				b := ui.ButtonBase().Key("appearance-close").Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+					style.Hover(style.Background(t.GlassHover))).Label("关闭外观设置").Tooltip("关闭")
 				b.Children(func() {
 					// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Icon(iconClose).Style(style.Width(14), style.Height(14), style.TextColor(t.Muted))
@@ -446,10 +506,10 @@ func (a *App) appearancePopover(anchor ui.Element) {
 					// 禁用只能让他「不知道该去哪儿改」，并不能真的改掉那个值。
 					b := ui.ButtonBase().Key(fmt.Sprintf("opacity-%g", preset.Value)).Style(style.Grow(1), style.Basis(0), style.Height(42), style.Radius(7), style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Center)).Label(fmt.Sprintf("透明度 %.0f%%", preset.Value*100)).
 						Role(ui.RoleToggleButton).Checked(selected)
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					if selected || elHovered(b, "appearance.go:441") {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						b.Style(style.Background(t.Blue.Alpha(pick[float32](selected, 0.14, 0.07))))
+					if selected {
+						b.Style(style.Background(t.Blue.Alpha(0.14)))
+					} else {
+						b.Style(style.Hover(style.Background(t.Blue.Alpha(0.07))))
 					}
 					b.Children(func() {
 						// TODO(mygo 1.0): .TextColor(pick(selected, t.Blue, t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

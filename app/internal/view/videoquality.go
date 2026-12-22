@@ -228,16 +228,10 @@ func (v *VideoChrome) qualityMenuButton(t Theme, q QualityOption) {
 		Style(style.Grow(1), style.Basis(0), style.Height(videoChoiceH), style.Radius(videoKeyRadius), style.Align(style.Center), style.Justify(style.Center)).
 		Label("切换清晰度 " + q.Label).Tooltip("清晰度：" + q.Label).
 		Role(ui.RoleToggleButton).Checked(on)
-	switch {
-	case on && elHovered(b, "videoquality.go:menu"):
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style.
-		b.Style(style.Background(t.Blue.Alpha(0.22)))
-	case on:
-		b.Style(style.Background(t.Blue.Alpha(0.14)))
-	case elPressed(b, "videoquality.go:menu"):
-		b.Style(style.Background(t.Ink.Alpha(0.10)))
-	case elHovered(b, "videoquality.go:menu"):
-		b.Style(style.Background(t.Ink.Alpha(0.06)))
+	if on {
+		b.Style(style.Background(t.Blue.Alpha(0.14)), style.Hover(style.Background(t.Blue.Alpha(0.22))))
+	} else {
+		b.Style(style.Hover(style.Background(t.Ink.Alpha(0.06))), style.Pressed(style.Background(t.Ink.Alpha(0.10))))
 	}
 	b.Children(func() {
 		ui.Text(q.Label).Style(style.FontSize(videoFontMeta), style.TextColor(pick(on, t.Blue, ink)))

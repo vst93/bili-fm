@@ -603,8 +603,14 @@ func (a *App) drawerTabs() {
 		// 原版 searchList 表头：「搜索」标题 + 排序 tab。
 		// 抽屉会盖住主窗的搜索药丸，标题里带上关键词：翻结果时不用关抽屉
 		// 也知道自己在看哪次搜索（浮窗里尤其重要）。
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(searchDrawerTitle(a.Query)).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true), style.MaxWidth(220))
+		if a.querySig == nil {
+			a.querySig = ui.NewSignal(a.Query)
+		}
+		title := func() string {
+			_ = a.querySig.Get()
+			return searchDrawerTitle(a.Query)
+		}
+		ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true), style.MaxWidth(220))
 		a.tabs("sort", []tabItem{
 			{Key: SortTotal, Label: "综合"},
 			{Key: SortClick, Label: "最多播放"},
@@ -1169,11 +1175,14 @@ func (a *App) tab(group string, it tabItem, active bool, onSelect func(string)) 
 	// ::before 洗光 + ::after 聚光描边；悬停 / 选中 / 按下各自换色抬起。
 	// 原版 `header [data-slot="tab"]:active { transform: none !important }`——
 	// tab 按下不缩放（与小键 / 导航键不同），所以这里不加按压姿势。
+	hov := app10().softHover(b, "drawer.go:939")
 	b = a.Theme.headerTab(b, active)
 	// 原版 tab 的文字色带 `transition: color 0.2s ease`：选中 #0369a1，
 	// 悬停（未选中）#334155，常态 #475569。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:939")), drawerTabAnim)
+	inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, hov.Peek()), drawerTabAnim)
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		headerFadeLive(b, "tab-ink", drawerTabInk(active, on), drawerTabAnim)
+	})
 	ink := func() style.Color { return a.Theme.text(inkAnim.Get()) }
 	b.Children(func() {
 		if it.Icon != nil {
@@ -1207,11 +1216,13 @@ func (a *App) folderTab(f Folder) ui.Element {
 		Role(ui.RoleTab).Checked(active)
 	// 收藏夹 tab 也是 HeroUI 的 `[data-slot="tab"]`（只在 .collect-tabs-scroll
 	// 里横向滚动），材质与普通 tab 完全一致。
+	hov := app10().softHover(b, "drawer.go:974")
 	b = a.Theme.headerTab(b, active)
+	inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, hov.Peek()), drawerTabAnim)
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		headerFadeLive(b, "tab-ink", drawerTabInk(active, on), drawerTabAnim)
+	})
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(headerFade(b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, elHovered(b, "drawer.go:974")), drawerTabAnim)
 		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(func() style.Color { return a.Theme.text(inkAnim.Get()) }))
 	})
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
@@ -1490,24 +1501,15 @@ func (a *App) seriesChip(s Series) {
 	active := s.ID == a.SeriesID
 	// 原版是抽屉里的 Card（与视频卡片同一套半透明填充），当前合集加 2px 主色边。
 	b := ui.ButtonBase().Key(fmt.Sprintf("series-%d", s.ID)).Style(style.Width(style.Fill), style.Padding(8), style.Radius(12), style.Align(style.Start))
-	// 与列表卡片同一套半透明填充（不是 Backdrop 真玻璃）+ 当前项 2px 主色边。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case active:
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	// 与列表卡片同一套半透明填充（不是 Backdrop 真玻璃）+ 当前项 2px 主色边；
+	// 悬停态交给引擎状态，不请岛重建。
+	if active {
 		b.Style(style.Background(style.Hex("#006FEE").Alpha(0.18)), style.BorderWidth(2), style.BorderColor(style.Hex("#006FEE")))
-	case elHovered(b, "drawer.go:1261"):
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.GlassHover), style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)), style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}))
-	default:
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.Glass), style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04)}))
+	} else {
+		b.Style(style.Background(t.Glass), style.BorderWidth(1), style.BorderColor(t.GlassBorder),
+			style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04)}),
+			style.Hover(style.Background(t.GlassHover), style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)),
+				style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)})))
 	}
 	b.Children(func() {
 		ui.Column().Style(style.Width(style.Fill)).Children(func() {

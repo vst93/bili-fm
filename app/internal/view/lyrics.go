@@ -227,12 +227,11 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 							// 快捷关闭键：紧挨设置键左侧，一点就关闭桌面字幕显示
 							// （与菜单里的「桌面字幕」开关同源，落盘并由菜单同步
 							// 勾选态），不用再进设置页/主窗菜单。
-							closeBtn := ui.ButtonBase().Key("lyrics-close").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).
+							closeBtn := ui.ButtonBase().Key("lyrics-close").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+								style.Background(style.Hex("#ffffff").Alpha(0.18)),
+								style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.30))),
+								style.Pressed(style.Background(style.Hex("#ffffff").Alpha(0.30)))).
 								Label("关闭桌面字幕").Tooltip("关闭桌面字幕")
-							closeBtn.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)))
-							if elHovered(closeBtn, "lyrics.go:close") || elPressed(closeBtn, "lyrics.go:close") {
-								closeBtn.Style(style.Background(style.Hex("#ffffff").Alpha(0.30)))
-							}
 							closeBtn.Children(func() {
 								ui.Icon(iconClose).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
 							})
@@ -249,13 +248,9 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 							// 只在元素**没有**其它交互标志时生效（input.go 的
 							// `interactive&^flagDragWindow == 0`），按钮拿不到它。
 							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-							b.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)))
-							// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-							// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-							if elHovered(b, "lyrics.go:228") || elPressed(b, "lyrics.go:228") {
-								// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-								b.Style(style.Background(style.Hex("#ffffff").Alpha(0.30)))
-							}
+							b.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)),
+								style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.30))),
+								style.Pressed(style.Background(style.Hex("#ffffff").Alpha(0.30))))
 							b.Children(func() {
 								// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 								ui.Icon(iconLyricsGear).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
@@ -443,14 +438,8 @@ func (a *App) lyricsConfigPanel() {
 				ui.Row().Style(style.Width(style.Fill), style.Height(26), style.Align(style.Center)).DragWindow().Children(func() {
 					ui.Text("桌面字幕设置").Style(style.FontSize(14), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")))
 					ui.Box().Style(style.Grow(1))
-					reset := ui.ButtonBase().Key("lyrics-config-reset").Style(style.Height(26), style.Padding(0, 8), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Label("恢复默认").Tooltip("恢复桌面字幕全部默认值")
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					reset.Style(style.Background(style.Hex("#ffffff").Alpha(0.08)))
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					if elHovered(reset, "lyrics.go:367") {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						reset.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)))
-					}
+					reset := ui.ButtonBase().Key("lyrics-config-reset").Style(style.Height(26), style.Padding(0, 8), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+						style.Background(style.Hex("#ffffff").Alpha(0.08)), style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.18)))).Label("恢复默认").Tooltip("恢复桌面字幕全部默认值")
 					reset.Children(func() {
 						// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.78)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text("恢复默认").Style(style.FontSize(12), style.TextColor(style.Hex("#ffffff").Alpha(0.78)))
@@ -464,14 +453,8 @@ func (a *App) lyricsConfigPanel() {
 						}
 
 					})
-					done := ui.ButtonBase().Key("lyrics-config-done").Style(style.Height(26), style.Padding(0, 10), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Label("完成").Tooltip("完成")
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					done.Style(style.Background(style.Hex("#ffffff").Alpha(0.12)))
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					if elHovered(done, "lyrics.go:383") {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						done.Style(style.Background(style.Hex("#ffffff").Alpha(0.24)))
-					}
+					done := ui.ButtonBase().Key("lyrics-config-done").Style(style.Height(26), style.Padding(0, 10), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+						style.Background(style.Hex("#ffffff").Alpha(0.12)), style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.24)))).Label("完成").Tooltip("完成")
 					done.Children(func() { ui.Text("完成").Style(style.FontSize(12), style.TextColor(style.Hex("#ffffff"))) })
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					done.OnClick(func() {
@@ -514,17 +497,12 @@ func (a *App) lyricsColorRow(label, def string, current *string, colors []string
 		ui.Text(label+" · "+def).Style(style.FontSize(11), style.TextColor(style.Hex("#ffffff").Alpha(0.54)), style.Width(112), style.NoShrink(true))
 		for _, col := range colors {
 			col := col
-			sw := ui.ButtonBase().Key("lyrics-color-"+label+"-"+col).Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), style.BorderWidth(2), style.BorderColor(style.Transparent)).Label(col).Tooltip(col)
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			sw.Style(style.Background(style.Hex(col)))
+			sw := ui.ButtonBase().Key("lyrics-color-"+label+"-"+col).Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), style.BorderWidth(2), style.BorderColor(style.Transparent), style.Background(style.Hex(col))).Label(col).Tooltip(col)
 			selected := *current == col
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if selected {
-				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				sw.Style(style.BorderColor(style.Hex("#0ea5e9")))
-			} else if elHovered(sw, "lyrics.go:432") {
-				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-				sw.Style(style.BorderColor(style.Hex("#ffffff").Alpha(0.72)))
+			} else {
+				sw.Style(style.Hover(style.BorderColor(style.Hex("#ffffff").Alpha(0.72))))
 			}
 			sw.Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -605,13 +583,8 @@ func lyricsOffsetLabel(v float64) string {
 // lyricsRememberRow 是「记住微调」开关。默认不记住：未勾选时切换视频会
 // 归零；勾选后跨视频、重启应用都保留。
 func (a *App) lyricsRememberRow() {
-	b := ui.ButtonBase().Key("lyrics-offset-remember").Style(style.Width(style.Fill), style.Height(30), style.Radius(6)).Role(ui.RoleSwitch).Label("记住微调").Tooltip("记住微调").
+	b := ui.ButtonBase().Key("lyrics-offset-remember").Style(style.Width(style.Fill), style.Height(30), style.Radius(6), style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.10)))).Role(ui.RoleSwitch).Label("记住微调").Tooltip("记住微调").
 		Checked(a.LyricsOffsetRemember)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elHovered(b, "lyrics.go:522") {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(style.Hex("#ffffff").Alpha(0.10)))
-	}
 	b.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -637,13 +610,8 @@ func (a *App) lyricsRememberRow() {
 // Act.ToggleLyricsClickThrough）：穿透打开时**设置键仍然可点**（见 app/lyrics.go
 // 的 lyricsGearShapeRect 与穿透时的输入区域），所以从字幕窗本身就能把它关掉。
 func (a *App) lyricsClickThroughRow() {
-	b := ui.ButtonBase().Key("lyrics-click-through").Style(style.Width(style.Fill), style.Height(30), style.Radius(6)).Role(ui.RoleSwitch).Label("鼠标穿透").Tooltip("鼠标穿透").
+	b := ui.ButtonBase().Key("lyrics-click-through").Style(style.Width(style.Fill), style.Height(30), style.Radius(6), style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.10)))).Role(ui.RoleSwitch).Label("鼠标穿透").Tooltip("鼠标穿透").
 		Checked(a.LyricsClickThrough)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elHovered(b, "lyrics.go:554") {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(style.Hex("#ffffff").Alpha(0.10)))
-	}
 	b.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.54)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

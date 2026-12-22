@@ -752,11 +752,20 @@ var titleBarBtnHighlightFade = func(b ui.Element, target float32) float32 {
 // titleBarBtnHighlightFadeLive 是 paint-only 版本：持久 *ui.Animated 交给
 // style.Dynamic，::after 的 0.18s 淡入淡出只重绘不重建整窗。
 var titleBarBtnHighlightFadeLive = func(b ui.Element, target float32) *ui.Animated {
-	v := app10().elPoseAnim(b, "tb-btn-hi", "", target, titleBarBtnHighlightAnim)
+	return app10().titleBarBtnHighlightFadeLive(b, target)
+}
+
+func (a *App) titleBarBtnHighlightFadeLive(b ui.Element, target float32) *ui.Animated {
+	v := a.elPoseAnim(b, "tb-btn-hi", "", target, titleBarBtnHighlightAnim)
 	if reduceMotion() {
 		v.Jump(target)
 	}
 	return v
+}
+
+func titleBarBtnHighlightFadeUpdate(ap *App, b ui.Element, target float32) {
+	ap.titleBarBtnHighlightFadeLive(b, target)
+	titleBarBtnHighlightFadeLive(b, target)
 }
 
 func highlightAttr(h hoverHighlight) style.Attr {
@@ -800,29 +809,69 @@ func scaleHighlight(h hoverHighlight, op float32) hoverHighlight {
 //	::after                    三条阴影，整层不透明度走 0.18s 过渡
 //
 // var 便于无头测试换成 no-op 做反证（同 navPressShadow）。
-var titleBarBtnHighlight = func(b ui.Element, active, hovered bool) ui.Element {
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	pressed, focus := elPressed(b, "theme.go:789"), b.FocusVisible()
-	// 置顶那条 `:not(:hover):not(:active):not(:focus-visible)` 例外：直接阴影。
-	if active && !hovered && !pressed && !focus {
-		b = applyHighlight(b, titleBarBtnPinSpecs())
-	}
-	// ::after 整层：三条阴影 × 过渡中的不透明度。op 归零后不再画任何东西。
-	target := titleBarBtnHighlightTarget(pressed, hovered)
-	if reduceMotion() {
-		if target > 0 {
-			b = applyHighlight(b, scaleHighlight(titleBarBtnAfterSpecs(), target))
+// titleBarSignals 给标题栏/迷你窗按钮挂静默 hover/press 信号。
+func titleBarSignals(b ui.Element) (*ui.Signal[bool], *ui.Signal[bool]) {
+	ap := app10()
+	return ap.softHover(b, "titlebar-hover"), ap.softPressed(b, "titlebar-press")
+}
+
+// titleBarBtnLightLive 让标题栏按钮的左上/居中径向聚光随静默 hover/press 重绘。
+func titleBarBtnLightLive(b ui.Element, hov, prs *ui.Signal[bool], radius float32) {
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		pressed, hovered := false, false
+		if prs != nil {
+			pressed = prs.Peek()
 		}
-		return b
+		if hov != nil {
+			hovered = hov.Peek()
+		}
+		l, ok := titleBarBtnLight(pressed, hovered)
+		if !ok {
+			return
+		}
+		bmp := l.bitmap()
+		p.Clip(r, radius, func() { p.Image(bmp, r, ui.FillBox) })
+	})
+	ui.Effect(func() {
+		if hov != nil {
+			hov.Get()
+		}
+		if prs != nil {
+			prs.Get()
+		}
+		b.Repaint()
+	})
+}
+
+var titleBarBtnHighlight = func(b ui.Element, active, hovered bool) ui.Element {
+	ap := app10()
+	hov := ap.softHover(b, "titlebar-hover")
+	prs := ap.softPressed(b, "titlebar-press")
+	h := hov.Peek()
+	if hovered {
+		h = true
 	}
+	p := prs.Peek()
+	target := titleBarBtnHighlightTarget(p, h)
 	opAnim := titleBarBtnHighlightFadeLive(b, target)
 	b.Style(style.Dynamic(func() style.Attr {
+		h, p, focus := hov.Get(), prs.Get(), b.FocusVisible()
+		if active && !h && !p && !focus {
+			return highlightAttr(titleBarBtnPinSpecs())
+		}
 		op := opAnim.Get()
 		if op <= 0 {
 			return style.Of()
 		}
 		return highlightAttr(scaleHighlight(titleBarBtnAfterSpecs(), op))
 	}))
+	update := func(_, _ bool) {
+		h, p := hov.Peek(), prs.Peek()
+		titleBarBtnHighlightFadeUpdate(ap, b, titleBarBtnHighlightTarget(p, h))
+	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
+	ui.Watch(func() bool { return b.FocusVisible() }, update)
 	return b
 }
 
@@ -903,6 +952,21 @@ var titleBarFadeLive = func(el ui.Element, key string, target float32) *ui.Anima
 	return v
 }
 
+// titleBarFadeUpdate 更新已建立层的持久动画目标（Watch 内用捕获的 app，
+// 避免事件回调里 app10() 落到窗口回退 App）；同时经 var 钩子便于测试记录目标。
+func titleBarFadeUpdate(ap *App, el ui.Element, key string, target float32) {
+	ap.titleBarFadeLive(el, key, target)
+	titleBarFadeLive(el, key, target)
+}
+
+func (a *App) titleBarFadeLive(el ui.Element, key string, target float32) *ui.Animated {
+	v := a.elPoseAnim(el, "tbfade:"+key, "", target, titleBarRevealAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
 // titleBarBtnFade 把标题栏 / 迷你窗小键的底色、图标色与不透明度交给框架过渡：
 //
 //	.app-title-bar button, .mini-window-controls button {
@@ -930,14 +994,30 @@ var titleBarBtnFade = func(b ui.Element, bg, ink style.Color, opacity float32, r
 // titleBarBtnFadeLive 是 paint-only 版本：底色/墨色返回 func() style.Color，
 // 不透明度返回持久 *ui.Animated，交给 style 属性后过渡只重绘。
 var titleBarBtnFadeLive = func(b ui.Element, bg, ink style.Color, opacity float32, reduce bool) (func() style.Color, func() style.Color, *ui.Animated) {
+	return app10().titleBarBtnFadeLive(b, bg, ink, opacity, reduce)
+}
+
+func (a *App) titleBarBtnFadeLive(b ui.Element, bg, ink style.Color, opacity float32, reduce bool) (func() style.Color, func() style.Color, *ui.Animated) {
+	bgA := a.elAnimColorLive(b, "tb-btn-bg", "", bg, navIconBgAnim)
+	inkA := a.elAnimColorLive(b, "tb-btn-ink", "", ink, navIconBgAnim)
+	opA := a.elPoseAnim(b, "tb-btn-fade", "", opacity, navIconFadeAnim)
 	if reduce {
-		return func() style.Color { return bg }, func() style.Color { return ink },
-			ui.NewAnimatedDetached(opacity, ui.Animation{})
+		bgA.Jump(bg)
+		inkA.Jump(ink)
+		opA.Jump(opacity)
 	}
-	bgA := app10().elAnimColorLive(b, "tb-btn-bg", "", bg, navIconBgAnim)
-	inkA := app10().elAnimColorLive(b, "tb-btn-ink", "", ink, navIconBgAnim)
-	opA := app10().elPoseAnim(b, "tb-btn-fade", "", opacity, navIconFadeAnim)
 	return func() style.Color { return bgA.Get() }, func() style.Color { return inkA.Get() }, opA
+}
+
+func titleBarBtnFadeUpdate(ap *App, b ui.Element, bg, ink style.Color, opacity float32, reduce bool) {
+	bgA := ap.elAnimColorLive(b, "tb-btn-bg", "", bg, navIconBgAnim)
+	inkA := ap.elAnimColorLive(b, "tb-btn-ink", "", ink, navIconBgAnim)
+	opA := ap.elPoseAnim(b, "tb-btn-fade", "", opacity, navIconFadeAnim)
+	if reduce {
+		bgA.Jump(bg)
+		inkA.Jump(ink)
+		opA.Jump(opacity)
+	}
 }
 
 // gradStop 是一条多停靠点线性渐变的停靠点（位置 0..1 + 颜色）。原版 CSS 里这类
@@ -1009,11 +1089,10 @@ var (
 // pressScale 是 .app-title-bar-btn / #switch-window-mode 的按压手感：只有按下
 // 缩到 0.94，悬停不上浮（与 .nav-icon-btn 的 pressPose 不同，后者悬停会上浮 1px）。
 func pressScale(b ui.Element) {
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if elPressed(b, "theme.go:960") {
-		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-		animatePose(b, "theme.go:962", style.Transform{Scale: 0.94}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
-	}
+	b.Style(
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Pose: true}),
+		style.Pressed(style.Pose(style.Transform{Scale: 0.94})),
+	)
 }
 
 // pressPose 给按钮加上原版那套按压手感（.nav-icon-btn / .top-tool-btn）：
@@ -1027,17 +1106,13 @@ func pressPose(b ui.Element) {
 // 并不统一（.nav-icon-btn / .nav-stat-btn 是 .94，.top-tool-btn /
 // .search-submit-btn 是 .92）。
 func pressPoseScale(b ui.Element, scale float32) {
-	pose := style.Transform{}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case elPressed(b, "theme.go:981"):
-		pose = style.Transform{Scale: scale}
-	case elHovered(b, "theme.go:983"):
-		pose = style.Transform{Y: -1}
-	}
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	animatePose(b, "theme.go:987", pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
+	// 悬停上浮、按下缩放的位移手感交给引擎状态与 Pose 过渡：不再 elHovered /
+	// elPressed 请岛重建（Pressed 排在 Hover 后，用完整 Pose 覆盖掉上浮）。
+	b.Style(
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}, Pose: true}),
+		style.Hover(style.Y(-1)),
+		style.Pressed(style.Pose(style.Transform{Scale: scale})),
+	)
 }
 
 // navIconAnim 是 `.nav-icon-btn` 的**自身过渡参数**：
@@ -1079,11 +1154,20 @@ func navIconBgColor(b ui.Element, target style.Color) style.Color {
 // 底色（常/悬停/按下由调用方用 pressFeedback 算好）。声明成 var 便于测试换成
 // 「直接铺色」的桩做反证。
 var navIconBgTo = func(b ui.Element, target style.Color) ui.Element {
-	if reduceMotion() {
-		return b.Style(style.Background(target))
-	}
-	v := app10().elAnimColorLive(b, "nav-icon-bg", "", target, navIconBgAnim)
+	v := app10().navIconBgLive(b, target)
 	return b.Style(style.Background(func() style.Color { return v.Get() }))
+}
+
+func (a *App) navIconBgLive(b ui.Element, target style.Color) *ui.AnimatedColor {
+	v := a.elAnimColorLive(b, "nav-icon-bg", "", target, navIconBgAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	return v
+}
+
+func navIconBgUpdate(ap *App, b ui.Element, target style.Color) {
+	ap.navIconBgLive(b, target)
 }
 
 // navIconFadeValue 返回按钮这一帧该用的不透明度（带 `opacity 0.16s ease`
@@ -1098,11 +1182,27 @@ func navIconFadeValue(b ui.Element, target float32) float32 {
 // 必须在 `disableNav` 之后调用，末次写入生效。
 var navIconFade = func(b ui.Element, off bool, rest float32) ui.Element {
 	target := navIconOpacityTarget(off, rest)
-	v := app10().elPoseAnim(b, "nav-icon-opacity", "", target, navIconFadeAnim)
+	v := app10().navIconFadeLive(b, target)
+	return b.Style(ui.LiveOpacity(v))
+}
+
+func (a *App) navIconFadeLive(b ui.Element, target float32) *ui.Animated {
+	v := a.elPoseAnim(b, "nav-icon-opacity", "", target, navIconFadeAnim)
 	if reduceMotion() {
 		v.Jump(target)
 	}
-	return b.Style(ui.LiveOpacity(v))
+	return v
+}
+
+func navIconFadeUpdate(ap *App, b ui.Element, off bool, rest float32) {
+	ap.navIconFadeLive(b, navIconOpacityTarget(off, rest))
+}
+
+// navIconSignals 给 .nav-icon-btn 族挂静默 hover/press 信号（与 navIconPose 共用
+// 同一对 key，同一元素上得到同一信号）。
+func navIconSignals(b ui.Element) (*ui.Signal[bool], *ui.Signal[bool]) {
+	ap := app10()
+	return ap.softHover(b, "nav-icon-hover"), ap.softPressed(b, "nav-icon-press")
 }
 
 // navIconPoseFor 是 `.nav-icon-btn` 三态位移的**纯函数**（原版 globals.css）：
@@ -1128,11 +1228,39 @@ func navIconPoseFor(pressed, hovered bool) style.Transform {
 // navIconPose 给三族 `.nav-icon-btn` 补上原版的位移手感（此前原生版只画了
 // 底色/透明度，位移一直没画）。声明成 var 便于测试换成 no-op 做反证。
 var navIconPose = func(b ui.Element) {
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hov := elHovered(b, "theme.go:1072")
-
-	animatePose(b, "theme.go:1072", navIconPoseFor(elPressed(b, "theme.go:1072"), hov), navIconAnim)
-
+	ap := app10()
+	hov := ap.softHover(b, "nav-icon-hover")
+	prs := ap.softPressed(b, "nav-icon-press")
+	scaleY := func(pressed, hovered bool) (float32, float32) {
+		t := navIconPoseFor(pressed, hovered)
+		if t.Scale == 0 {
+			t.Scale = 1
+		}
+		return t.Scale, t.Y
+	}
+	scT, yT := scaleY(prs.Peek(), hov.Peek())
+	sc := ap.elPoseAnim(b, "theme.go:1072", "|scale", scT, navIconAnim)
+	yy := ap.elPoseAnim(b, "theme.go:1072", "|y", yT, navIconAnim)
+	if reduceMotion() {
+		sc.Jump(scT)
+		yy.Jump(yT)
+	}
+	b.Style(style.Dynamic(func() style.Attr {
+		v, y := sc.Get(), yy.Get()
+		if v == 1 && y == 0 {
+			return style.Of()
+		}
+		return style.Pose(style.Transform{Scale: v, Y: y})
+	}))
+	update := func(_, _ bool) {
+		st, yt := scaleY(prs.Peek(), hov.Peek())
+		ap.elPoseAnim(b, "theme.go:1072", "|scale", st, navIconAnim)
+		ap.elPoseAnim(b, "theme.go:1072", "|y", yt, navIconAnim)
+		if reduceMotion() {
+			ap.elPoseAnim(b, "theme.go:1072", "|scale", st, navIconAnim).Jump(st)
+			ap.elPoseAnim(b, "theme.go:1072", "|y", yt, navIconAnim).Jump(yt)
+		}
+	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
 }

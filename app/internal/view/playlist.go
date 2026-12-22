@@ -658,14 +658,17 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 不会切成 bg-blue-50；它只带 `opacity-40`。mygo 的 DragOver 不排除
 	// 源行，这里显式压掉。
 	selfDragging := editable && rb.self.Peek()
-	dragOver := rb.over.Peek()
-	dragOver = playlistDragOver(selfDragging, dragOver)
+	dragOver := playlistDragOver(selfDragging, rb.over.Peek())
 	// 原版 `${isDragging ? "opacity-40" : ""}`：被拖的整行瞬时变 40% 不透明。
-	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	row.Style(ui.LiveOpacity(playlistRowOpacity(selfDragging)))
+	row.Style(style.Dynamic(func() style.Attr {
+		self := editable && rb.self.Get()
+		return style.Opacity(playlistRowOpacity(self))
+	}))
 
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	rowHovered := !locked && elHovered(row, "playlist.go:568")
+	ap := app10()
+	hov := ap.softHover(row, "playlist.go:568")
+	prs := ap.softPressed(row, "playlist.go:569")
+	rowHovered := !locked && hov.Peek()
 	if rowHovered {
 		a.hoverChannels.Add(1)
 	}
@@ -674,39 +677,86 @@ func (a *App) playlistRow(index int, item PlayItem) {
 	// 通道首次建立时以**第一个目标**为初值，所以先按静息态把 k 种到 0 —— 否则
 	// 第一次悬停会瞬亮（见 cardglow.go 里同一处坑）。渐隐结束后把通道钉回 0，
 	// 下一次悬停才是从 0 起跳。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	rest := playlistRowPaint(current, false, dragOver, elPressed(row, "playlist.go:578"))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	hover := playlistRowPaint(current, true, dragOver, elPressed(row, "playlist.go:580"))
+	paintFor := func(dragOver, pressed bool) (rest, hover playlistPaint) {
+		rest = playlistRowPaint(current, false, dragOver, pressed)
+		hover = playlistRowPaint(current, true, dragOver, pressed)
+		return
+	}
+	rest, hover := paintFor(dragOver, prs.Peek())
 	target := float32(0)
 	if rowHovered {
 		target = 1
 	}
 	// 悬停配色/描边/投影的 160ms 过渡走 style.Dynamic 跟持久动画值：只重绘，
 	// 不重建整窗。稳态（k==0）不挂恒等值，与旧行为一致。
-	kAnim := app10().elPoseAnim(row, "pl-row-hover:"+item.ID, "", target, playlistRowHoverAnim)
+	kAnim := ap.elPoseAnim(row, "pl-row-hover:"+item.ID, "", target, playlistRowHoverAnim)
 	if reduceMotion() {
 		kAnim.Jump(target)
 	}
-	rowPressed := elPressed(row, "playlist.go:601")
 	row.Style(style.Dynamic(func() style.Attr {
+		pressed := prs.Get()
+		self := editable && rb.self.Get()
+		dragOverNow := playlistDragOver(self, rb.over.Get())
+		rest, hover := paintFor(dragOverNow, pressed)
 		k := kAnim.Get()
-		if target == 0 && k < 0.01 {
+		ht := hov.Get() && !a.scrollHoldHeld
+		if !ht && k < 0.01 {
 			k = 0
 		}
-		return playlistRowAttrs(a.Theme, rest, hover, k, current, dragOver, rowPressed)
+		return playlistRowAttrs(a.Theme, rest, hover, k, current, dragOverNow, pressed)
 	}))
+	ctx := ui.Current()
+	setHoverAnim := func(on bool) {
+		t := float32(0)
+		if on {
+			t = 1
+			a.hoverChannels.Add(1)
+		}
+		if reduceMotion() {
+			kAnim.Jump(t)
+		} else {
+			kAnim.Animate(t, playlistRowHoverAnim)
+		}
+	}
+	watchHover := func(on, _ bool) {
+		if ctx != nil {
+			ctx.After(time.Millisecond, func() { setHoverAnim(on) })
+		} else {
+			setHoverAnim(on)
+		}
+	}
+	ui.Watch(func() bool { return hov.Get() && !a.scrollHoldHeld }, watchHover)
 	// 文字色/字重/强调条不参与悬停插值（原版 transition 名单没有 color），
 	// 按构建时的取值给子元素用。
 	p := playlistRowPaintAt(rest, hover, kAnim.Peek())
 	// 原版 .group:active / .playlist-current:active 的按压缩放（松开回位）。
-	pose := style.Transform{}
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if elPressed(row, "playlist.go:637") {
-		pose = style.Transform{Scale: 0.985}
+	poseAnim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+	scT := float32(1)
+	if prs.Peek() {
+		scT = 0.985
 	}
-	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-	animatePose(row, "playlist.go:641", pose, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut})
+	sc := ap.elPoseAnim(row, "playlist.go:641", "|scale", scT, poseAnim)
+	if reduceMotion() {
+		sc.Jump(scT)
+	}
+	row.Style(style.Dynamic(func() style.Attr {
+		v := sc.Get()
+		if v == 1 {
+			return style.Of()
+		}
+		return style.Pose(style.Transform{Scale: v})
+	}))
+	ui.Watch(func() bool { return prs.Get() }, func(on, _ bool) {
+		t := float32(1)
+		if on {
+			t = 0.985
+		}
+		if reduceMotion() {
+			ap.elPoseAnim(row, "playlist.go:641", "|scale", t, poseAnim).Jump(t)
+		} else {
+			ap.elPoseAnim(row, "playlist.go:641", "|scale", t, poseAnim)
+		}
+	})
 	// 定位已交给 playlistBody 的 ListState.ScrollTo（屏外的行不构建，
 	// 行自己的 ScrollIntoView 对虚拟列表无效）。
 
@@ -787,7 +837,7 @@ func (a *App) playlistRow(index int, item PlayItem) {
 		// 始终占位，悬停不会把文字列抽窄（见 playlistDeleteOpacity）。
 		if editable {
 			a.rowIconButton(fmt.Sprintf("pl-del-%s", item.ID), "删除", iconClose,
-				style.Hex("#999999"), playlistDeleteOpacity(rowHovered), func() {
+				style.Hex("#999999"), hov, playlistDeleteOpacity(rowHovered), func() {
 					if a.Act.DeletePlaylistItem != nil {
 						a.Act.DeletePlaylistItem(a.PlaylistTab, item.ID)
 					}
@@ -808,27 +858,34 @@ func (a *App) playlistRow(index int, item PlayItem) {
 // rowIconButton 是记录行右侧的小图标键（row 的子元素，不冒泡触发播放）。
 // opacity 是这一帧的目标不透明度（删除键常态 0、行悬停 1），走
 // playlistDeleteFadeAnim 淡入淡出。
-func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, opacity float32, fn func()) {
+func (a *App) rowIconButton(key, label string, ic *ui.SVG, ink style.Color, hover *ui.Signal[bool], opacity float32, fn func()) {
 	t := a.Theme
 	b := ui.ButtonBase().Key(key).Style(style.Width(26), style.Height(26), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elHovered(b, "playlist.go:756") {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.GlassActive))
-	} else {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(style.Transparent))
-	}
+	b.Style(style.Background(style.Transparent), style.Hover(style.Background(t.GlassActive)))
 	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	// 淡入通道按按钮 key 分开：每行都有一颗删除键，共用一条通道会互相顶掉
 	// 目标值（悬停行被未悬停行按回 0，淡入永远走不完）。
-	fade := app10().elPoseAnim(b, "pl-del-fade:"+key, "", opacity, playlistDeleteFadeAnim)
+	ap := app10()
+	fade := ap.elPoseAnim(b, "pl-del-fade:"+key, "", opacity, playlistDeleteFadeAnim)
 	if reduceMotion() {
 		fade.Jump(opacity)
 	}
 	b.Style(ui.LiveOpacity(fade))
+	if hover != nil {
+		ui.Watch(func() bool { return hover.Get() && !a.scrollHoldHeld }, func(on, _ bool) {
+			target := float32(0)
+			if on {
+				target = 1
+			}
+			if reduceMotion() {
+				ap.elPoseAnim(b, "pl-del-fade:"+key, "", target, playlistDeleteFadeAnim).Jump(target)
+			} else {
+				ap.elPoseAnim(b, "pl-del-fade:"+key, "", target, playlistDeleteFadeAnim)
+			}
+		})
+	}
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(ink)))

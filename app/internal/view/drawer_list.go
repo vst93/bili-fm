@@ -344,14 +344,9 @@ func canAutoLoadMore(l *List, first, last, rows int) bool {
 func (a *App) loadMoreRetry(l *List) {
 	b := ui.ButtonBase().Key("list-load-retry").Style(style.Width(style.Fill), style.Height(38), style.Margin(10, 0, 4, 0), style.Radius(10), style.Align(style.Center), style.Justify(style.Center)).
 		Label("加载失败，点击重试").Tooltip("加载失败，点击重试")
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.06)), style.BorderWidth(1), style.BorderColor(style.Hex("#f43f5e").Alpha(0.20)))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elHovered(b, "drawer.go:1525") {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.12)))
-	}
+	// 悬停底色交给引擎状态 s.Hover：不挂悬停信号、不触发岛重建。
+	b.Style(style.Background(style.Hex("#f43f5e").Alpha(0.06)), style.BorderWidth(1), style.BorderColor(style.Hex("#f43f5e").Alpha(0.20)),
+		style.Hover(style.Background(style.Hex("#f43f5e").Alpha(0.12))))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#be123c"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("加载失败，点击重试").Style(style.FontSize(13), style.TextColor(a.Theme.text(style.Hex("#be123c"))))
@@ -715,22 +710,22 @@ func (a *App) card(index int) {
 			// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
 			b.Style(style.Position(style.Absolute), style.Right(wlRemoveInset), style.Top(wlRemoveInset))
 			setDisabledOpacity(b, pending, wlRemoveOpacity(pending))
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			b.Style(style.Background(wlRemoveFill(elHovered(b, "drawer.go:1883") && !pending)), style.BorderWidth(1), style.BorderColor(wlRemoveBorder()))
+			hov := app10().softHover(b, "drawer.go:1883")
+			b.Style(style.Dynamic(func() style.Attr {
+				return style.Background(wlRemoveFill(hov.Get() && !pending))
+			}), style.BorderWidth(1), style.BorderColor(wlRemoveBorder()))
 			// 原版 `.watchlater-remove-btn:focus-visible`：`outline: 2px solid
 			// rgba(14,165,233,.62); outline-offset: 2px`。
 			focusOutline(b, wlRemoveRadius, focusSky62)
 			// 悬停放大 1.04（原版 :hover transform: scale(1.04)）；禁用时不放大。
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			animatePose(b, "drawer.go:1891", style.Transform{Scale: wlRemoveScale(elHovered(b, "drawer.go:1891") && !pending)},
-				ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
+			b.Style(
+				ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}, Pose: true}),
+				style.Hover(style.Pose(style.Transform{Scale: wlRemoveScale(true)})),
+			)
 			b.Children(func() {
-				// TODO(mygo 1.0): .TextColor(a.Theme.text(wlRemoveInk(b.Hovered()))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				ui.Icon(iconClose).Style(style.Width(wlRemoveIconSize), style.Height(wlRemoveIconSize), style.TextColor(a.Theme.text(wlRemoveInk(elHovered(b, "drawer.go:1896")))))
+				ui.Icon(iconClose).Style(style.Width(wlRemoveIconSize), style.Height(wlRemoveIconSize), style.Dynamic(func() style.Attr {
+					return style.TextColor(a.Theme.text(wlRemoveInk(hov.Get())))
+				}))
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			b.OnClick(func() {
@@ -921,10 +916,11 @@ func (a *App) watchCardBounds() {
 			}
 		}
 		if a.refreshCardHoverIntent() {
-			// 布局后才发现悬停卡变了：留到下一帧驱动里重建（帧中重建会让虚拟
-			// 列表的新行等到再下一帧布局才出现，闪一帧空列表）。
-			a.shellQueueLocal(islandDrawerBody)
-			ui.Current().Post(func() {})
+			// 悬停只更新每卡静默信号，不重建正文岛。
+			a.requestNextDrawFrame()
+			if c := ui.Current(); c != nil {
+				c.Post(func() {})
+			}
 		}
 	})
 }
@@ -933,6 +929,37 @@ func (a *App) watchCardBounds() {
 // 外观在 renderCard 里按几何算，保留式抽屉不会每帧重建，所以只有「指针进出
 // 某张卡」时才让抽屉岛重建一次（卡内移动/光晕仍是 paint-only）。返回键和
 // renderCard 的 cardHovered 用同一个 cardHoverIntent 判定。
+func (a *App) cardHoverSig(key string) *ui.Signal[bool] {
+	if key == "" {
+		return ui.NewSignal(false)
+	}
+	if a.cardHoverSigs == nil {
+		a.cardHoverSigs = map[string]*ui.Signal[bool]{}
+	}
+	s := a.cardHoverSigs[key]
+	if s == nil {
+		s = ui.NewSignal(false)
+		a.cardHoverSigs[key] = s
+	}
+	return s
+}
+
+// setCardHoverKey 切换当前悬停卡并把变化写入每卡静默信号。
+func (a *App) setCardHoverKey(key string) {
+	if a.cardHoverKey == key {
+		return
+	}
+	if a.cardHoverKey != "" {
+		if s := a.cardHoverSigs[a.cardHoverKey]; s != nil {
+			s.Set(false)
+		}
+	}
+	a.cardHoverKey = key
+	if key != "" {
+		a.cardHoverSig(key).Set(true)
+	}
+}
+
 func (a *App) refreshCardHoverIntent() bool {
 	if a.shellRT == nil || len(a.cardBounds) == 0 {
 		return false
@@ -965,7 +992,11 @@ func (a *App) refreshCardHoverIntent() bool {
 			}
 		}
 	}
-	return want != a.cardHoverKey
+	if want == a.cardHoverKey {
+		return false
+	}
+	a.setCardHoverKey(want)
+	return true
 }
 
 func (a *App) cardHovered(box ui.Element, key string, prev ui.Element) bool {
@@ -981,20 +1012,16 @@ func (a *App) cardHovered(box ui.Element, key string, prev ui.Element) bool {
 		b = prev.Bounds()
 	}
 	if b.W <= 0 || b.H <= 0 {
-		// 还没布局过：先按引擎的悬停（真机上首帧也正常），退化回老逻辑。
-		if elHovered(box, "drawer.go:2056") {
-			a.cardHoverKey = key
-			return true
-		}
-		return false
+		// 还没布局过：没有矩形就保持既有悬停键，不挂 elHovered（避免请岛重建）。
+		return a.cardHoverKey == key
 	}
 	px, _ := ui.Pointer()
 	actual := !(b.X > px.X || b.Y > px.Y || b.X+b.W < px.X || b.Y+b.H < px.Y)
 	hovered, latch := cardHoverIntent(actual, a.cardHoverKey == key, px.X-b.X, px.Y-b.Y, b.W, b.H)
 	if latch {
-		a.cardHoverKey = key
+		a.setCardHoverKey(key)
 	} else if a.cardHoverKey == key {
-		a.cardHoverKey = ""
+		a.setCardHoverKey("")
 	}
 	return hovered
 }
@@ -1086,7 +1113,9 @@ func (a *App) renderCard(spec cardSpec) {
 	// hover 在滚动中冻结：ui.List 滚动时卡片在指针下滑过，box.Hovered() 会
 	// 在相邻卡片之间来回跳，底/边/页脚洗色每帧翻转——用户看到的就是「选中
 	// 抖动」。锁定期间一律按常态渲染（在播卡片的 Active 态与指针无关，照旧）。
-	hovered := a.cardHovered(box, spec.Key, prev) && !locked
+	a.cardHovered(box, spec.Key, prev)
+	hov := a.cardHoverSig(spec.Key)
+	hovered := hov.Peek() && !locked
 	if hovered {
 		a.hoverChannels.Add(1)
 	}
@@ -1098,60 +1127,62 @@ func (a *App) renderCard(spec cardSpec) {
 	// （globals.css:4138）排在悬停规则之后、同为 !important，所以**整组替换**
 	// 悬停的底/影；描边不动（保留悬停那条蓝边；在播卡片的 2px 蓝边也保留）。
 	// 原版按下时整卡 translateY(0) + scale(.985)：上浮归零、按进去半毫米。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	pressed := elPressed(box, "drawer.go:2139") && !locked
-	switch {
-	case a.Theme.Mode == "dark" && pressed:
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Style(style.Background(a.Theme.GlassActive), style.BorderWidth(pick[float32](spec.Active, 2, 1)), style.BorderColor(a.Theme.Blue))
-	case pressed:
-		pp := cardPressPaintFor()
-		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		box.Style(ui.GradientFill(cardPressGradient()))
-		if spec.Active {
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			box.Style(style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")))
-		} else {
-			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-			box.Style(style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)))
-		}
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		box.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: pp.Inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2, Color: pp.Ring}), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: pp.Shadow}))
-	case spec.Active:
-		// 原版选集卡片的在播态就是 border-2 border-[#0284c7]。
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Style(style.Background(a.Theme.Blue.Alpha(0.22)), style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")), style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}))
-	default:
-		// 常态与悬停态用**同一条**规则按 hoverK 插值：原版
-		// `transition: border-color .16s ease, box-shadow .16s ease`
-		// （globals.css:3657）与上浮的 transform 同一时长，此前底色/蓝边/投影
-		// 是当帧硬切、只有上浮在动，指针进出时「影子先跳、卡片后浮」。
-		//
-		// 只挂**一条** float 通道（不是每张卡 5 条 AnimateColor）：整组取值都由
-		// 它算出来，k=0 时逐值与旧常态完全相等（blur 1、暗内影 .04、无环影），
-		// k=1 时逐值与旧悬停态完全相等。
-		// 按下态不参与插值（k 的目标只看 hovered）：`:active` 整组替换悬停的
-		// 底/影，松开后要立刻回到「已悬停」的样子，不能让 k 先被按下拽回 0。
-		if !locked || settling {
-			anim := cardLiftAnim
-			if settling {
-				anim = cardSettleAnim
+	prs := app10().softPressed(box, "drawer.go:2139")
+	pressed := prs.Peek() && !locked
+	cardAttrs := func(k float32, pressed bool) style.Attr {
+		switch {
+		case a.Theme.Mode == "dark" && pressed:
+			return style.Of(style.Background(a.Theme.GlassActive), style.BorderWidth(pick[float32](spec.Active, 2, 1)), style.BorderColor(a.Theme.Blue))
+		case pressed:
+			pp := cardPressPaintFor()
+			attrs := []style.Attr{ui.GradientFill(cardPressGradient())}
+			if spec.Active {
+				attrs = append(attrs, style.BorderWidth(2), style.BorderColor(style.Hex("#0284c7")))
+			} else {
+				attrs = append(attrs, style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)))
 			}
-			// 悬停底色/描边/投影的过渡用 style.Dynamic 跟持久动画值：只重绘，
-			// 不重建整窗。
-			kAnim := a.paintAnim(box, "card-hover", "", pick(hovered, float32(1), float32(0)), anim)
-			// 闭包里读 a.Theme（不捕获 t 那份 400 字节的值拷贝）：捕获 t 会让
-			// 每张卡每帧把它复制到堆上（Theme 400 字节 × 一屏十几张）。
-			box.Style(style.Dynamic(func() style.Attr {
-				return cardHoverAttrs(a.Theme, kAnim.Get())
-			}))
-		} else {
-			box.Style(cardHoverAttrs(a.Theme, 0))
+			attrs = append(attrs,
+				style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: pp.Inset, Inset: true}),
+				style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2, Color: pp.Ring}),
+				style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: pp.Shadow}))
+			return style.Of(attrs...)
+		case spec.Active:
+			return style.Of(
+				style.Background(a.Theme.Blue.Alpha(0.22)),
+				style.BorderWidth(2),
+				style.BorderColor(style.Hex("#0284c7")),
+				style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)}),
+			)
+		default:
+			return cardHoverAttrs(a.Theme, k)
 		}
+	}
+	if !locked || settling {
+		anim := cardLiftAnim
+		if settling {
+			anim = cardSettleAnim
+		}
+		ap := app10()
+		kAnim := ap.paintAnim(box, "card-hover", "", pick(hovered, float32(1), float32(0)), anim)
+		if reduceMotion() {
+			kAnim.Jump(pick(hovered, float32(1), float32(0)))
+		}
+		box.Style(style.Dynamic(func() style.Attr {
+			return cardAttrs(kAnim.Get(), prs.Get() && !locked)
+		}))
+		ui.Watch(func() bool { return hov.Get() && !locked }, func(on, _ bool) {
+			target := float32(0)
+			if on {
+				target = 1
+				a.hoverChannels.Add(1)
+			}
+			kk := ap.paintAnim(box, "card-hover", "", target, anim)
+			if reduceMotion() {
+				kk.Jump(target)
+			}
+		})
+	} else {
+		box.Style(cardAttrs(0, false))
 	}
 	// 悬停「抬起」：原版是 transform: translateY(-3px)，时长收到 30ms。
 	// 在播卡片仍保持常驻上浮；滚动时锁住动画，停下当帧再恢复。
@@ -1159,25 +1190,39 @@ func (a *App) renderCard(spec cardSpec) {
 	// 滚动锁期间：在播卡片保持常驻上浮；进入滚动前最后悬停的那张卡把
 	// 上浮收回到 0（不是当帧硬切）。其它卡不重建通道。
 	if !locked || settling || spec.Active {
-		lift := float32(0)
-		if hovered || spec.Active {
-			lift = -3
+		poseFor := func(h, p bool) (y, sc float32) {
+			if h || spec.Active {
+				y = -3
+			}
+			sc = 1
+			if p {
+				// 原版按下态的 `transform: translateY(0) scale(.985)`。
+				y = 0
+				sc = cardPressScale
+			}
+			return
 		}
-		if pressed {
-			// 原版按下态的 `transform: translateY(0) scale(.985)`。
-			lift = 0
-		}
+		y0, sc0 := poseFor(hovered, pressed)
 		a.liftChannels.Add(1)
 		// 按下缩放与上浮走同一条 ease；进入滚动的落定用更长的 120ms。
-		// 姿势动画走 animatePose（style.Dynamic 跟持久动画值，只重绘）。
+		// 姿势动画走 style.Dynamic 跟持久动画值，只重绘。
 		anim := cardLiftAnim
 		if settling {
 			anim = cardSettleAnim
 		}
-		animatePose(box, "card-pose:"+spec.Key, style.Transform{
-			Y:     lift,
-			Scale: pick(pressed, cardPressScale, float32(1)),
-		}, anim)
+		animatePose(box, "card-pose:"+spec.Key, style.Transform{Y: y0, Scale: sc0}, anim)
+		ap := app10()
+		updatePose := func(_, _ bool) {
+			y, sc := poseFor(hov.Peek() && !locked, prs.Peek() && !locked)
+			ap.elPoseAnim(box, "card-pose:"+spec.Key, "|scale", sc, anim)
+			ap.elPoseAnim(box, "card-pose:"+spec.Key, "|y", y, anim)
+			if reduceMotion() {
+				ap.elPoseAnim(box, "card-pose:"+spec.Key, "|scale", sc, anim).Jump(sc)
+				ap.elPoseAnim(box, "card-pose:"+spec.Key, "|y", y, anim).Jump(y)
+			}
+		}
+		ui.Watch(func() bool { return hov.Get() && !locked }, updatePose)
+		ui.Watch(func() bool { return prs.Get() && !locked }, updatePose)
 	}
 
 	// 指针跟随光晕（原版卡片 ::before 的径向高光，跟着鼠标走）。只给被悬停
@@ -1187,7 +1232,7 @@ func (a *App) renderCard(spec cardSpec) {
 	// cardGlowLayer 记住离开时的圆心、渐隐 120ms（ReduceMotion 下直接不画）。
 	// 滚动锁期间也调用：只让最后悬停的那张卡把光晕按 120ms 渐隐，不再
 	// 跟随指针、也不给新卡挂层。这样进入滚动时不会瞬间抹掉光晕。
-	a.cardGlowLayer(box, spec.Key, hovered, pressed, locked)
+	a.cardGlowLayer(box, spec.Key, hov, prs, locked)
 
 	box.Children(func() {
 		// 封面：通栏、固定 100px（原版 .img-container / .c-cover）。
@@ -1234,7 +1279,7 @@ func (a *App) renderCard(spec cardSpec) {
 		// （text-small 14/20、text-xs 12/16）压回原版高度。
 		// TODO(mygo 1.0): .Background(a.Theme.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .InsetShadow(style.Hex("#ffffff").Alpha(0.18)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(4, 8), style.Background(a.Theme.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.18), Inset: true})).
+		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(4, 8), style.Background(func() style.Color { return a.Theme.glassVeil(cardFooterBG(hov.Get() && !locked), "#1b2c43", 0.20) }), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.18), Inset: true})).
 			Children(func() {
 				th, tsh := textLineBox(14, textSmLH)
 				// 原版标题：text-small（14）/ bold / 单行截断。

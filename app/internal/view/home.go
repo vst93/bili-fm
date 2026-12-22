@@ -88,10 +88,9 @@ func (a *App) searchBar(l homeLayout) {
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				paintPlayerRim(p, r, SearchRadius, playerRimOpacity(a.Theme.Dark, false))
 			})
-		// 原版 box-shadow 走 --liquid-shadow / --liquid-shadow-lifted 二选一（
-		// mygo 的 Shadow 累加，见 searchPillShadows）。
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		applyShadows(pill, searchPillShadows(elHovered(pill, "home.go:96")))
+		// 原版 box-shadow 走 --liquid-shadow / --liquid-shadow-lifted 二选一
+		// （互斥替换，见 searchPillShadows）；悬停交给引擎状态，不重建搜索岛。
+		applyShadowsHover(pill, searchPillShadows(false), searchPillShadows(true))
 		pill.Children(func() {
 			a.searchField()
 			a.sectionButtons()
@@ -136,11 +135,22 @@ func (a *App) searchField() {
 					a.runSearch()
 				}
 			}).Style(style.Grow(1), style.FontSize(14), style.TextColor(a.Theme.text(style.Hex("#334155")))).
-			Label("搜索")
+			Label("搜索").
+			// 用户输入只写字段 + 记录已由输入框定下的值，不触发搜索岛重建；
+			// 只有「关键词空/非空」翻转（影响主区工具条的搜索结果入口）或
+			// 搜索抽屉开着（表头标题跟 Query）才请一次语义重建。
+			OnChange(func() {
+				old := a.Query
+				v := a.querySig.Peek()
+				a.Query, a.queryBound = v, v
+				if (strings.TrimSpace(old) == "") != (strings.TrimSpace(v) == "") {
+					a.requestRebuild()
+				}
+			})
 		// 双向同步：应用侧改 a.Query（runSearch / 外部设置）要写进输入框；
 		// 用户输入改的是信号，a.Query 跟随。用 queryBound 记住上一次由信号
-		// 定下的值来区分两者。
-		if v := a.querySig.Get(); a.Query != v && a.Query != a.queryBound {
+		// 定下的值来区分两者。Peek：不把输入框信号挂成该岛的订阅。
+		if v := a.querySig.Peek(); a.Query != v && a.Query != a.queryBound {
 			a.querySig.Set(a.Query)
 			a.queryBound = a.Query
 		} else {
@@ -155,15 +165,24 @@ func (a *App) searchField() {
 		// 搜索中这颗键在原版是 `disabled`：不响应点击，也吃不到 `:active`（但仍吃
 		// `:hover`）。原生版不再借框架的 Disabled（见下面的说明），所以显式把「按下」
 		// 这一路在搜索中掐掉。
-		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-		pressed := elPressed(submit, "home.go:151") && !searching
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		sub := topToolStyleFor(topToolSubmit, elHovered(submit, "home.go:153"), pressed)
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		sub = a.Theme.topTool(sub, false, elHovered(submit, "home.go:155"), pressed)
+		ap := app10()
+		hov, prs := topToolSignals(submit)
+		stateFor := func(h, p bool) topToolStyle {
+			pressed := p && !searching
+			sub := topToolStyleFor(topToolSubmit, h, pressed)
+			return a.Theme.topTool(sub, false, h, pressed)
+		}
+		sub := stateFor(hov.Peek(), prs.Peek())
 		topToolBgTo(submit, sub.Bg)
 		topToolFade(submit, sub.Opacity)
-		a.Theme.topToolLighting(submit, topToolSubmit, false, pressed, !searching)
+		updateAnim := func(_, _ bool) {
+			s := stateFor(hov.Peek(), prs.Peek())
+			topToolBgUpdate(ap, submit, s.Bg)
+			topToolFadeUpdate(ap, submit, s.Opacity)
+		}
+		ui.Watch(func() bool { return hov.Get() }, updateAnim)
+		ui.Watch(func() bool { return prs.Get() }, updateAnim)
+		a.Theme.topToolLighting(submit, topToolSubmit, false, !searching)
 		topToolPose(submit)
 		// 原版 `.search-submit-btn:disabled` **不改**不透明度（只把 ::after 归零），
 		// 所以搜索中这颗键仍是常态度 .82、悬停也照样生效——但 mygo 的禁用节点会把
@@ -180,7 +199,13 @@ func (a *App) searchField() {
 				ringSpinner(t.Blue, searchSubmitSpinnerSize, searchSubmitSpinnerRing,
 					"search-spinner", 0, 0, 0, 0).Label("搜索中")
 			} else {
-				topToolInk(ui.Icon(iconMagnifier).Style(style.Width(18), style.Height(18)), sub.Ink)
+				icon := ui.Icon(iconMagnifier).Style(style.Width(18), style.Height(18))
+				topToolInk(icon, sub.Ink)
+				updateInk := func(_, _ bool) {
+					topToolInkUpdate(ap, icon, stateFor(hov.Peek(), prs.Peek()).Ink)
+				}
+				ui.Watch(func() bool { return hov.Get() }, updateInk)
+				ui.Watch(func() bool { return prs.Get() }, updateInk)
 			}
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
@@ -250,23 +275,36 @@ func (a *App) sectionButton(key, label string, ic *ui.SVG) {
 	// 原版 .top-tool-btn：基态透明 + opacity .82 + 图标 #64748b；悬停铺白 .65、
 	// 图标转 #0284c7、上浮 1px；按下缩到 .92。底色/图标色 0.18s、不透明度
 	// 0.16s 淡入（topToolBgTo / topToolInk / topToolFade），不是瞬时切换。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	s := topToolStyleFor(topToolEntry, elHovered(b, "home.go:237"), elPressed(b, "home.go:237"))
+	ap := app10()
+	hov, prs := topToolSignals(b)
 	selected := a.Drawer == key
 	b.Expanded(selected)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	s = a.Theme.topTool(s, selected, elHovered(b, "home.go:242"), elPressed(b, "home.go:242"))
+	stateFor := func(h, p bool) topToolStyle {
+		s := topToolStyleFor(topToolEntry, h, p)
+		return a.Theme.topTool(s, selected, h, p)
+	}
+	s := stateFor(hov.Peek(), prs.Peek())
 	topToolBgTo(b, s.Bg)
 	topToolFade(b, s.Opacity)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	a.Theme.topToolLighting(b, topToolEntry, selected, elPressed(b, "home.go:246"), true)
+	updateAnim := func(_, _ bool) {
+		s := stateFor(hov.Peek(), prs.Peek())
+		topToolBgUpdate(ap, b, s.Bg)
+		topToolFadeUpdate(ap, b, s.Opacity)
+	}
+	ui.Watch(func() bool { return hov.Get() }, updateAnim)
+	ui.Watch(func() bool { return prs.Get() }, updateAnim)
+	a.Theme.topToolLighting(b, topToolEntry, selected, true)
 	topToolPose(b)
 	// 图标带自己的 Key：topToolInk 的颜色动画通道按元素区分，否则一排入口键
 	// 共用一条通道，悬停一个时其余键的颜色会把目标值顶掉。
 	b.Children(func() {
-		topToolInk(ui.Icon(ic).Key("nav-ink-"+key).Style(style.Width(18), style.Height(18)), s.Ink)
+		icon := ui.Icon(ic).Key("nav-ink-"+key).Style(style.Width(18), style.Height(18))
+		topToolInk(icon, s.Ink)
+		updateInk := func(_, _ bool) {
+			topToolInkUpdate(ap, icon, stateFor(hov.Peek(), prs.Peek()).Ink)
+		}
+		ui.Watch(func() bool { return hov.Get() }, updateInk)
+		ui.Watch(func() bool { return prs.Get() }, updateInk)
 	})
 	// 原版 `.top-tool-btn:focus-visible`：`outline: 2px solid rgba(14,165,233,.45);
 	// outline-offset: 2px`。

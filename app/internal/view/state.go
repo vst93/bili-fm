@@ -813,6 +813,8 @@ type App struct {
 	// 卡片落回去又命中指针 —— 一帧亮一帧灭，看起来像被反复「抽出」。
 	// 记下已经悬停的卡，指针离开放大后的命中区才真正取消（见 cardHoverIntent）。
 	cardHoverKey string
+	// cardHoverSigs 是每张卡的静默悬停信号（卡片悬停不重建正文岛）。
+	cardHoverSigs map[string]*ui.Signal[bool]
 	// cardRects 是每张卡片元素（经 Ref 记的句柄）：下一帧用它的 Bounds
 	// （上一帧布局出的矩形）按指针位置判悬停。
 	cardRects map[string]ui.Element

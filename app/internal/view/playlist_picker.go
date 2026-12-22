@@ -3,7 +3,6 @@ package view
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
@@ -139,19 +138,18 @@ func (a *App) playlistPickerRow(p Playlist, active string) {
 	manage := a.PlaylistPickerMode == "" || a.PlaylistPickerMode == PickerModeSelect
 	row.Children(func() {
 		btn := ui.ButtonBase().Key("playlist-option-"+p.ID).Style(style.Grow(1), style.MinWidth(0), style.Height(playlistPickerItemH), style.Padding(playlistPickerItemPad, 10), style.Radius(7), style.Justify(style.Start)).Label(label)
-		hovered := elHovered(btn, "playlist_picker.go:row")
-		pressed := elPressed(btn, "playlist_picker.go:row")
-		st := collabItemStyleFor(t, selected, hovered, pressed)
-		btn.Style(style.Background(st.Bg))
-		if st.InsetInk.A != 0 {
-			btn.Style(style.Shadow(style.BoxShadow{X: 0, Y: st.InsetDy, Blur: st.InsetBlur, Spread: 0, Color: st.InsetInk, Inset: true}))
-		}
-		if st.Scale != 1 {
-			animatePose(btn, "playlist_picker.go:press", style.Transform{Scale: st.Scale}, ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut})
+		btn.Group()
+		btn.Style(collabItemChrome(t)...)
+		nameInk := style.Hex(collabItemInk)
+		if selected {
+			nameInk = t.Blue
 		}
 		btn.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-				ui.Text(p.Name).Style(style.FontSize(13), style.FontWeight(style.Weight(600)), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0), style.TextColor(t.text(st.Ink)))
+				nameText := ui.Text(p.Name).Style(style.FontSize(13), style.FontWeight(style.Weight(600)), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0), style.TextColor(t.text(nameInk)))
+				if !selected {
+					nameText.Style(style.GroupHover(style.TextColor(t.text(t.Blue))))
+				}
 				ui.Text(fmt.Sprintf("%d", len(p.Items))).Style(style.FontSize(11), style.TextColor(t.Muted), style.NoShrink(true))
 				if selected {
 					ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(t.text(t.Blue)))
@@ -176,10 +174,7 @@ func (a *App) playlistPickerRow(p Playlist, active string) {
 			}
 		})
 		if manage {
-			edit := ui.ButtonBase().Key("playlist-rename-"+p.ID).Style(style.Width(26), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center)).Label("重命名" + p.Name).Tooltip("重命名")
-			if elHovered(edit, "playlist_picker.go:edit") {
-				edit.Style(style.Background(t.GlassHover))
-			}
+			edit := ui.ButtonBase().Key("playlist-rename-"+p.ID).Style(style.Width(26), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(t.GlassHover))).Label("重命名" + p.Name).Tooltip("重命名")
 			edit.Children(func() {
 				ui.Icon(iconEdit).Style(style.Width(14), style.Height(14), style.TextColor(t.text(style.Hex("#64748b"))))
 			})
@@ -195,10 +190,7 @@ func (a *App) playlistPickerRow(p Playlist, active string) {
 				a.PlaylistPickerInput = p.Name
 			})
 			if len(a.playlistsOrEmpty()) > 1 {
-				del := ui.ButtonBase().Key("playlist-delete-"+p.ID).Style(style.Width(26), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center)).Label("删除" + p.Name).Tooltip("删除")
-				if elHovered(del, "playlist_picker.go:delete") {
-					del.Style(style.Background(t.GlassHover))
-				}
+				del := ui.ButtonBase().Key("playlist-delete-"+p.ID).Style(style.Width(26), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(t.GlassHover))).Label("删除" + p.Name).Tooltip("删除")
 				del.Children(func() {
 					ui.Icon(iconDelete).Style(style.Width(14), style.Height(14), style.TextColor(t.text(style.Hex("#94a3b8"))))
 				})
@@ -214,13 +206,7 @@ func (a *App) playlistPickerRow(p Playlist, active string) {
 func (a *App) playlistPickerNewButton() {
 	t := a.Theme
 	b := ui.ButtonBase().Key("playlist-new").Style(style.Width(style.Fill), style.Height(playlistPickerItemH), style.Padding(playlistPickerItemPad, 10), style.Radius(7), style.Justify(style.Start)).Label("新建列表")
-	hovered := elHovered(b, "playlist_picker.go:new")
-	pressed := elPressed(b, "playlist_picker.go:new")
-	st := collabItemStyleFor(t, false, hovered, pressed)
-	b.Style(style.Background(st.Bg))
-	if st.InsetInk.A != 0 {
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: st.InsetDy, Blur: st.InsetBlur, Spread: 0, Color: st.InsetInk, Inset: true}))
-	}
+	b.Style(collabItemChrome(t)...)
 	b.Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Icon(iconAdd).Style(style.Width(14), style.Height(14), style.TextColor(t.text(style.Hex("#475569"))))

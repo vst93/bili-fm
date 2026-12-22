@@ -47,6 +47,17 @@ import (
 	"github.com/vst93/bili-fm/app/internal/view"
 )
 
+// powerKeepAwake 是可替换的 Power.KeepAwake 入口（测试注入替身，避免无头
+// 测试触发真实平台电源断言）。
+var powerKeepAwake = func(reason string, display bool) func() {
+	return mygo.Power.KeepAwake(reason, display)
+}
+
+// powerKeepRunning 是可替换的 Power.KeepRunning 入口（测试注入替身）。
+var powerKeepRunning = func(reason string) func() {
+	return mygo.Power.KeepRunning(reason)
+}
+
 const audioUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 // 主窗口尺寸。旧版默认就是 800×600（src-tauri/src/lib.rs 的 inner_size），
@@ -81,6 +92,14 @@ type controller struct {
 	// media 是系统媒体中心（Linux MPRIS；其他平台 no-op）。
 	media   mediactl.Controller
 	taskbar taskbarState
+	// videoAwake 是视频窗播放期间阻止息屏的 Power.KeepAwake 释放函数。
+	// 只在界面线程改（经 mutex 保护测试里的并发调用）。
+	videoAwakeMu sync.Mutex
+	videoAwake   func()
+	// bgRun 是窗口隐藏但仍在后台播放时防止系统节流（macOS App Nap / Windows
+	// EcoQoS）的 KeepRunning 释放函数。
+	bgRunMu sync.Mutex
+	bgRun   func()
 
 	// 当前曲目的跳过分段
 	sponsor   []bilibili.SponsorSegment
@@ -1052,6 +1071,7 @@ func (c *controller) wirePlayer() {
 	// 所以统一丢到界面线程执行（可见时顺带请求一帧重绘），避免数据竞争。
 	c.mp.OnProgress(func(pos, dur float64) {
 		runOnUI(c.app, !c.app.Hidden(), func() {
+			c.syncBackgroundRun()
 			// 视频弹窗打开时进度由 video.OnState 回传；音频引擎虽然暂停，
 			// 它的 reportLoop 仍每 500ms 报一次旧位置，会把进度条拽回去，
 			// 与视频时间来回跳。这里直接跳过。
@@ -1232,6 +1252,8 @@ func (c *controller) quit() {
 	// 退出路径也不允许「关窗后状态还挂着播放中」：两个引擎都已经关了，
 	// 主窗状态跟着落地（OnClose 可能已经写过一次，这里幂等收尾）。
 	c.app.Playing = false
+	c.setVideoAwake(false)
+	c.setBackgroundRun(false)
 	mygo.App.Quit()
 }
 
@@ -3744,6 +3766,10 @@ func (c *controller) startCurrent() {
 			c.app.Dur = c.mp.Duration()
 			c.app.Status = ""
 			c.syncMediaTrack()
+			c.syncBackgroundRun()
+			if t := c.app.Track; t != nil && t.Title != "" {
+				c.app.Announce("正在播放：" + t.Title)
+			}
 			c.normalizeChapterEnds()
 			// 起播刚返回就断流（例如恢复瞬间网络尚未就绪 / 地址立即失效）：
 			// OnError 可能在 Buffering 还没清掉时到达而被忽略，这里补一次
@@ -3851,6 +3877,7 @@ func (c *controller) resumePlaylist() {
 }
 
 func (c *controller) togglePlay() {
+	defer c.syncBackgroundRun()
 	// 视频弹窗开着时，空格控制的是弹窗里的视频（音频引擎此刻是暂停的，
 	// 否则会双声）。
 	if c.app.VideoOpen {
@@ -4402,9 +4429,12 @@ func videoBusyFor(st video.State) view.PlayerBusy {
 // 暂停，它的 reportLoop 心跳在 OnProgress 里已被 VideoOpen 挡掉，不会覆盖。
 func (c *controller) applyVideoState(st video.State) {
 	if !c.app.VideoOpen {
+		c.setVideoAwake(false)
 		c.trackResume(st.Time)
 		return
 	}
+	// 视频在播放/缓冲时保持屏幕常亮；暂停或出错后不再拦着息屏。
+	c.setVideoAwake(!st.Paused && st.Err == "")
 	if st.Duration > 0 {
 		c.app.Dur = st.Duration
 	}
@@ -4445,6 +4475,9 @@ const videoPlayingSettle = 2 * time.Second
 func (c *controller) applyVideoClose(st video.State) {
 	a := c.app
 	a.VideoOpen = false
+	c.setVideoAwake(false)
+	c.setBackgroundRun(false)
+	defer c.syncBackgroundRun()
 	// 视频窗的忙态与音频的运行中等待都不是「离开视频窗」之后的持久状态；
 	// Playing 马上按引擎重读，Waiting 由下一次引擎心跳重新判定。
 	a.VideoBusy = view.PlayerIdle
@@ -4818,6 +4851,47 @@ func (c *controller) finishVideoOpen() {
 	c.app.VideoOpening = false
 }
 
+// setVideoAwake 在视频窗播放期间阻止显示器休眠（KeepAwake），暂停 / 出错 /
+// 关窗 / 退出时释放。真实窗口才调用 Power（无头测试没有运行中的 App）。
+func (c *controller) setVideoAwake(on bool) {
+	c.videoAwakeMu.Lock()
+	defer c.videoAwakeMu.Unlock()
+	if on {
+		if c.videoAwake == nil && c.app != nil && c.app.Win != nil {
+			c.videoAwake = powerKeepAwake("播放视频", true)
+		}
+		return
+	}
+	if c.videoAwake != nil {
+		c.videoAwake()
+		c.videoAwake = nil
+	}
+}
+
+// setBackgroundRun 在窗口不可见且仍在后台播放时申请 KeepRunning，避免系统
+// 把后台播放的应用降频 / App Nap；显示窗口、暂停、开视频窗或退出时释放。
+func (c *controller) setBackgroundRun(on bool) {
+	c.bgRunMu.Lock()
+	defer c.bgRunMu.Unlock()
+	if on {
+		if c.bgRun == nil && c.app != nil && c.app.Win != nil {
+			c.bgRun = powerKeepRunning("后台播放音频")
+		}
+		return
+	}
+	if c.bgRun != nil {
+		c.bgRun()
+		c.bgRun = nil
+	}
+}
+
+// syncBackgroundRun 按当前状态对齐 KeepRunning：只有主窗不可见、音频在播、
+// 且没有占着声音的视频窗时才持有。
+func (c *controller) syncBackgroundRun() {
+	on := c.app != nil && c.app.Playing && c.app.Hidden() && !c.app.VideoOpen
+	c.setBackgroundRun(on)
+}
+
 // videoOpened 把「视频窗已经开着」这段时间的状态钉住：音频引擎暂停，主窗
 // Playing 从引擎读回。
 //
@@ -4837,6 +4911,8 @@ func (c *controller) videoOpened() {
 		return
 	}
 	c.app.VideoOpen = true
+	c.setVideoAwake(true)
+	c.setBackgroundRun(false)
 	// 窗口已经开出来：「正在开」这一段结束，忙态交给 OnState 回传的
 	// VideoBusy（首帧之前先按空闲，避免没有依据的转圈）。
 	c.finishVideoOpen()
@@ -4864,6 +4940,7 @@ func (c *controller) restoreAudioAfterVideo(wasPlaying bool) {
 func (c *controller) closeVideo() {
 	c.vid.Close()
 	c.app.VideoOpen = false
+	c.setVideoAwake(false)
 	c.app.VideoBusy = view.PlayerIdle
 	c.app.Waiting = false
 	c.finishVideoOpen()

@@ -1,7 +1,9 @@
 package view
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -230,6 +232,14 @@ func hashSettings(s *PlayerSettings) uint64 {
 	h.f64(s.Volume)
 	h.f64(s.LastVolume)
 	h.b(s.Muted)
+	h.u64(hashSettingsNoVolume(s))
+	return h.h
+}
+
+// hashSettingsNoVolume 是去掉音量 / 静音后的设置：拖动音量滑杆期间设置岛
+// 不重建（滑杆由信号驱动重绘），等到松手那次重建再连同音量一起算。
+func hashSettingsNoVolume(s *PlayerSettings) uint64 {
+	h := newHasher()
 	h.f64(s.Speed)
 	h.b(s.EQ)
 	h.b(s.Sponsor)
@@ -237,6 +247,26 @@ func hashSettings(s *PlayerSettings) uint64 {
 	h.i(s.SponsorCount)
 	h.str(s.SponsorReason)
 	return h.h
+}
+
+// sliderHeldKey 报告指定 key 的滑块桥是否正被按住。
+func (a *App) sliderHeldKey(key string) bool {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	sb := a.sliders[key]
+	return sb != nil && sb.held.Peek()
+}
+
+// volumeDragHeld 报告主窗 / 迷你 / 视频共享的音量滑杆是否正被按住拖动。
+func (a *App) volumeDragHeld() bool {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	for _, k := range [...]string{"volume", "volume-main"} {
+		if sb := a.sliders[k]; sb != nil && sb.held.Peek() {
+			return true
+		}
+	}
+	return false
 }
 
 func hashModal(m *Modal) uint64 {
@@ -412,8 +442,8 @@ func mixSlider(h *hasher, sb *sliderBridge) {
 	h.b(sb.held.Peek())
 	h.b(sb.canceled.Peek())
 	h.b(sb.changed.Peek())
-	h.f32(sb.px.Peek())
-	h.b(sb.ptr)
+	// 指针位置（px）与 ptr 不参与 key：它们只驱动滑杆自己的重绘 / 取走标记
+	// 用的（悬停气泡、透明度吸附），每次移动都换 key 会把岛重建变成指针采样器。
 }
 
 func (a *App) hashSliders(h *hasher, keys ...string) {
@@ -516,11 +546,16 @@ func (a *App) homeLayoutKey(h *hasher, rt *shellRuntime) {
 }
 
 func (a *App) homeSearchKey(h *hasher, rt *shellRuntime) {
-	h.str(a.Query)
+	// 用户输入只改输入框信号（TextInputBase 自己跟随），不靠重建搜索岛；
+	// 只有应用侧外部写了 a.Query（与输入框当前值 / 上次落定值不一致）时才
+	// 换 key 让 searchField 把新值同步进输入框 —— 且同步完成后的 key 与
+	// 同步前一致（都是「无外部值」），避免多重建一帧。
 	if a.querySig != nil {
-		h.str(a.querySig.Get())
+		v := a.querySig.Peek()
+		if a.Query != v && a.Query != a.queryBound {
+			h.str(a.Query)
+		}
 	}
-	h.str(a.queryBound)
 	h.b(a.listLoadingFor(a.Drawer))
 	if a.Drawer == "" && a.drawerShown != "" {
 		h.b(a.listLoadingFor(a.drawerShown))
@@ -550,7 +585,9 @@ func (a *App) homeInfoKey(h *hasher, rt *shellRuntime) {
 	h.str(a.PlaylistAddTarget)
 	h.u64(hashPlaylistsSummary(a.Playlists))
 	h.i64(a.SeriesID)
-	h.str(a.Query)
+	// 主区工具条的「搜索结果」入口只按关键词空/非空禁用（见 contextDock），
+	// 不必为每个字重建整个信息岛。
+	h.b(strings.TrimSpace(a.Query) != "")
 	h.i64(a.CollabMid)
 	h.str(a.CollabFor)
 	h.b(a.CollabOpen)
@@ -590,22 +627,31 @@ func (a *App) playerBarKey(h *hasher, rt *shellRuntime) {
 }
 
 func (a *App) playerTimelineKey(h *hasher, rt *shellRuntime) {
+	dragSeek := a.sliderHeldKey(fmt.Sprintf("timeline:%p", &a.SeekValue))
 	h.f64(a.Dur)
 	h.b(a.SeekBusy)
-	h.f64(a.SeekValue)
-	hashTime(h, a.SeekStableAt)
-	h.b(a.wasHeld)
 	h.u64(hashChapters(a.Chapters))
 	h.u64(hashSegments(a.SponsorSegments))
-	a.hashSliders(h)
+	h.b(dragSeek)
+	if !dragSeek {
+		h.f64(a.SeekValue)
+		hashTime(h, a.SeekStableAt)
+		h.b(a.wasHeld)
+		a.hashSliders(h)
+	}
 }
 
 func (a *App) playerSettingsKey(h *hasher, rt *shellRuntime) {
-	h.u64(hashSettings(&a.PlayerSettings))
+	dragVol := a.volumeDragHeld()
+	if dragVol {
+		h.u64(hashSettingsNoVolume(&a.PlayerSettings))
+	} else {
+		h.u64(hashSettings(&a.PlayerSettings))
+	}
+	h.b(dragVol)
 	h.b(a.ShowSpeed)
 	h.b(a.ShowVolume)
 	h.b(a.volPopoverOpen)
-	h.b(a.wasVolHeld)
 	h.i(len(a.Queue))
 	h.i(a.Index)
 	if cur := a.Current(); cur != nil {
@@ -613,7 +659,6 @@ func (a *App) playerSettingsKey(h *hasher, rt *shellRuntime) {
 		h.str(cur.Title)
 	}
 	h.u64(hashPlaylistsSummary(a.Playlists))
-	a.hashSliders(h, "volume-main", "volume")
 }
 
 func scrollPos(sc *ui.ScrollState) (float32, float32) {
@@ -811,7 +856,6 @@ func (a *App) drawerChromeKey(h *hasher, rt *shellRuntime) {
 	h.b(a.LoggedIn)
 	h.b(a.HeatOn)
 	h.b(a.LyricsEnabled)
-	h.str(a.Query)
 	h.u64(hashInfoPtr(a.Info))
 	h.u64(hashInfoPtr(a.BrowseInfo))
 	h.u64(hashTrackPtr(a.Track))
@@ -913,7 +957,6 @@ func (a *App) drawerKey(h *hasher, rt *shellRuntime) {
 	h.b(a.LyricsEnabled)
 	h.str(a.PlayMode)
 	h.str(a.PlayingPlaylist)
-	h.str(a.Query)
 	h.u64(hashInfoPtr(a.Info))
 	h.u64(hashInfoPtr(a.BrowseInfo))
 	h.u64(hashTrackPtr(a.Track))
@@ -1091,7 +1134,13 @@ func (a *App) miniKey(h *hasher, rt *shellRuntime) {
 	h.str(a.PlaylistTab)
 	h.u64(hashChapters(a.Chapters))
 	h.u64(hashSegments(a.SponsorSegments))
-	h.u64(hashSettings(&a.PlayerSettings))
+	dragVol := a.volumeDragHeld()
+	if dragVol {
+		h.u64(hashSettingsNoVolume(&a.PlayerSettings))
+	} else {
+		h.u64(hashSettings(&a.PlayerSettings))
+	}
+	h.b(dragVol)
 	h.f64(a.Dur)
 	h.b(a.Playing)
 	h.b(a.Buffering)
@@ -1100,18 +1149,23 @@ func (a *App) miniKey(h *hasher, rt *shellRuntime) {
 	h.b(a.VideoOpen)
 	h.b(a.VideoOpening)
 	h.b(a.SeekBusy)
-	h.f64(a.SeekValue)
-	hashTime(h, a.SeekStableAt)
+	dragSeek := a.sliderHeldKey("seek-mini")
+	h.b(dragSeek)
+	if !dragSeek {
+		h.f64(a.SeekValue)
+		hashTime(h, a.SeekStableAt)
+		h.b(a.wasHeld)
+	}
 	h.b(a.ShowVolume)
 	h.b(a.volPopoverOpen)
-	h.b(a.wasHeld)
-	h.b(a.wasVolHeld)
 	h.str(a.PlayingPlaylist)
 	h.b(a.RadioOn)
 	h.b(a.Pinned)
 	h.b(a.WindowControlPending)
 	h.b(a.Hidden())
-	a.hashSliders(h, "seek-mini", "volume-main", "volume")
+	if !dragSeek {
+		a.hashSliders(h, "seek-mini")
+	}
 	url := a.coverURL()
 	h.str(url)
 	h.b(imageReady(a, url, imagecache.WidthPlayer))

@@ -170,7 +170,8 @@ func (a *App) partsHeader() {
 	if a.partSearchFocus != nil && a.partSearchFocus.Peek() {
 		focused = true
 	}
-	paint := partSearchPaintFor(elHovered(box, "drawer.go:2604"), focused)
+	hov := app10().softHover(box, "drawer.go:2604")
+	paint := partSearchPaintFor(hov.Peek(), focused)
 	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
 	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
 	// 抬起全部走 200ms 曲线过渡，走 style.Dynamic 跟持久动画值——只重绘不重建。
@@ -210,10 +211,42 @@ func (a *App) partsHeader() {
 	}))
 	iconAnim := partSearchIconLive(icon, "ps-icon", paint.Icon)
 	icon.Style(style.TextColor(func() style.Color { return a.Theme.text(iconAnim.Get()) }))
+	// 悬停只更新持久动画目标，不重建抽屉正文岛；聚焦仍由 FocusWithin /
+	// partSearchFocus 进 key 触发语义重建。
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		p := partSearchPaintFor(on, focused)
+		partSearchFadeLive(box, "ps-bg", p.BG, partSearchAnim)
+		partSearchFadeLive(box, "ps-border", p.Border, partSearchAnim)
+		partSearchShadowLive(box, "ps-inset-top", shadowSpec{0, 1, 2, 0, p.InsetTop}, partSearchAnim)
+		partSearchShadowLive(box, "ps-inset-bot", shadowSpec{0, -0.5, 0, 0, p.InsetBottom}, partSearchAnim)
+		liftLG2, liftSM2 := shadowSpec{}, shadowSpec{}
+		if p.Lift {
+			liftLG2 = shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)}
+			liftSM2 = shadowSpec{0, 1, 4, 0, shadowInk.Alpha(0.03)}
+		}
+		partSearchShadowLive(box, "ps-lift-lg", liftLG2, partSearchAnim)
+		partSearchShadowLive(box, "ps-lift-sm", liftSM2, partSearchAnim)
+		ring2 := shadowSpec{}
+		if p.Ring.A > 0 {
+			ring2 = shadowSpec{0, 0, 0, 2, p.Ring}
+		}
+		partSearchShadowLive(box, "ps-ring", ring2, partSearchAnim)
+		partSearchRimLive(box, p.Rim, partSearchAnim)
+		partSearchIconLive(icon, "ps-icon", p.Icon)
+	})
 	// ::after 的聚光描边做 0.2s 不透明度过渡（常态 .5、聚焦 1），再叠上
 	// ::before 的光泽。
 	if a.Theme.Mode == "dark" {
-		box = a.Theme.darkControl(box, box.FocusWithin(), elHovered(box, "drawer.go:2639"))
+		active := box.FocusWithin()
+		baseFill, baseBorder := a.Theme.Glass, a.Theme.GlassBorder
+		hoverBG := a.Theme.GlassHover
+		if active {
+			baseFill, baseBorder = a.Theme.surface(style.Transparent, "#1b4058", .48), a.Theme.Blue.Alpha(.6)
+			hoverBG = baseFill
+		}
+		box.Style(style.Background(baseFill), style.BorderWidth(1), style.BorderColor(baseBorder),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: a.Theme.Highlight, Inset: true}),
+			style.Hover(style.Background(hoverBG)), style.Pressed(style.Background(a.Theme.GlassActive)))
 	} else {
 		box = partSearchGlassLive(box, partSearchRimLive(box, paint.Rim, partSearchAnim))
 	}
@@ -606,7 +639,7 @@ func (a *App) partCard(index int, p Part) {
 			// 压在封面上：纯黑半透明填充、无边框（bg-black/30 + border-0）。
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			add.Style(style.Background(partAddFill(elHovered(add, "drawer.go:2973"))))
+			add.Style(style.Background(partAddFill(false)), style.Hover(style.Background(partAddFill(true))))
 			add.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.Theme.text(partAddInk(inList))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(pick(inList, iconCheck, iconAdd)).

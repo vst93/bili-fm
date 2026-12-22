@@ -155,9 +155,9 @@ func navPressRender(t *testing.T, label string, press bool) (*image.RGBA, ui.Rec
 func TestNavPressShadowWired(t *testing.T) {
 	freezeNavIconFades(t)
 	on, rect := navPressRender(t, "浏览器打开", true)
-	saved := navPressShadow
-	navPressShadow = func(b ui.Element) ui.Element { return b }
-	defer func() { navPressShadow = saved }()
+	saved := navPressLive
+	navPressLive = func(t Theme) s.Attr { return s.Of() }
+	defer func() { navPressLive = saved }()
 	off, _ := navPressRender(t, "浏览器打开", true)
 
 	diff, total := diffInRect(on, off, rect)
@@ -171,9 +171,9 @@ func TestNavPressShadowWired(t *testing.T) {
 func TestTopToolPressShadowWired(t *testing.T) {
 	freezeNavIconFades(t)
 	on, rect := navPressRender(t, "动态", true)
-	saved := navPressShadow
-	navPressShadow = func(b ui.Element) ui.Element { return b }
-	defer func() { navPressShadow = saved }()
+	saved := topToolPressLive
+	topToolPressLive = func() s.Attr { return s.Of() }
+	defer func() { topToolPressLive = saved }()
 	off, _ := navPressRender(t, "动态", true)
 
 	diff, total := diffInRect(on, off, rect)

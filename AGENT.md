@@ -517,6 +517,180 @@
 换桩全局绘制函数后要 `a.shellForceRebuild()` 再 `tt.Frame()`，保留式视图
 不会无缘无故重建。
 
+## mygo 1.0 特性落地（2026-12-22 起）
+
+- **系统播报**：`App.Announce(text)`（`bridge10.go`）把文字投到主窗 Context 的
+  `ui.Context.Announce`，可从任意 goroutine 调（无窗口上下文时静默）；起播成功后
+  `main.go` 播报「正在播放：<标题>」。Toast 自带播报，不用重复调。
+- **后台播放防节流**：控制器 `bgRun` 持有 `mygo.Power.KeepRunning("后台播放音频")`
+  （`setBackgroundRun` / `syncBackgroundRun`，测试可换 `powerKeepRunning`）。
+  主窗不可见、音频在播、无视频窗时持有；显示窗口 / 暂停 / 开视频窗 / 退出时
+  释放。进度心跳、`togglePlay` 起播收尾与视频窗开合都会对齐一次。回归
+  `TestBackgroundKeepRunningLifetime`。
+- **视频播放防息屏**：控制器 `videoAwake` 持有 `mygo.Power.KeepAwake("播放视频",
+  true)`（`setVideoAwake`，经 `powerKeepAwake` 可在测试换桩）。`videoOpened`
+  申请；`applyVideoState` 在暂停 / 出错时释放、恢复播放时重新申请；
+  `applyVideoClose` / `closeVideo` / `quit` 兜底释放。无窗口（`Win == nil`）不调用。
+- **悬停优先用引擎状态 `s.Hover(...)`**：只改底色的悬停（重试按钮、字幕行、
+  「查看更多回复」、外观关闭键、桌面字幕设置键 / 色块、选集添加键）直接写进
+  `Style`，不再 `elHovered` + 岛重建；`elHovered` 只留给需要和其它状态 / 动画
+  组合的复杂场景（卡片迟滞、custom paint）。改悬停后 `TestFind` 语义别顺手加
+  `RowLabel` 到会被测试当元素的文本上（行标签会抢 `Find` 命中）。
+- **工作预算断言**：保留式优化的回归测试用 `tt.Stats()`（例如进度心跳后
+  `Made` 不增长）和 `shellTestBuilds()` 一起钉住。
+- **抽屉卡片悬停（整岛重建消除）**：`cardHoverSigs` 每卡持久静默信号；
+  `refreshCardHoverIntent` / `cardHovered` 只切信号不 bump 正文岛，卡片材质由
+  `Dynamic` + `Watch` 更新 kAnim/k 插值、持久 Pose 提升/按压缩放与页脚洗色；
+  光晕层 `cardGlowLayer` 改读 hover/pressed 信号重绘，指针跟踪改
+  `attachPointerPassive`（不上报 `notifyPointerChanged`）；迟滞几何/滚动冻结
+  语义不变。处理前：旧回归 `TestCardHoverRebuildsDrawerOnlyOnEnterLeave` 明确
+  断言卡进入/离开各重建正文岛 1 次（往返 2 次）；处理后：
+  `TestCardHoverDoesNotRebuildDrawer` 与 `TestCardHoverDoesNotRebuildBody`
+  断言进入/卡内移动/离开均为 0（降幅 100%），
+  `TestDrawerCardHoverTransition`、`TestCardGlow*`、`TestScrollHoldFreezesCardHover`
+  等视觉/动画回归通过。
+- **抽屉卡片按下态**：`renderCard` 按下改 `softPressed` 信号 + `Dynamic` 整组
+  按下材质/在播态/悬停插值 + 持久 Pose 动画；`cardSurface` 的按下径向光晕
+  改读信号重绘。卡片光晕指针跟踪改 `attachPointerPassive`（不挂 `OnPress`），
+  避免按下/松开经 `notifyPointerChanged` 重建正文岛（歌词拖动仍用原
+  `attachPointer`）。回归 `TestCardPressDoesNotRebuildBody`；`TestCardPressRendered`
+  等既有像素/材质回归通过。
+- **task-1 列表常驻化评估（未落地，排除）**：复核发现当前保留式岛内
+  `ui.List` 已跨帧常驻（静止/滚动帧不重建正文岛，见
+  `TestCardHoverRebuildsDrawerOnlyOnEnterLeave` / `wheelglide_test`），前提
+  「每帧重建 List」不成立；2.0 迁移桥的 `ReparentTo` 明确禁止跨 `Show`/
+  `Dynamic`/`For` 边界移动，且 List 等自排容器只能整体移动，无法把列表从旧
+  正文岛复挂到新岛；把 EndReached/FollowEnd/Reorder 改用内置 API 不能带来
+  ≥50% 可测收益且会改变现有滚动锁/闩锁/拖拽交互。稳态抽屉滚帧基准
+  `BenchmarkDrawerFrameAllocs`：303µs/op、23.2KB/op、170 allocs/op。
+  按目标约束记录为硬性排除项，不落地。
+- **计时测试稳健性**：`TestPlayerRimPathConicCost` 改为三种画法 7 轮交错
+  取最小值，降低 `go test ./...` 包并行负载下的调度/GC 抖动（连续 3 次单独
+  通过，`./check.sh` 全绿）。
+- **播放列表行**：`playlistRow` 悬停/按下/拖动状态改静默信号 + `Dynamic`；
+  悬停目标用 `ctx.After(1ms)` 在下一帧启动以保持既有 160ms 首帧时序；删除键淡入
+  与按压缩放改用持久动画目标。回归 `TestPlaylistRowHoverDoesNotRebuildBody`
+  与既有 `TestPlaylistRowHoverTransition` / `TestPlaylistDeleteFadesIn` /
+  `TestPlaylistRowDimsWhileDragging` 全过。
+- **登录关闭键**：静默 hover/press + `Dynamic` 三态底色/描边/阴影 + 持久按压缩放；
+  回归 `TestLoginCloseHoverDoesNotRebuildModal`（模态岛构建增量 0）。
+- **首页 top-tool 族**：`topToolSignals` 静默 hover/press；搜索提交与分区入口的
+  底色/透明度/图标色用 `Watch` 更新持久动画目标，`topToolPose` 用持久 Pose
+  动画，`topToolLighting` 的高光/聚光/内压阴影动态绘制。回归
+  `TestTopToolsHoverDoesNotRebuildSearchIsland`（搜索岛构建增量 0）。
+- **内容操作 nav 族**：点赞/投币/收藏 statButton、contentIconButton、顺着听、
+  工具条 iconButton 改静默信号 + `navIconBgUpdate`/动态高光内压（`navLiveShadowAttr`）；
+  `navIconPose` 改持久 Pose 动画目标（保留既有位移/禁用回归）。
+- **合作 UP 主选择键 / UP 头像**：选择键底色/透明度/高光/墨色静默化；头像阴影
+  `Dynamic` + 缩放持久动画目标。回归 `TestHomeInfoHoverDoesNotRebuildIsland`
+  （信息岛悬停构建增量 0）。
+- **标题栏 hover-to-reveal**：主窗 `titleBar` 与迷你窗标题栏用 `softHover`
+  + `titleBarRevealLayer` / `Watch` 更新 `tb-edge`、`tb-wash`、`tb-brand`、
+  `tb-child`、`tb-wc` 的持久 opacity 目标；回归
+  `TestTitleBarRevealHoverDoesNotRebuildIslands`（标题栏/迷你岛构建增量 0）。
+- **标题栏按钮族**：`titleBarSignals` 统一静默 hover/press；`titleBarBtnHighlight`
+  改为信号驱动 `::after` 淡入/置顶内高光，`titleBarBtnHighlightFadeLive` /
+  `titleBarBtnFadeLive` 可在 reduceMotion 下 Jump；新增 `titleBarBtnLightLive`
+  动态重绘聚光、`pressScale` 改引擎 `Pressed` + Pose 过渡。覆盖设置键、迷你入口、
+  隐身开关、主窗/迷你窗窗口控制键、迷你窗置顶/还原键。回归
+  `TestTitleBarButtonsHoverDoesNotRebuildIslands`（主窗标题栏岛/迷你岛构建增量 0）。
+- **播放栏共享控件族**：主窗/视频窗 `playerToolSurface`、`playerPlaySurface`
+  改接收静默 hover/press 信号，`Dynamic` 按当前状态输出底色/描边/阴影，`Watch`
+  更新 140ms 墨色/底色动画目标；`playerPressPose` 改引擎 `Pressed` + Pose
+  过渡；`playerRimLive` 用 `Draw` + `Effect` 跟随悬停光泽；迷你窗播放/下一集/
+  音量、倍速弹层档位、深色静音键同步去 `elHovered/elPressed`。回归
+  `TestPlayerControlsHoverDoesNotRebuildIslands`、
+  `TestMiniControlsHoverDoesNotRebuildMini`（悬停构建增量 0，原每次悬停重建 1 次）。
+- **抽屉 Tab / 收藏夹 Tab 文字色**：`tab/folderTab` 复用 `headerTab` 同一
+  静默 hover 信号，`Watch` 更新 `tab-ink` 动画目标；回归
+  `TestDrawerTabHoverDoesNotRebuildDrawer`（悬停抽屉 chrome/body 岛增量 0）。
+- **稍后再看移除键**：悬停底色/图标用 `Dynamic` 跟随静默信号，缩放交引擎
+  `Hover` + Pose 过渡；`TestWatchLaterRemoveHoverDoesNotRebuildBody` 验证卡片
+  已悬停后移到移除键不再新增正文岛重建（增量 0）。
+- **主区封面岛**：封面/唱片阴影用 `softHover` + `coverShadowUpdate` 更新持久
+  动画目标，`coverToggle`/`appearanceButton` 底色 `Watch` 更新、图标 `Dynamic`，
+  右下开关组显隐随 shell 悬停信号更新 opacity 目标；回归
+  `TestCoverHoverDoesNotRebuildCoverIsland`（`islandHomeCover` 构建增量 0）。
+- **表头动作键/Tab 族**：`headerStateSignals` 用 `softHover` + `softPressed`
+  静默信号，`headerPaintInto` 的 `Watch` 只更新颜色/投影/按压缩放持久动画目标。
+  回归 `TestHeaderActionHoverDoesNotRebuildDrawer`（悬停抽屉岛构建增量 0；
+  改造前每次悬停重建 1 次 -> 降幅 100%）。
+- **弹幕分组悬停**：`danmakuGroupRow` 用 `softHover` 驱动分隔线/胶囊底色与描边
+  动画目标，胶囊内影/投影用 `Dynamic` 当帧跟随；回归
+  `TestDanmakuGroupHoverDoesNotRebuildBody`（悬停正文岛构建增量 0）。
+- **收藏夹滚动键悬停**：材质走表头族静默信号，图标墨色用 `Dynamic` 跟随
+  静默 hover；回归 `TestCollectScrollHoverDoesNotRebuildDrawer`（抽屉 chrome/
+  body 岛构建增量 0）。
+- **选集搜索框悬停不重建正文**：`partsHeader` 搜索框用 `softHover` + `Watch`
+  更新 `partSearchFadeLive` / `partSearchShadowLive` / `partSearchRimLive` /
+  `partSearchIconLive` 的持久动画目标（深色走引擎 `Hover`/`Pressed`）；聚焦
+  仍走 `partSearchFocus` 进 key 重建。回归
+  `TestPartsSearchHoverDoesNotRebuildBody`（悬停时正文岛构建数 0 增量）。
+- **设置菜单 / 视频设置面板 / 播放列表小键悬挂**：`settingsItemStateAttrs(t)`
+  统一设置菜单条目与开关行的 `Hover` / `Pressed` + 100ms Pose（.97 缩放）；
+  视频设置开关行与档位按钮、播放列表删除键改用 `Hover`/`Pressed` 底色。
+- **评论卡片 softHover key 按评论唯一**（用户+发送时间+内容），避免多行共用
+  同一悬停信号。
+- **评论卡片悬停不重建正文**：`App.softHover(el,key)`（'q' 类静默信号，不
+  `notifyInteractionChanged`）+ `ui.Watch` 更新 `drawerFadeColorLive` 的持久
+  颜色目标，阴影用 `style.Dynamic` 跟随；减少动态效果时退回 `style.Hover`。
+  回归仍走 `TestReplyRowTransitionWired`。
+- **其余通用悬停/手感转换**：章节行悬停改 `s.Hover`；通用 `pressPoseScale`
+  改引擎 `Hover` / `Pressed` + `ui.Animate(120ms Pose)`（Hover 上浮 1px、Pressed
+  完整 Pose 覆盖缩放 .94）；对话框内 `dialogLink` 改 `Hover`/`FocusVisible`
+  状态（文字色继承父元素）。均不再走 elHovered/elPressed 重建。
+- **合作 UP 主 / 播放列表选择器条目**：`collabItemChrome(t)` 统一提供引擎
+  `Hover` / `Pressed` / `ui.Animate(Pose)` 样式（悬停玻璃底+内高光、按下
+  GlassActive+内压阴影+.98 收缩）；条目 `Group()`，文字用 `GroupHover` 转蓝。
+  合作 UP 主条目、播放列表选择器行与「新建列表」共用，不再 `elHovered` /
+  `elPressed` 重建弹层所在岛。
+- **字幕窗 / 对话框按钮悬停清理**：字幕窗关闭键与设置键、模态框主/次按钮、
+  导入导出弹窗主/次按钮都改引擎 `Hover`/`Pressed` 状态（弹窗次按钮文字用
+  `Group()` + `GroupHover` 跟悬停墨色），悬停不再重建对应岛。
+- **其余悬停清理**：合集胶囊 `seriesChip`、清晰度菜单档位、导入导出弹窗的
+  tab / 拖放区 / 复选行 / 小按钮、播放列表选择器重命名 / 删除键都改用
+  `s.Hover` / `s.Pressed`，悬停不再重建对应岛。
+- **迷你窗进度条拖动不重建迷你岛**：`miniProgress` 同样挂 `OnChange` 写
+  `a.SeekValue`、`OnPress` 唤醒、Draw 动态读 `sb.held/changed/sig`、Effect
+  重绘；`miniKey` 在 `sliderHeldKey("seek-mini")` 期间跳过 SeekValue /
+  SeekStableAt / wasHeld / 该滑杆状态。回归
+  `TestMiniProgressDragDoesNotRebuildMiniIsland`。
+- **搜索抽屉标题绑定 querySig**：抽屉表头标题改成 `ui.Text(func() string { _ =
+  querySig.Get(); return searchDrawerTitle(a.Query) })`，`drawerChromeKey` /
+  `drawerKey` 不再哈希 `Query`；搜索框 `OnChange` 只在空/非空翻转时
+  `requestRebuild()`。打开搜索抽屉时改关键词不再重建外壳/正文。回归
+  `TestSearchDrawerTitleReactiveWithoutRebuild`。
+- **滑块悬停只重绘**：`sliderBridge` 新增持久 `hover` 信号（`OnHover` 写入），
+  进度 / 音量 / 迷你滑杆的 Draw 与 `Effect` 直接读它；`seekBubble` 的淡入淡出
+  改由 `ui.Watch(hover.Get() && dur>0)` 驱动，标签常驻动态跟随指针。`mixSlider`
+  不再把 `px` / `ptr` 混进岛 key（否则指针移动逐次换 key）；滑杆悬停与指针移动
+  不再重建设置岛 / 时间线岛 / 迷你岛。回归
+  `TestProgressDragDoesNotRebuildTimelineIsland`（含悬停断言）。
+- **进度条拖动不重建时间线岛**：`playerTimeline` 的滑杆挂 `OnChange` 立即
+  把用户值写进绑定 `*b.Value`（主窗即 `App.SeekValue`），并按 / 松手经
+  `OnPress` Post 一次唤醒；`ui.Effect(sb.sig/held → Repaint)`，Draw 里动态读
+  `sb.held/changed/sig` 算填充比例。`playerTimelineKey` 在
+  `sliderHeldKey("timeline:<&a.SeekValue>")` 期间不哈希 SeekValue / wasHeld /
+  SeekStableAt / 滑杆状态（只留 Dur / SeekBusy / 章节 / 跳段），按下 / 松手
+  各因 `dragSeek` 翻面重建（按下同时获得焦点时最多两次）。回归
+  `TestProgressDragDoesNotRebuildTimelineIsland`。
+- **音量拖动不重建设置岛**：主窗 / 迷你 / 视频共用的音量滑杆挂 `OnChange`
+  立即写回 `PlayerSettings`（迷你窗另调 `Act.SetVolume`），并加
+  `ui.Effect(sb.sig.Get(); sb.held.Get(); sl.Repaint())` 与 Draw 里读 `sb.held.Peek()`；
+  `playerSettingsKey` / `miniKey` 在 `volumeDragHeld()` 为真时改用
+  `hashSettingsNoVolume` 且不哈希音量滑杆，按住 / 松开各因 `dragVol` 翻面重建
+  一次，值变化不再重建整个设置岛。回归 `TestVolumeDragDoesNotRebuildSettingsIsland`。
+- **搜索药丸 / 头像悬停走引擎状态**：药丸两态投影用 `style.Hover(s.Shadow(...))`
+  （`applyShadowsHover`），头像蓝调投影用 `s.Hover`、上浮用
+  `ui.Animate(&ui.Transition{Pose:true}) + s.Hover(s.Y(-1))`：悬停只重绘 / 推过渡
+  轨道，不重建搜索岛。回归 `TestAvatarHoverDoesNotRebuildSearchIsland`。
+- **主搜索框打字不重建岛**：`searchField` 的 `TextInputBase(a.querySig)` 挂
+  `OnChange`，用户输入只把值写回 `a.Query` / `queryBound`；`homeSearchKey`
+  不再哈希输入值，只在应用侧外部写 `a.Query`（与 `querySig`/`queryBound` 不
+  一致）时换 key，`homeInfoKey` 只按关键词空/非空（工具条「搜索结果」入口
+  禁用态）。只有空/非空翻转或搜索抽屉开着时才 `requestRebuild()`。回归
+  `TestHomeSearchTypingDoesNotRebuildIslands`。
+
 ## mygo 1.0 组件化 / 迁移桥约定（2026-12 沉淀）
 
 1.0 是保留式信号引擎；本应用状态仍大量存在 `App` 的普通字段里，所以主窗 /

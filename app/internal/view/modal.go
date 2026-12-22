@@ -217,23 +217,57 @@ func (a *App) modalLogin(m *Modal, t Theme) {
 	// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Absolute is an attribute now: put s.Position(s.Absolute) in the element's Style, given a signal or a function of the state
 	close.Style(style.Position(style.Absolute), style.Right(loginCloseInset), style.Top(loginCloseInset))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	p := loginClosePaintFor(elHovered(close, "modal.go:222"), elPressed(close, "modal.go:222"))
-	if t.Mode == "dark" {
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		p.BG, p.Border = pick(elHovered(close, "modal.go:225"), t.GlassHover, t.Glass), t.GlassBorder
-		p.Inset = nil
+	ap := app10()
+	hov := ap.softHover(close, "modal.go:222")
+	prs := ap.softPressed(close, "modal.go:222")
+	paintFor := func(h, p bool) loginClosePaint {
+		q := loginClosePaintFor(h, p)
+		if t.Mode == "dark" {
+			q.BG, q.Border = pick(h, t.GlassHover, t.Glass), t.GlassBorder
+			q.Inset = nil
+		}
+		return q
 	}
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	close.Style(style.Background(p.BG), style.BorderWidth(1), style.BorderColor(p.Border))
-	for _, s := range p.Inset {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		close.Style(style.Shadow(style.BoxShadow{X: s.X, Y: s.Y, Blur: s.Blur, Spread: s.Spread, Color: s.C, Inset: true}))
+	close.Style(style.Dynamic(func() style.Attr {
+		q := paintFor(hov.Get(), prs.Get())
+		attrs := []style.Attr{
+			style.Background(q.BG),
+			style.BorderWidth(1),
+			style.BorderColor(q.Border),
+		}
+		for _, sh := range q.Inset {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: sh.X, Y: sh.Y, Blur: sh.Blur, Spread: sh.Spread, Color: sh.C, Inset: true}))
+		}
+		if len(q.Outer) > 0 {
+			bs := boxShadows(q.Outer)
+			attrs = append(attrs, style.Shadow(bs[0], bs[1:]...))
+		}
+		return style.Of(attrs...)
+	}))
+	p0 := paintFor(hov.Peek(), prs.Peek())
+	scT := p0.Scale
+	sc := ap.elPoseAnim(close, "modal-close", "|scale", scT, ui.Snappy)
+	if reduceMotion() {
+		sc.Jump(scT)
 	}
-	applyShadows(close, p.Outer)
-	animatePose(close, "modal-close", style.Transform{Scale: p.Scale}, ui.Snappy)
+	close.Style(style.Dynamic(func() style.Attr {
+		v := sc.Get()
+		if v == 1 {
+			return style.Of()
+		}
+		return style.Pose(style.Transform{Scale: v})
+	}))
+	ui.Watch(func() bool { return prs.Get() }, func(on, _ bool) {
+		target := float32(1)
+		if on {
+			target = loginClosePaintFor(hov.Peek(), true).Scale
+		}
+		if reduceMotion() {
+			ap.elPoseAnim(close, "modal-close", "|scale", target, ui.Snappy).Jump(target)
+		} else {
+			ap.elPoseAnim(close, "modal-close", "|scale", target, ui.Snappy)
+		}
+	})
 	close.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#475569"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(iconCloseSmall).Style(style.Width(loginCloseIconSize), style.Height(loginCloseIconSize), style.TextColor(a.Theme.text(style.Hex("#475569"))))
@@ -453,39 +487,40 @@ func dialogSpinnerArc(ph float64) (start, end float32, wrap bool) {
 func (a *App) modalButton(btn ModalButton, fn func()) {
 	label := btn.Label
 	b := ui.ButtonBase().Key("modal-"+label).Style(style.Height(34), style.Padding(0, 22), style.Radius(10), style.Align(style.Center), style.Justify(style.Center)).Label(label)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := elHovered(b, "modal.go:454")
+	b.Group()
 	if btn.Primary {
-		// 原版主按钮是纯 135° 蓝渐变（没有任何 backdrop-filter）——用渐变填充
-		// 既贴合原版，也少一层 backdrop（这里不需要玻璃）。
-		from, to := dialogPrimaryStops(hovered)
-		shY, shBlur, shInk := float32(4), float32(12), float32(0.22)
-		if hovered {
-			shY, shBlur, shInk = 6, 18, 0.30
-		}
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
-		b.Style(ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 135}), style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.40), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: shY, Blur: shBlur, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(shInk)}))
+		// 原版主按钮是纯 135° 蓝渐变；两态渐变/外投影交给引擎悬停态。
+		fromRest, toRest := dialogPrimaryStops(false)
+		fromHover, toHover := dialogPrimaryStops(true)
+		b.Style(ui.GradientFill(ui.LinearGradient{From: fromRest, To: toRest, Angle: 135}), style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)),
+			style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.22)}),
+			style.Hover(ui.GradientFill(ui.LinearGradient{From: fromHover, To: toHover, Angle: 135}),
+				style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.30)})))
 	} else {
-		st := dialogSecondaryStyleFor(hovered)
+		st := dialogSecondaryStyleFor(false)
+		hov := dialogSecondaryStyleFor(true)
+		baseFill, baseBorder, hoverFill, hoverBorder := st.Fill, st.Border, hov.Fill, hov.Border
 		if a.Theme.Mode == "dark" {
-			st.Fill, st.Border = pick(hovered, a.Theme.GlassHover, a.Theme.Glass), a.Theme.GlassBorder
+			baseFill, baseBorder = a.Theme.Glass, a.Theme.GlassBorder
+			hoverFill, hoverBorder = a.Theme.GlassHover, a.Theme.GlassBorder
 		}
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(st.Fill), style.BorderWidth(1), style.BorderColor(st.Border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.55), Inset: true}))
-		if st.Shadow.A > 0 {
-			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-			b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: st.Shadow}))
-		}
+		b.Style(style.Background(baseFill), style.BorderWidth(1), style.BorderColor(baseBorder),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.55), Inset: true}),
+			style.Hover(style.Background(hoverFill), style.BorderColor(hoverBorder),
+				style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: hov.Shadow})))
 	}
 	pressPose(b)
+	secInk := dialogSecondaryStyleFor(false).Ink
+	secHoverInk := dialogSecondaryStyleFor(true).Ink
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(btn.Primary, style.Hex("#ffffff"), dialogSecondaryStyleFor(hovered).Ink))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(pick(btn.Primary, style.Hex("#ffffff"), dialogSecondaryStyleFor(hovered).Ink))))
+		ink := style.Hex("#ffffff")
+		if !btn.Primary {
+			ink = a.Theme.text(secInk)
+		}
+		txt := ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(ink))
+		if !btn.Primary {
+			txt.Style(style.GroupHover(style.TextColor(a.Theme.text(secHoverInk))))
+		}
 	})
 	b.OnClick(func() {
 		fn()
@@ -604,15 +639,14 @@ func (a *App) dialogLink(label, url string) {
 	if url == "" {
 		return
 	}
-	link := ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer), style.BorderWidth(0, 0, 1, 0)).Focusable()
-	// 悬停或键盘聚焦（:focus-visible）都算激活态，给键盘用户同样的提示。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	active := elHovered(link, "modal.go:611") || link.FocusVisible()
-	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	link.Style(style.BorderColor(dialogLinkEdge(active)))
+	restInk := a.Theme.text(dialogLinkInk(false))
+	hotInk := a.Theme.text(dialogLinkInk(true))
+	link := ui.Row().Style(style.Align(style.Center), style.Cursor(style.CursorPointer), style.BorderWidth(0, 0, 1, 0),
+		style.BorderColor(dialogLinkEdge(false)), style.TextColor(restInk),
+		style.Hover(style.BorderColor(dialogLinkEdge(true)), style.TextColor(hotInk)),
+		style.FocusVisible(style.BorderColor(dialogLinkEdge(true)), style.TextColor(hotInk))).Focusable()
 	link.Children(func() {
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(dialogLinkInk(active))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(label).Style(style.FontSize(13.5), style.TextColor(a.Theme.text(dialogLinkInk(active))))
+		ui.Text(label).Style(style.FontSize(13.5))
 	})
 	link.OnClick(func() { c.OpenURL(url) })
 }

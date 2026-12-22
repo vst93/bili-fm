@@ -646,33 +646,43 @@ func TestPlayerRimPathConicCost(t *testing.T) {
 		t.Skip("计时测试跳过 -short")
 	}
 	for _, size := range []struct{ w, h int }{{1200, 800}, {2560, 1400}} {
-		bench := func(paint func(*ui.Painter, ui.Rect)) time.Duration {
-			best := time.Duration(1 << 62)
-			for i := 0; i < 3; i++ {
-				// 每帧换 0.25px 偏移 ⇒ 掩码 key 变、缓存不命中（动画时的最坏情况）。
-				off := float32(i) * 0.25
+		type paintCase struct {
+			name  string
+			paint func(*ui.Painter, ui.Rect)
+		}
+		cases := []paintCase{
+			{"none", nil},
+			{"parts", func(p *ui.Painter, r ui.Rect) { paintPlayerRimDirectional(p, r, 18, 1) }},
+			{"ring", func(p *ui.Painter, r ui.Rect) { paintPlayerRimConic(p, r, 18, 1) }},
+		}
+		best := make([]time.Duration, len(cases))
+		for i := range best {
+			best[i] = time.Duration(1 << 62)
+		}
+		// 交错跑多轮取每种画法的最小值：go test ./... 会并行跑多个包，
+		// 分开串行计时的三者会被调度/GC 噪声拉开，再多轮交错可显著降低误报。
+		const rounds = 7
+		for round := 0; round < rounds; round++ {
+			for ci, tc := range cases {
+				// 每轮换 0.25px 偏移 ⇒ 掩码 key 变、缓存不命中（动画时的最坏情况）。
+				off := float32(round)*0.25 + float32(ci)*0.07
 				start := time.Now()
 				ui.Render(func() {
 					c := ui.Current()
 					c.Root().Style(style.Background(style.RGB(0, 0, 0)))
-					// TODO(mygo 1.0): .Width(float32(size.w) + off) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Height(float32(size.h)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(style.Width(float32(size.w)+off), style.Height(float32(size.h)), style.Background(style.RGB(0, 0, 0))).
 						Draw(func(p *ui.Painter, r ui.Rect) {
-							if paint != nil {
-								paint(p, r)
+							if tc.paint != nil {
+								tc.paint(p, r)
 							}
 						})
 				}, size.w, size.h, 1)
-				if d := time.Since(start); d < best {
-					best = d
+				if d := time.Since(start); d < best[ci] {
+					best[ci] = d
 				}
 			}
-			return best
 		}
-		none := bench(nil)
-		parts := bench(func(p *ui.Painter, r ui.Rect) { paintPlayerRimDirectional(p, r, 18, 1) })
-		ring := bench(func(p *ui.Painter, r ui.Rect) { paintPlayerRimConic(p, r, 18, 1) })
+		none, parts, ring := best[0], best[1], best[2]
 		t.Logf("%d×%d 整帧：none=%v 拆块=%v(-%v) 整幅环=%v(-%v)",
 			size.w, size.h, none, parts, parts-none, ring, ring-none)
 		if parts >= ring {

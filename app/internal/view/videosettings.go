@@ -228,16 +228,7 @@ func videoSettingsToggle(t Theme, key, label, tip string, on bool, toggle func()
 	row := ui.ButtonBase().Key(key).Style(style.Width(style.Fill), style.Height(videoSettingsRowH), style.Padding(0), style.Justify(style.Start), style.Radius(videoKeyRadius)).
 		Label("视频设置：" + label).Tooltip(tip).
 		Role(ui.RoleSwitch).Checked(on)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case elPressed(row, "videosettings.go:211"):
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Style(style.Background(t.Ink.Alpha(0.08)))
-	case elHovered(row, "videosettings.go:214"):
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Style(style.Background(t.Ink.Alpha(0.04)))
-	}
+	row.Style(style.Hover(style.Background(t.Ink.Alpha(0.04))), style.Pressed(style.Background(t.Ink.Alpha(0.08))))
 	row.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(videoGap)).Children(func() {
 			// TODO(mygo 1.0): .TextColor(t.text(settingsItemInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -285,21 +276,10 @@ func settingsChoiceButton(t Theme, ink style.Color, key, title string, ch settin
 		Label("视频设置：" + title + " " + ch.Label).
 		Tooltip(title + "：" + ch.Label).
 		Role(ui.RoleToggleButton).Checked(ch.On)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	switch {
-	case ch.On && elHovered(b, src+":260"):
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.Blue.Alpha(0.22)))
-	case ch.On:
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.Blue.Alpha(0.14)))
-	case elPressed(b, src+":266"):
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.Ink.Alpha(0.10)))
-	case elHovered(b, src+":269"):
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(style.Background(t.Ink.Alpha(0.06)))
+	if ch.On {
+		b.Style(style.Background(t.Blue.Alpha(0.14)), style.Hover(style.Background(t.Blue.Alpha(0.22))))
+	} else {
+		b.Style(style.Hover(style.Background(t.Ink.Alpha(0.06))), style.Pressed(style.Background(t.Ink.Alpha(0.10))))
 	}
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(pick(ch.On, t.Blue, ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

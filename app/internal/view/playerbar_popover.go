@@ -359,18 +359,38 @@ func (a *App) volumePopoverAt(anchor ui.Element, edgeGap, w, h, radius float32, 
 			// 之前用的是框架默认滑杆（细轨道 + 实心旋钮），与原版完全不同。
 			sl := ui.SliderBase(sb.sig, 0, 1).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("音量滑块")
 			sb.attach(sl)
+			// 用户改值立即落进共享设置（含主窗 Act.SetVolume）；拖动期间不重建岛。
+			sl.OnChange(func() {
+				sb.changed.Set(false)
+				v := sb.sig.Peek()
+				a.PlayerSettings.SetVolume(v)
+				if a.Act.SetVolume != nil {
+					a.Act.SetVolume(v)
+				}
+			})
+			sl.OnPress(func(bool) {
+				if c := ui.Current(); c != nil {
+					c.Post(func() {})
+				}
+			})
 			// 原版 `#player input[type="range"]:focus-visible`，与进度条同一条规则。
 			focusOutline(sl, 0, focusStudio)
 			held := sb.held.Peek()
 			sl.Draw(func(p *ui.Painter, r ui.Rect) {
 				paintRangeBar(p, r, rangePaint{
 					Frac:    float32(sb.sig.Peek()),
-					Hovered: elHovered(sl, "playerbar.go:2966"),
-					Held:    held,
+					Hovered: sb.hover.Peek(),
+					Held:    sb.held.Peek(),
 					Dark:    a.Theme.Dark,
 					Colors:  rangeColorsFor(a.Theme),
 					Geom:    volumeGeom,
 				})
+			})
+			ui.Effect(func() {
+				sb.sig.Get()
+				sb.held.Get()
+				sb.hover.Get()
+				sl.Repaint()
 			})
 			if sb.changed.Peek() {
 				sb.changed.Set(false)
@@ -440,6 +460,15 @@ func (a *App) miniProgress() {
 	}
 	s := ui.SliderBase(sb.sig, 0, hi, ui.SliderOptions{Step: 0.1}).Style(style.Grow(1), style.Height(timelineH), style.Padding(0, timelineInset, 0, timelineInset)).Label("播放进度")
 	sb.attach(s)
+	// 用户改值立刻跟手写进 SeekValue；拖动期间迷你岛不重建，滑杆由信号重绘。
+	s.OnChange(func() {
+		a.SeekValue = sb.sig.Peek()
+	})
+	s.OnPress(func(bool) {
+		if c := ui.Current(); c != nil {
+			c.Post(func() {})
+		}
+	})
 	// 与主窗 progress 同一条原版规则：`disabled={!src || !duration}`。
 	// 只用 Dur <= 0 判，理由同主窗 progress 的注释。
 	s.Disabled(a.Dur <= 0)
@@ -480,20 +509,32 @@ func (a *App) miniProgress() {
 	a.wasHeld = held
 
 	// 滑块 scale 过渡（原版 `transition: transform 100ms ease`）走 paint-only
-	// 持久动画值：Draw 读 Peek，Effect 变化时 Repaint。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	targetScale := rangeThumbScale(elHovered(s, "playerbar.go:3069"), held)
+	// 持久动画值：悬停态读滑杆桥 hover 信号，变化只重绘不重建。
+	targetScale := rangeThumbScale(sb.hover.Peek(), held)
 	thumbAnim := app10().elPoseAnim(s, "mini-progress-thumb-scale", "", targetScale, thumbScaleAnim)
 	if reduceMotion() {
 		thumbAnim.Jump(targetScale)
 	}
+	ui.Watch(func() bool { return sb.hover.Get() }, func(on, _ bool) {
+		target := rangeThumbScale(on, sb.held.Peek())
+		if reduceMotion() {
+			thumbAnim.Jump(target)
+		} else {
+			thumbAnim.Animate(target, thumbScaleAnim)
+		}
+	})
 
 	frac := float32(a.SeekValue / hi)
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		sb.w = r.W
-		rp := a.timelinePaint(s, frac, held, thumbAnim.Peek())
+		heldNow, changedNow := sb.held.Peek(), sb.changed.Peek()
+		fracNow := frac
+		if heldNow || changedNow {
+			fracNow = float32(clampF(sb.sig.Peek()/hi, 0, 1))
+		}
+		rp := a.timelinePaint(s, fracNow, heldNow, thumbAnim.Peek(), sb.hover.Peek())
 		// 稳态的填充与缓冲读进度信号：引擎心跳只让这条 Effect 重绘进度条。
-		if !held && !changed {
+		if !heldNow && !changedNow {
 			rp.Frac = a.ensureProgress().liveFrac()
 			rp.Buffered = a.ensureProgress().liveBuffered()
 		}
@@ -501,13 +542,16 @@ func (a *App) miniProgress() {
 	})
 	ui.Effect(func() {
 		thumbAnim.Get()
+		sb.sig.Get()
+		sb.held.Get()
+		sb.hover.Get()
 		s.Repaint()
 	})
 	ui.Effect(func() {
 		a.ensureProgress().watch()
 		s.Repaint()
 	})
-	a.seekBubble(s, sb.px, a.Dur, sb.w)
+	a.seekBubble(s, sb.px, sb.hover, a.Dur, sb.w)
 }
 
 // seekBubbleFadeAnim 是悬停时间气泡的淡入淡出过渡：原版 .player-seek-bubble 的
@@ -567,8 +611,8 @@ func seekBubbleMeasure() func(string) float32 {
 // 文案与位置只在**悬停时**更新（原版 handleTimelineHover 才写 textContent /
 // style.left，hideTimelineHover 只翻 data-visible）：移开指针后气泡停在最后
 // 悬停的点上原样淡出，不会跟着指针滑走、也不会因为文案清空而缩窄。
-func (a *App) seekBubble(s ui.Element, px *ui.Signal[float32], dur float64, w float32) {
-	a.seekBubbleState.draw(s, px, dur, w)
+func (a *App) seekBubble(s ui.Element, px *ui.Signal[float32], hover *ui.Signal[bool], dur float64, w float32) {
+	a.seekBubbleState.draw(s, px, hover, dur, w)
 }
 
 // clampF 把 v 夹到 [lo, hi]。

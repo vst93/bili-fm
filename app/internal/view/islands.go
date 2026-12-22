@@ -573,11 +573,8 @@ func (a *App) installShellDriver(rt *shellRuntime) {
 			bump[id] = true
 		}
 		if hoverChanged {
-			// 卡片悬停外观只在抽屉正文里：重建岛正文，别连带重建外壳/表头。
-			// 外壳里有 role=tablist 的表头，Linux GTK 4.24 每次重新 realize 一个
-			// tab list 的 accessible 会刷两条 gtk_widget_get_parent critical；
-			// 鼠标扫过卡片时每跨过一张卡都重建一次表头就是「持续报错」的来源。
-			bump[islandDrawerBody] = true
+			// 卡片悬停信号直接驱动每卡动态样式/光晕，不再重建正文岛。
+			a.requestNextDrawFrame()
 		}
 		for id := range bump {
 			rt.local[id].Update(func(v uint64) uint64 { return v + 1 })

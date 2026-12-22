@@ -69,6 +69,14 @@ func headerStateOf(b ui.Element, selected bool) headerState {
 	return st
 }
 
+// headerStateSignals 是表头控件族的静默状态版本：悬停/按下不请岛重建，
+// 材质目标由 headerPaintInto 的 Watch 跟随。
+func headerStateSignals(b ui.Element, selected bool) (headerState, *ui.Signal[bool], *ui.Signal[bool]) {
+	hov := app10().softHover(b, "headeraction.go:70")
+	prs := app10().softPressed(b, "headeraction.go:71")
+	return headerState{Selected: selected, Hovered: hov.Peek(), Pressed: prs.Peek()}, hov, prs
+}
+
 // headerPaintFor 解析某一族控件在某一态的材质。
 //
 // 浅色：常态白 .16 中性玻璃 + 顶部白 .9 内高光；悬停白 .38 + 底部墨 .04 +
@@ -312,17 +320,21 @@ func (t Theme) headerFocusRing() focusRing {
 // 是「开」着的开关（弹幕热力 / 跟随 / 桌面字幕等）；隐身开关、关注、刷新
 // 这类动作传 false —— 它们只改图标墨色，不铺选中底色。
 func (t Theme) headerAction(b ui.Element, selected bool, radius float32) ui.Element {
-	st := headerStateOf(b, selected)
-	return t.headerPaintInto(b, st, t.headerPaintFor(st, headerActionFamily), headerAnim, radius, true)
+	st, hov, prs := headerStateSignals(b, selected)
+	return t.headerPaintInto(b, st, hov, prs, func(st headerState) headerPaint {
+		return t.headerPaintFor(st, headerActionFamily)
+	}, headerAnim, radius, true)
 }
 
 // headerTab 给表头 tab 铺材质。tab 与动作键共用状态解析与过渡，只是浅色下
 // 保留原版的液态玻璃（洗光 + 聚光边 + 抬起），按下不缩放（原版
 // `header [data-slot="tab"]:active { transform: none }`）。
 func (t Theme) headerTab(b ui.Element, active bool) ui.Element {
-	st := headerStateOf(b, active)
+	st, hov, prs := headerStateSignals(b, active)
 	p := t.headerPaintFor(st, headerTabFamily)
-	b = t.headerPaintInto(b, st, p, drawerTabAnim, Radius, false)
+	b = t.headerPaintInto(b, st, hov, prs, func(st headerState) headerPaint {
+		return t.headerPaintFor(st, headerTabFamily)
+	}, drawerTabAnim, Radius, false)
 	if !p.Sheen {
 		return b
 	}
@@ -345,17 +357,41 @@ func (t Theme) headerTab(b ui.Element, active bool) ui.Element {
 
 // headerPaintInto 把解析好的材质落到元素上。press 为真时加按压缩放（悬停
 // **不上浮**：原版表头键只有 `:active { transform }`）；tab 传 false。
-func (t Theme) headerPaintInto(b ui.Element, st headerState, p headerPaint, a ui.Animation, radius float32, press bool) ui.Element {
-	fill := headerFadeLive(b, "header-fill", p.Fill, a)
+func (t Theme) headerPaintInto(b ui.Element, st headerState, hov, prs *ui.Signal[bool], painter func(headerState) headerPaint, a ui.Animation, radius float32, press bool) ui.Element {
+	ap := app10()
+	fadeLive := func(key string, target style.Color) *ui.AnimatedColor {
+		v := ap.elAnimColorLive(b, key, "", target, a)
+		if headerLiveInstant || reduceMotion() {
+			v.Jump(target)
+		}
+		return v
+	}
+	liftLive := func(key string, sp shadowSpec) headerLiftLiveSpec {
+		x := ap.elPoseAnim(b, key, "-x", sp.X, a)
+		y := ap.elPoseAnim(b, key, "-y", sp.Y, a)
+		blur := ap.elPoseAnim(b, key, "-blur", sp.Blur, a)
+		spread := ap.elPoseAnim(b, key, "-spread", sp.Spread, a)
+		c := ap.elAnimColorLive(b, key, "-ink", sp.C, a)
+		if headerLiveInstant || reduceMotion() {
+			x.Jump(sp.X)
+			y.Jump(sp.Y)
+			blur.Jump(sp.Blur)
+			spread.Jump(sp.Spread)
+			c.Jump(sp.C)
+		}
+		return headerLiftLiveSpec{x, y, blur, spread, c}
+	}
+	p := painter(st)
+	fill := fadeLive("header-fill", p.Fill)
 	var fill2 *ui.AnimatedColor
 	if p.Fill2.A > 0 {
-		fill2 = headerFadeLive(b, "header-fill2", p.Fill2, a)
+		fill2 = fadeLive("header-fill2", p.Fill2)
 	}
-	border := headerFadeLive(b, "header-border", p.Border, a)
-	inset := headerFadeLive(b, "header-inset", p.Inset, a)
-	bot := headerFadeLive(b, "header-botin", p.BotIn, a)
-	outer0 := headerLiftLive(b, "header-outer0", p.Outer[0], a)
-	outer1 := headerLiftLive(b, "header-outer1", p.Outer[1], a)
+	border := fadeLive("header-border", p.Border)
+	inset := fadeLive("header-inset", p.Inset)
+	bot := fadeLive("header-botin", p.BotIn)
+	outer0 := liftLive("header-outer0", p.Outer[0])
+	outer1 := liftLive("header-outer1", p.Outer[1])
 	b.Style(style.Dynamic(func() style.Attr {
 		attrs := make([]style.Attr, 0, 8)
 		if fill2 != nil {
@@ -377,12 +413,43 @@ func (t Theme) headerPaintInto(b ui.Element, st headerState, p headerPaint, a ui
 		}
 		return style.Of(attrs...)
 	}))
+	var scaleAnim *ui.Animated
 	if press {
-		pose := style.Transform{}
+		sc := float32(1)
 		if st.Pressed {
-			pose = style.Transform{Scale: headerPressScale}
+			sc = headerPressScale
 		}
-		animatePose(b, "headeraction.go:326", pose, headerPressAnim)
+		scaleAnim = ap.elPoseAnim(b, "headeraction.go:326", "|scale", sc, headerPressAnim)
+		yAnim := ap.elPoseAnim(b, "headeraction.go:326", "|y", 0, headerPressAnim)
+		b.Style(style.Dynamic(func() style.Attr {
+			s := scaleAnim.Get()
+			if s == 1 && yAnim.Get() == 0 {
+				return style.Of()
+			}
+			return style.Pose(style.Transform{Scale: s, Y: yAnim.Get()})
+		}))
 	}
+	apply := func() {
+		st.Hovered, st.Pressed = hov.Peek(), prs.Peek()
+		np := painter(st)
+		fadeLive("header-fill", np.Fill)
+		if fill2 != nil {
+			fadeLive("header-fill2", np.Fill2)
+		}
+		fadeLive("header-border", np.Border)
+		fadeLive("header-inset", np.Inset)
+		fadeLive("header-botin", np.BotIn)
+		liftLive("header-outer0", np.Outer[0])
+		liftLive("header-outer1", np.Outer[1])
+		if scaleAnim != nil {
+			sc := float32(1)
+			if st.Pressed {
+				sc = headerPressScale
+			}
+			ap.elPoseAnim(b, "headeraction.go:326", "|scale", sc, headerPressAnim)
+		}
+	}
+	ui.Watch(func() bool { return hov.Get() }, func(_, _ bool) { apply() })
+	ui.Watch(func() bool { return prs.Get() }, func(_, _ bool) { apply() })
 	return focusOutline(b, radius, t.headerFocusRing())
 }

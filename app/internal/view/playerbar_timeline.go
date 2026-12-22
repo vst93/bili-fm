@@ -443,6 +443,32 @@ func playerRim(t Theme, b ui.Element, radius float32, tool bool, kind playerShee
 	})
 }
 
+// playerRimLive 是播放键聚光的静默悬停版本：sheen 随 hover 信号在
+// Draw 里选择（播放键浅色悬停会换一条光泽），由 Effect 请求重绘，不重建岛。
+func playerRimLive(t Theme, b ui.Element, radius float32, tool bool, kind playerSheenKind, playing bool, hov *ui.Signal[bool]) ui.Element {
+	b = focusOutline(b, radius, focusStudio)
+	opacity := playerRimOpacityFn(t.Dark, tool)
+	b = b.Draw(func(p *ui.Painter, r ui.Rect) {
+		hovered := false
+		if hov != nil {
+			hovered = hov.Peek()
+		}
+		if sheen := playerSheenForTheme(t, kind, playing, hovered); sheen != nil {
+			paintBakedSheen(p, r, radius, sheen)
+		}
+		if opacity > 0 {
+			paintPlayerRim(p, r, radius, opacity)
+		}
+	})
+	if hov != nil {
+		ui.Effect(func() {
+			hov.Get()
+			b.Repaint()
+		})
+	}
+	return b
+}
+
 // 图标压印的白色不透明度（原版 svg 的 drop-shadow 颜色）。
 const (
 	playerIconShadowInk     = 0.70 // #player .player-button svg
@@ -894,7 +920,7 @@ func bufferedFrac(buffered, dur float64) float32 {
 // 状态（主窗与迷你窗各有一条进度条，两条共用同一套外观与状态机），
 // 缓冲区比例与广告段数据取自 App。thumbScale 由调用方用 AnimateTo 过渡后
 // 传入（原版 `transition: transform 100ms ease`）。
-func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale float32) rangePaint {
+func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale float32, hovered bool) rangePaint {
 	var marks []float64
 	for _, ch := range a.Chapters {
 		if ch.From > 0 {
@@ -908,7 +934,7 @@ func (a *App) timelinePaint(s ui.Element, frac float32, held bool, thumbScale fl
 		Segs:         a.SponsorSegments,
 		Dur:          a.Dur,
 		ChapterMarks: marks,
-		Hovered:      elHovered(s, "playerbar.go:2517"),
+		Hovered:      hovered,
 		Held:         held,
 		Dark:         a.Theme.Dark,
 		Colors:       rangeColorsFor(a.Theme),

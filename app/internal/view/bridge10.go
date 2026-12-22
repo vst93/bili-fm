@@ -55,6 +55,28 @@ func (a *App) requestRebuild() {
 	a.globalWake.Add(1)
 }
 
+// Announce 请屏幕阅读器读出一句话（切歌、关键状态变化等）。可从任意
+// goroutine 调用；没有窗口上下文（无头测试）时静默忽略。
+func (a *App) Announce(text string) {
+	if text == "" {
+		return
+	}
+	a.bridgeMu.Lock()
+	var c *ui.Context
+	if len(a.contexts) > 0 {
+		c = a.contexts[0]
+	}
+	a.bridgeMu.Unlock()
+	if c == nil {
+		return
+	}
+	c.Post(func() {
+		if cur := ui.Current(); cur != nil {
+			cur.Announce(text)
+		}
+	})
+}
+
 func (a *App) Update(fn func()) {
 	a.bridgeMu.Lock()
 	var cs []*ui.Context
@@ -89,10 +111,13 @@ func (a *App) interactionSig(kind byte, key string) (*ui.Signal[bool], func(bool
 		s := ui.NewSignal(false)
 		app := a
 		ik := k
+		quiet := kind == 'q' || kind == 'r'
 		e = &interactionEntry{sig: s, fn: func(in bool) {
 			if s.Peek() != in {
 				s.Set(in)
-				app.notifyInteractionChanged(ik)
+				if !quiet {
+					app.notifyInteractionChanged(ik)
+				}
 			}
 		}}
 		a.interactions[k] = e
@@ -200,6 +225,30 @@ func (a *App) animKeyOf(el ui.Element) string {
 
 // hovered 读元素 el 的悬停态（原 el.Hovered()）。首次调用时把 OnHover
 // 挂到元素上；每帧重建的元素各自挂一次，信号跨帧存活。
+// softHover 返回一个只写信号、不请岛重建的悬停态（'q' 类）：给自定义绘制 /
+// 动画目标这类「悬停只该重绘或更新动画目标」的元素用。
+func (a *App) softHover(el ui.Element, key string) *ui.Signal[bool] {
+	key, _ = a.keyFor(&a.hoverKeys, el, key)
+	if el.AnimKey() == "" {
+		el.Key(key)
+	}
+	s, fn := a.interactionSig('q', key)
+	el.OnHover(fn)
+	return s
+}
+
+// softPressed 是 softHover 的按下态版本（'r' 类静默信号）：供需要自管
+// 动画目标的控件跟随按键态，不请岛重建。
+func (a *App) softPressed(el ui.Element, key string) *ui.Signal[bool] {
+	key, _ = a.keyFor(&a.pressKeys, el, key)
+	if el.AnimKey() == "" {
+		el.Key(key)
+	}
+	s, fn := a.interactionSig('r', key)
+	el.OnPress(fn)
+	return s
+}
+
 func (a *App) hovered(el ui.Element, key string) bool {
 	key, _ = a.keyFor(&a.hoverKeys, el, key)
 	// 没有 Key 的元素把调用点的 key 挂成元素的 Key：框架的悬停跨重建收养
@@ -773,6 +822,19 @@ func attachPointer(el ui.Element, key string) *pointerPos {
 	return p
 }
 
+// attachPointerPassive 只跟踪指针位置/悬停，不挂 OnPress：供按下态已经走
+// 静默信号、且不用 pp.down 的卡片光晕层使用，避免按下/松开触发岛重建。
+func attachPointerPassive(el ui.Element, key string) *pointerPos {
+	ap := app10()
+	p := ap.pointer(key)
+	el.OnPointerMove(p.move).OnHover(func(in bool) {
+		if p.over.Peek() != in {
+			p.over.Set(in)
+		}
+	})
+	return p
+}
+
 // boolBridge 是「应用侧 bool 字段 → 1.0 *Signal[bool]」的迁移桥（弹层/
 // 对话框的 open）。框架只写信号，应用只写 bool；每帧两边同步一次。
 type boolBridge struct {
@@ -847,11 +909,15 @@ type sliderBridge struct {
 	held     *ui.Signal[bool]
 	canceled *ui.Signal[bool]
 	changed  *ui.Signal[bool]
-	px       *ui.Signal[float32]
+	// hover 是滑杆当前的悬停态（OnHover 写入，Effect 订阅重绘）：滑杆的
+	// hover 样式只重绘自己，不靠 elHovered 请岛重建。
+	hover *ui.Signal[bool]
+	px    *ui.Signal[float32]
 	// 事件处理器跨帧复用。
 	onPress   func(bool)
 	onPointer func(ui.PointerEvent)
 	onChange  func()
+	onHover   func(bool)
 	onMove    func(float32, float32)
 	// ptr 记录「上次消费以来有指针按/拖」：点击在同一个事件批里按下又
 	// 松开，held 已回落，靠它区分指针改动（要吸附）与键盘改动（不吸附）。
@@ -876,6 +942,7 @@ func (a *App) slider(key string) *sliderBridge {
 			held:     ui.NewSignal(false),
 			canceled: ui.NewSignal(false),
 			changed:  ui.NewSignal(false),
+			hover:    ui.NewSignal(false),
 			px:       ui.NewSignal(float32(0)),
 		}
 		a.sliders[key] = b
@@ -909,6 +976,11 @@ func (b *sliderBridge) attach(el ui.Element) {
 			}
 		}
 		b.onChange = func() { bb.changed.Set(true) }
+		b.onHover = func(in bool) {
+			if bb.hover.Peek() != in {
+				bb.hover.Set(in)
+			}
+		}
 		b.onMove = func(x, y float32) {
 			if bb.px.Peek() != x {
 				bb.px.Set(x)
@@ -921,6 +993,7 @@ func (b *sliderBridge) attach(el ui.Element) {
 	el.OnPress(b.onPress)
 	el.OnPointer(b.onPointer)
 	el.OnChange(b.onChange)
+	el.OnHover(b.onHover)
 	el.OnPointerMove(b.onMove)
 }
 

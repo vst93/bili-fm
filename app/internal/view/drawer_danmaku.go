@@ -220,15 +220,10 @@ func (a *App) chaptersBody() {
 				i, ch := i, ch
 				active := i == cur
 				b := ui.ButtonBase().Key(fmt.Sprintf("chapter-%d", i)).Style(style.Width(style.Fill), style.Padding(10, 8), style.Radius(8), style.Align(style.Start), style.BorderWidth(1), style.BorderColor(style.Transparent))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if active {
-					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.14)), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.35)))
-				} else if elHovered(b, "drawer.go:3211") {
-					// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.28), "#1b2c43", .8)), style.BorderColor(style.Hex("#64748b").Alpha(0.18)))
+				} else {
+					b.Style(style.Hover(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.28), "#1b2c43", .8)), style.BorderColor(style.Hex("#64748b").Alpha(0.18))))
 				}
 				b.Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Center)).Children(func() {
@@ -335,11 +330,10 @@ func (a *App) subtitlesBody() {
 		b := ui.ButtonBase().Key(fmt.Sprintf("subtitle-%d", i)).Style(style.Width(style.Fill), style.Padding(8, 10), style.Radius(8), style.Align(style.Start))
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if active {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Style(style.Background(style.Hex("#0ea5e9").Alpha(0.13)))
-		} else if elHovered(b, "drawer.go:3344") {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Style(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.26), "#1b2c43", .8)))
+		} else {
+			// 非当前句的悬停底色交给引擎状态：不挂悬停信号、不触发岛重建。
+			b.Style(style.Hover(style.Background(a.Theme.surface(style.Hex("#ffffff").Alpha(0.26), "#1b2c43", .8))))
 		}
 		b.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(10), style.Align(style.Start)).Children(func() {
@@ -639,12 +633,15 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 	// 悬停/当前态只改底部分隔线的颜色（原版如此，不铺底色）；原版
 	// `.danmaku-time-group` 是 `transition: border-color 150ms ease`。
 	sep, hoverSep, curSep := danmakuSepColors(linux)
+	var chipEls []ui.Element
+	// 分组悬停走静默信号：分隔线/胶囊色值由 Watch 更新持久动画目标，
+	// 胶囊阴影用 Dynamic 当帧切换；悬停不重建抽屉正文岛。
+	hov := app10().softHover(box, "drawer.go:3652")
 	sepTarget := sep
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case isCur:
 		sepTarget = curSep
-	case elHovered(box, "drawer.go:3652"):
+	case hov.Peek():
 		sepTarget = hoverSep
 	}
 	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
@@ -699,8 +696,7 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 		ui.ScrollView().Key(fmt.Sprintf("scroll:dmchip:%d", g.Second)).TrackScroll(a.dmChipScroll(g.Second)).Style(style.Grow(1), style.MinWidth(0), style.MaxHeight(danmakuMessageListMaxHeight(viewportH))).Children(func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.AlignContent(style.Center)).Children(func() {
 				for _, e := range g.Entries {
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					paint := danmakuChipPaint(isCur, elHovered(box, "drawer.go:3704"), linux)
+					paint := danmakuChipPaint(isCur, hov.Peek(), linux)
 					if a.Theme.Mode == "dark" {
 						paint.BG, paint.Border, paint.Inset = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Highlight
 					}
@@ -713,7 +709,19 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 					// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					chip.Style(style.Background(drawerFadeColorLive(chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColorLive(chip, "dmg-chip-border", paint.Border, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: paint.Inset, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: paint.ShadowBlur, Spread: 0, Color: paint.Shadow}))
+					chip.Style(style.Background(drawerFadeColorLive(chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColorLive(chip, "dmg-chip-border", paint.Border, drawerFadeAnim)),
+						style.Dynamic(func() style.Attr {
+							p := danmakuChipPaint(isCur, hov.Get(), linux)
+							if a.Theme.Mode == "dark" {
+								p.Inset = a.Theme.Highlight
+							}
+							return style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: p.Inset, Inset: true})
+						}),
+						style.Dynamic(func() style.Attr {
+							p := danmakuChipPaint(isCur, hov.Get(), linux)
+							return style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: p.ShadowBlur, Spread: 0, Color: p.Shadow})
+						}))
+					chipEls = append(chipEls, chip)
 					chip.Children(func() {
 						// 原版 `.danmaku-message-text` 的文字层**没有底色**，白底只该来自
 						// 胶囊本体（.danmaku-message-row 的 white .48 / Linux .9）。
@@ -749,6 +757,25 @@ func (a *App) danmakuGroupRow(g danmakuGroup, isCur bool, t Theme, l danmakuRowL
 				}
 			})
 		})
+	})
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		sepT := sep
+		if isCur {
+			sepT = curSep
+		} else if on {
+			sepT = hoverSep
+		}
+		drawerFadeColorLive(box, "dmg-sep", sepT, danmakuBorderAnim)
+		if !isCur && len(chipEls) > 0 {
+			p := danmakuChipPaint(false, on, linux)
+			if a.Theme.Mode == "dark" {
+				p.BG, p.Border = a.Theme.Glass, a.Theme.GlassBorder
+			}
+			for _, c := range chipEls {
+				drawerFadeColorLive(c, "dmg-chip-bg", p.BG, drawerFadeAnim)
+				drawerFadeColorLive(c, "dmg-chip-border", p.Border, drawerFadeAnim)
+			}
+		}
 	})
 }
 
@@ -1077,31 +1104,40 @@ func (a *App) commentRow(cm Comment) {
 // 覆写后的样子）：圆角 10、白 32% 底 + 32% 白边 + 顶部内高光。
 func (a *App) commentCard(cm Comment) {
 	row := ui.Column().Style(style.Width(style.Fill), style.Padding(8, 32), style.Gap(8), style.Radius(10))
-	// 悬停换底 / 换边：原版 `.py-2.px-8.border-b` 的
-	// `transition: background-color .14s ease, border-color .14s ease,
-	// box-shadow .14s ease`——底与边走 140ms 过渡（阴影无逐通道
-	// 动画，仍当帧切换）。
-	targetBG := style.Hex("#ffffff").Alpha(0.32)
-	targetBorder := style.Hex("#ffffff").Alpha(0.32)
-	inset := style.Hex("#ffffff").Alpha(0.42)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := elHovered(row, "drawer.go:4066")
-	if hovered {
-		// :hover 底更实、边转蓝，抬起一层淡投影。
-		targetBG = style.Hex("#ffffff").Alpha(0.58)
-		targetBorder = style.Hex("#0ea5e9").Alpha(0.22)
-		inset = style.Hex("#ffffff").Alpha(0.58)
-	}
+	// 悬停换底 / 换边：原版 `.py-2.px-8.border-b` 的 140ms 过渡。悬停走静默
+	// 信号（不重建正文岛）：色值由 Watch 更新持久 AnimatedColor 目标，阴影用
+	// style.Dynamic 当帧切换（原版阴影无逐通道动画）。
+	hov := app10().softHover(row, fmt.Sprintf("cm-row-hover:%s:%d:%s", cm.User, cm.SendTime, cm.Content))
+	restBG, restBorder, restInset := style.Hex("#ffffff").Alpha(0.32), style.Hex("#ffffff").Alpha(0.32), style.Hex("#ffffff").Alpha(0.42)
+	hoverBG, hoverBorder := style.Hex("#ffffff").Alpha(0.58), style.Hex("#0ea5e9").Alpha(0.22)
 	if a.Theme.Mode == "dark" {
-		targetBG, targetBorder, inset = pick(hovered, a.Theme.GlassHover, a.Theme.Glass), a.Theme.GlassBorder, a.Theme.Highlight
+		restBG, restBorder, restInset = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Highlight
+		hoverBG, hoverBorder = a.Theme.GlassHover, a.Theme.GlassBorder
 	}
-	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	row.Style(style.Background(drawerFadeColorLive(row, "cm-row-bg:"+cm.User+cm.Content, targetBG, drawerFadeAnim)), style.BorderWidth(1), style.BorderColor(drawerFadeColorLive(row, "cm-row-border:"+cm.User+cm.Content, targetBorder, drawerFadeAnim)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: inset, Inset: true}))
-	if hovered {
-		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		row.Style(style.Shadow(style.BoxShadow{X: 0, Y: 5, Blur: 14, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}))
+	outerShadow := style.BoxShadow{X: 0, Y: 5, Blur: 14, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06)}
+	if reduceMotion() {
+		row.Style(style.Background(restBG), style.BorderWidth(1), style.BorderColor(restBorder),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: restInset, Inset: true}),
+			style.Hover(style.Background(hoverBG), style.BorderColor(hoverBorder), style.Shadow(outerShadow)))
+	} else {
+		bgKey, borderKey := "cm-row-bg:"+cm.User+cm.Content, "cm-row-border:"+cm.User+cm.Content
+		bgFn := drawerFadeColorLive(row, bgKey, restBG, drawerFadeAnim)
+		borderFn := drawerFadeColorLive(row, borderKey, restBorder, drawerFadeAnim)
+		row.Style(style.Background(bgFn), style.BorderWidth(1), style.BorderColor(borderFn),
+			style.Dynamic(func() style.Attr {
+				if hov.Peek() {
+					return style.Shadow(outerShadow)
+				}
+				return style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: restInset, Inset: true})
+			}))
+		ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+			bg, bd := restBG, restBorder
+			if on {
+				bg, bd = hoverBG, hoverBorder
+			}
+			drawerFadeColorLive(row, bgKey, bg, drawerFadeAnim)
+			drawerFadeColorLive(row, borderKey, bd, drawerFadeAnim)
+		})
 	}
 	// 评论行内各段文本按原版的 Tailwind / HeroUI 字号类压回行盒：
 	// 昵称 text-sm（14/20），「Lv.N · 时间」/ 点赞数 / 「查看更多回复...」/
@@ -1180,12 +1216,8 @@ func (a *App) commentCard(cm Comment) {
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex(replyInkMeta))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Height(metaH) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Padding(metaShift) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						more := ui.Text("查看更多回复...").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex(replyInkMeta))), style.Height(metaH), style.Padding(metaShift, 0, 0, 0))
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						if elHovered(more, "drawer.go:4165") {
-							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-							more.Style(style.TextColor(a.Theme.text(style.Hex(replyInkPrim))))
-						}
+						ui.Text("查看更多回复...").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex(replyInkMeta))), style.Height(metaH), style.Padding(metaShift, 0, 0, 0),
+							style.Hover(style.TextColor(a.Theme.text(style.Hex(replyInkPrim)))))
 					}
 				})
 			}
@@ -1323,12 +1355,14 @@ func (a *App) collectScrollBtn(key, label string, delta float32) {
 	b := ui.ButtonBase().Key(key).Style(style.Width(26), style.Height(28), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
 	a.Theme.headerAction(b, false, 7)
+	hov := app10().softHover(b, "drawer.go:4309")
+	focused := b.FocusVisible()
 	b.Children(func() {
 		ic := pick(delta < 0, iconLeft, iconRight)
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		lit := elHovered(b, "drawer.go:4309") || b.FocusVisible()
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(ic).Style(style.Width(collectScrollIconSize), style.Height(collectScrollIconSize), style.TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569")))))
+		ui.Icon(ic).Style(style.Width(collectScrollIconSize), style.Height(collectScrollIconSize), style.Dynamic(func() style.Attr {
+			lit := hov.Get() || focused
+			return style.TextColor(a.Theme.text(pick(lit, t.Blue, style.Hex("#475569"))))
+		}))
 	})
 	// TODO(mygo 1.0): this handler changes a.CollectScroll.X, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {

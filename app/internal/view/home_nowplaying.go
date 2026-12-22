@@ -65,8 +65,8 @@ func (a *App) coverDisc(side float32) {
 		// `AlignSelf(ui.Center)`（只居中横轴），玻璃环贴着 shell 顶边，
 		// 唱片整体比方形封面高 9px。
 		// 原版 .cover-mode-toggle 默认 opacity:0，.cover-shell:hover 才显形。
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		shellHovered := elHovered(shell, "home.go:393")
+		shellHov := app10().softHover(shell, "home.go:393")
+		shellHovered := shellHov.Peek()
 		shell.Children(func() {
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.CoverMode == "square" {
@@ -78,9 +78,12 @@ func (a *App) coverDisc(side float32) {
 				sq := ui.ButtonBase().Key("disc").Style(style.Width(side*0.9), style.Height(side*0.9), style.Radius(12), style.Overflow(style.Clip), style.Background(style.Hex("#0f172a")), style.BorderWidth(1), style.BorderColor(style.Hex("#ffffff").Alpha(0.20))).
 					Label(pick(a.Playing, "暂停", "播放"))
 				// 方形封面只有常态 / 悬停两态（原版没有 .cover-square.is-playing）。
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				cs := coverSurfaceFor(false, elHovered(sq, "home.go:406"))
+				sqHov := app10().softHover(sq, "home.go:406")
+				cs := coverSurfaceFor(false, sqHov.Peek())
 				sq.Style(coverShadowAttrs(sq, cs))
+				ui.Watch(func() bool { return sqHov.Get() }, func(on, _ bool) {
+					coverShadowUpdate(app10(), sq, coverSurfaceFor(false, on))
+				})
 				sq.Children(func() { a.coverOrLogo() })
 				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				sq.OnClick(func() {
@@ -111,9 +114,12 @@ func (a *App) coverDisc(side float32) {
 					// #video-cover 的三态描边/投影：常态深色投影、悬停与播放中转
 					// 蓝色光晕。之前只画了内侧 1px 白线，唱片像平贴在玻璃环里，
 					// 播放时也没有那圈蓝光。
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-					cs := coverSurfaceFor(a.Playing, elHovered(disc, "home.go:438"))
+					discHov := app10().softHover(disc, "home.go:438")
+					cs := coverSurfaceFor(a.Playing, discHov.Peek())
 					disc.Style(coverShadowAttrs(disc, cs))
+					ui.Watch(func() bool { return discHov.Get() }, func(on, _ bool) {
+						coverShadowUpdate(app10(), disc, coverSurfaceFor(a.Playing, on))
+					})
 					disc.Children(func() {
 						// 唱片：播放时 22s 一圈（原版 #video-cover.record-disc）。
 						//
@@ -173,6 +179,21 @@ func (a *App) coverDisc(side float32) {
 				op.Jump(target)
 			}
 			group.Style(ui.LiveOpacity(op)).Children(func() {
+				// 悬停只更新持久 opacity 目标，不重建封面岛。
+				ui.Watch(func() bool { return shellHov.Get() }, func(on, _ bool) {
+					t := float32(0)
+					if on {
+						t = 0.85
+					}
+					if shell.FocusWithin() || a.ShowAppearance {
+						t = 1
+					}
+					if reduceMotion() {
+						op.Jump(t)
+					} else {
+						app10().elPoseAnim(group, "cover-toggles", "", t, ui.Animation{Duration: 200 * time.Millisecond})
+					}
+				})
 				appearanceAnchor = a.appearanceButton()
 				// tooltip 文案与原版一致（碟片/封面模式、封面背景、高级质感）。
 				// 顺序必须是「高级质感 / 封面背景 / 模式切换」——对应的 right 偏移
@@ -249,19 +270,28 @@ func coverShadowAnim(el ui.Element, cs coverSurface) (dy, blur float32, outer, i
 
 // coverShadowAttrs 是 coverShadowAnim 的 paint-only 版本：返回一条
 // style.Dynamic，跟随持久动画值更新封面投影，中间帧只重绘不重建整窗。
-func coverShadowAttrs(el ui.Element, cs coverSurface) style.Attr {
+func coverShadowParts(ap *App, el ui.Element, cs coverSurface) (dy, blur *ui.Animated, outer, inset *ui.AnimatedColor) {
 	anim := ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.25, 0.5, 0.25, 1)}
-	ap := app10()
-	dy := ap.elPoseAnim(el, "cover-shadow-y", "", cs.Dy, anim)
-	blur := ap.elPoseAnim(el, "cover-shadow-blur", "", cs.Blur, anim)
-	outer := ap.elAnimColorLive(el, "cover-shadow-outer", "", cs.Outer, anim)
-	inset := ap.elAnimColorLive(el, "cover-shadow-inset", "", cs.Inset, anim)
+	dy = ap.elPoseAnim(el, "cover-shadow-y", "", cs.Dy, anim)
+	blur = ap.elPoseAnim(el, "cover-shadow-blur", "", cs.Blur, anim)
+	outer = ap.elAnimColorLive(el, "cover-shadow-outer", "", cs.Outer, anim)
+	inset = ap.elAnimColorLive(el, "cover-shadow-inset", "", cs.Inset, anim)
 	if reduceMotion() {
 		dy.Jump(cs.Dy)
 		blur.Jump(cs.Blur)
 		outer.Jump(cs.Outer)
 		inset.Jump(cs.Inset)
 	}
+	return
+}
+
+// coverShadowUpdate 只更新持久动画目标（悬停信号 Watch 用），不新增绑定。
+func coverShadowUpdate(ap *App, el ui.Element, cs coverSurface) {
+	coverShadowParts(ap, el, cs)
+}
+
+func coverShadowAttrs(el ui.Element, cs coverSurface) style.Attr {
+	dy, blur, outer, inset := coverShadowParts(app10(), el, cs)
 	return style.Dynamic(func() style.Attr {
 		return style.Of(
 			style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: inset.Get(), Inset: true}),
@@ -366,15 +396,18 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 	if coverToggleStateful(key) {
 		b.Role(ui.RoleToggleButton).Checked(active)
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	bg, border, ink := coverToggleStyle(active, elHovered(b, "home.go:666"))
-	if a.Theme.Mode == "dark" {
-		bg, border, ink = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Muted
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if active || elHovered(b, "home.go:670") {
-			bg, ink = a.Theme.GlassHover, a.Theme.Blue
+	hov := app10().softHover(b, "home.go:666")
+	styleFor := func(on bool) (bg, border, ink style.Color) {
+		bg, border, ink = coverToggleStyle(active, on)
+		if a.Theme.Mode == "dark" {
+			bg, border, ink = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Muted
+			if active || on {
+				bg, ink = a.Theme.GlassHover, a.Theme.Blue
+			}
 		}
+		return bg, border, ink
 	}
+	bg, border, _ := styleFor(hov.Peek())
 	// 原版 .cover-mode-toggle { transition: opacity 0.2s ease, background 0.2s ease }
 	// —— 背景色切换有 0.2s 过渡。opacity 过渡已由外层 group.AnimateTo 提供，
 	// 这里用 AnimateColor 给背景色加同样的 0.2s 过渡。
@@ -391,9 +424,15 @@ func (a *App) coverToggle(key, label string, ic *ui.SVG, fn func()) {
 		bgAnim := app10().elAnimColorLive(b, "cover-toggle-bg:"+key, "", bg, coverToggleAnim)
 		b.Style(style.Background(func() style.Color { return bgAnim.Get() }), style.BorderWidth(1), style.BorderColor(border))
 	}
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		nbg, _, _ := styleFor(on)
+		app10().elAnimColorLive(b, "cover-toggle-bg:"+key, "", nbg, coverToggleAnim)
+	})
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(ic).Style(style.Width(14), style.Height(14), style.TextColor(a.Theme.text(ink)))
+		ui.Icon(ic).Style(style.Width(14), style.Height(14), style.Dynamic(func() style.Attr {
+			_, _, ink := styleFor(hov.Get())
+			return style.TextColor(a.Theme.text(ink))
+		}))
 	})
 	b.OnClick(func() {
 		fn()
@@ -670,8 +709,9 @@ func (a *App) videoInfoHead() {
 				Label("UP 主空间").
 				// 头像也是正圆：四角不该点开 UP 空间（mygo 0.8.0 的 HitTest）。
 				HitTest(circleHitTest)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			paint := ownerFacePaintFor(elHovered(face, "home.go:958"))
+			ap := app10()
+			hov := ap.softHover(face, "home.go:958")
+			paint := ownerFacePaintFor(hov.Peek())
 			// 原版 `#video-owner-face:focus-visible`：`outline: none`，改用
 			// `box-shadow: 0 0 0 2px var(--studio-blue), 0 4px 12px 墨 .1`
 			// （注释里说是因为 #video-info overflow:hidden 会把 outline 裁掉，
@@ -680,14 +720,31 @@ func (a *App) videoInfoHead() {
 			// **整组替换**悬停那两道影。
 			if face.FocusVisible() {
 				face.FocusRing(false)
-				paint.Shadows = ownerFaceFocusShadows()
 			}
-			applyShadows(face, paint.Shadows)
+			face.Style(style.Dynamic(func() style.Attr {
+				p := ownerFacePaintFor(hov.Get())
+				if face.FocusVisible() {
+					p.Shadows = ownerFaceFocusShadows()
+				}
+				return shadowSpecsAttr(p.Shadows)
+			}))
 			// 原版 #video-owner-face 的 `transition: box-shadow 0.2s ease,
-			// transform 0.18s ease`：悬停 scale(1.06) 走 180ms 曲线。之前用
-			// ui.Snappy（500ms 弹簧），比原版慢近三倍，悬停放大/回落显得黏。
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			animatePose(face, "home.go:974", style.Transform{Scale: paint.Scale}, faceHoverAnim)
+			// transform 0.18s ease`：悬停 scale(1.06) 走 180ms 曲线。
+			scale := ap.elPoseAnim(face, "home.go:974", "|scale", paint.Scale, faceHoverAnim)
+			if reduceMotion() {
+				scale.Jump(paint.Scale)
+			}
+			face.Style(style.Dynamic(func() style.Attr {
+				sc := scale.Get()
+				if sc == 1 {
+					return style.Of()
+				}
+				return style.Pose(style.Transform{Scale: sc})
+			}))
+			ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+				p := ownerFacePaintFor(on)
+				ap.elPoseAnim(face, "home.go:974", "|scale", p.Scale, faceHoverAnim)
+			})
 			face.Children(func() {
 				// UP 头像与登录头像同理：主区右栏一直可见，别被抽屉封面挤走。
 				a.Images.Retain(a.ownerFace(), imagecache.WidthAvatar)
@@ -729,8 +786,7 @@ func (a *App) videoInfoHead() {
 						// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(name.Hovered(), style.Hex("#0284c7"), style.Hex("#334155")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Height(nh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Padding(nsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-						ui.Text(a.ownerName()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(a.Theme.text(pick(elHovered(name, "home.go:1017"), style.Hex("#0284c7"), style.Hex("#334155")))), style.SingleLine(true), style.MaxWidth(240), style.Height(nh), style.Padding(nsh, 0, 0, 0))
+						ui.Text(a.ownerName()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.Hover(style.TextColor(a.Theme.text(style.Hex("#0284c7")))), style.SingleLine(true), style.MaxWidth(240), style.Height(nh), style.Padding(nsh, 0, 0, 0))
 					})
 					name.OnClick(func() {
 						a.openUp()
@@ -1323,6 +1379,8 @@ func (a *App) statButton(spec statSpec) {
 	// 内容操作行的基础透明度（.video-content-actions .nav-icon-btn 的 .82），
 	// 禁用由 disableNav 覆盖成原版的 .34；两条都走 0.16s 过渡
 	// （navIconFade 在 disableNav 之后，末次写入生效）。
+	ap := app10()
+	hov, prs := navIconSignals(b)
 	disableNav(b, spec.Off)
 	navIconFade(b, spec.Off, navIconRestOpacityFor(navIconContent))
 	navIconPose(b)
@@ -1338,24 +1396,35 @@ func (a *App) statButton(spec statSpec) {
 	//（`glassOn`→`buttonSurface`，dd2cb91 的「玻璃 Tint 时代」遗留）—— 已赞是红底、
 	// 已投币是琥珀底、已收藏是黄底加白框，与只有图标变色的原版完全对不上。
 	// 本轮去掉：三个键统一走通用 `.nav-icon-btn` 的底色迁移。
+	bgFor := func(h, p bool) style.Color {
+		if p {
+			return a.Theme.GlassActive
+		}
+		if h {
+			return a.Theme.GlassHover
+		}
+		return style.Transparent
+	}
 	if spec.Off {
 		navIconBgTo(b, style.Transparent)
 	} else {
 		// 常态透明，悬停 --glass-bg-hover、按下 --glass-bg-active；底色淡入
 		//（background-color 0.18s ease），悬停的内高光由下面 ::after 补齐。
 		// 激活与否都不改变底色：悬停时即使已赞也是白 .38 的通用底。
-		navIconBgTo(b, pressFeedback(b, style.Transparent, a.Theme.GlassHover, a.Theme.GlassActive))
+		navIconBgTo(b, bgFor(hov.Peek(), prs.Peek()))
+		ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+			navIconBgUpdate(ap, b, bgFor(on, prs.Peek()))
+		})
+		ui.Watch(func() bool { return prs.Get() }, func(on, _ bool) {
+			navIconBgUpdate(ap, b, bgFor(hov.Peek(), on))
+		})
 	}
 	// 原版 .nav-icon-btn.nav-stat-btn 仍带常态的左上角径向聚光。
 	a.Theme.navIconLighting(b, ContentIconR)
 	// 悬停 ::after 内高光；按下时它归零、换成 :active 的内压阴影。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elPressed(b, "home.go:1642") {
-		a.Theme.navIconPress(b)
-	} else if elHovered(b, "home.go:1644") {
-		a.Theme.navIconHover(b)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		return navLiveShadowAttr(a.Theme, hov.Get(), prs.Get())
+	}))
 	b.Children(func() {
 		// TODO(mygo 1.0): .Size(spec.Size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(spec.Active, spec.ActiveInk, style.Hex("#475569")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -1426,18 +1495,32 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 	b := ui.ButtonBase().Key("icon-"+key).Style(style.Width(ContentIcon), style.Height(ContentIcon), style.Radius(ContentIconR), style.Align(style.Center), style.Justify(style.Center)).Label(label).Tooltip(label)
 	// 原版 `.video-content-actions .nav-icon-btn { opacity: .82 }`：基础透明度与
 	// 禁用态（disableNav 的 .6 → mygo 乘 .5 得 .3）都走 0.16s 淡入淡出。
+	ap := app10()
+	hov, prs := navIconSignals(b)
 	disableNav(b, off)
 	navIconFade(b, off, navIconRestOpacityFor(navIconContent))
 	navIconPose(b)
 	// 底色淡入（background-color 0.18s ease），不是瞬时切换。active 时
 	// 常态就是 GlassActive（与「顺着听」同一个高亮范式）。
-	bg := pressFeedback(b, style.Transparent, t.GlassHover, t.GlassActive)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if active && !elHovered(b, "home.go:1719") && !elPressed(b, "home.go:1719") {
-		bg = t.GlassActive
+	bgFor := func(h, p bool) style.Color {
+		if active && !h && !p {
+			return t.GlassActive
+		}
+		if p {
+			return t.GlassActive
+		}
+		if h {
+			return t.GlassHover
+		}
+		return style.Transparent
 	}
-	navIconBgTo(b, bg)
+	navIconBgTo(b, bgFor(hov.Peek(), prs.Peek()))
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		navIconBgUpdate(ap, b, bgFor(on, prs.Peek()))
+	})
+	ui.Watch(func() bool { return prs.Get() }, func(on, _ bool) {
+		navIconBgUpdate(ap, b, bgFor(hov.Peek(), on))
+	})
 	if active {
 		b.Checked(true)
 	}
@@ -1445,13 +1528,9 @@ func (a *App) contentIconButtonInk(key, label string, ic *ui.SVG, size float32, 
 	// 之前原生版只有填充、少了这道光（见 btnlight.go）。
 	t.navIconLighting(b, ContentIconR)
 	// 悬停叠 ::after 内高光（原版不是描边）；按下换成 :active 的内压阴影。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elPressed(b, "home.go:1732") {
-		t.navIconPress(b)
-	} else if elHovered(b, "home.go:1734") {
-		t.navIconHover(b)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		return navLiveShadowAttr(t, hov.Get(), prs.Get())
+	}))
 	if ink == (style.Color{}) {
 		ink = style.Hex("#475569")
 	}
@@ -1478,24 +1557,34 @@ func (a *App) radioContentButton(off bool) {
 	tip := pick(a.RadioOn, "关闭顺着听", "顺着听：以当前视频为种子，自动续播相关推荐")
 	b := ui.ButtonBase().Key("icon-radio").Style(style.Width(ContentIcon), style.Height(ContentIcon), style.Radius(ContentIconR), style.Align(style.Center), style.Justify(style.Center)).Label(label).Tooltip(tip).
 		Role(ui.RoleToggleButton).Checked(a.RadioOn)
+	ap := app10()
+	hov, prs := navIconSignals(b)
 	disableNav(b, off)
 	navIconFade(b, off, navIconRestOpacityFor(navIconContent))
 	navIconPose(b)
-	bg := pressFeedback(b, style.Transparent, t.GlassHover, t.GlassActive)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if a.RadioOn && !elHovered(b, "home.go:1765") && !elPressed(b, "home.go:1765") {
-		bg = t.GlassActive
+	bgFor := func(h, p bool) style.Color {
+		if a.RadioOn && !h && !p {
+			return t.GlassActive
+		}
+		if p {
+			return t.GlassActive
+		}
+		if h {
+			return t.GlassHover
+		}
+		return style.Transparent
 	}
-	navIconBgTo(b, bg)
+	navIconBgTo(b, bgFor(hov.Peek(), prs.Peek()))
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		navIconBgUpdate(ap, b, bgFor(on, prs.Peek()))
+	})
+	ui.Watch(func() bool { return prs.Get() }, func(on, _ bool) {
+		navIconBgUpdate(ap, b, bgFor(hov.Peek(), on))
+	})
 	t.navIconLighting(b, ContentIconR)
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elPressed(b, "home.go:1772") {
-		t.navIconPress(b)
-	} else if elHovered(b, "home.go:1774") {
-		t.navIconHover(b)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		return navLiveShadowAttr(t, hov.Get(), prs.Get())
+	}))
 	b.Children(func() {
 		ink := style.Hex("#475569")
 		if a.RadioOn {
@@ -1528,22 +1617,35 @@ func (a *App) inkButton(key, label string, ic *ui.SVG, size float32, ink style.C
 	b := ui.ButtonBase().Key("icon-"+key).Style(style.Width(DockIcon), style.Height(DockIcon), style.Radius(DockIconR), style.Align(style.Center), style.Justify(style.Center)).Label(label).Tooltip(label)
 	// 原版 `.video-context-dock .nav-icon-btn { opacity: .78 }`（悬停也不回 1，
 	// 与内容行同理）。基础透明度与禁用态（disableNav 的 .6）都走 0.16s 过渡。
+	ap := app10()
+	hov, prs := navIconSignals(b)
 	disableNav(b, off)
 	navIconFade(b, off, navIconRestOpacityFor(navIconDock))
 	// 原版 .nav-icon-btn:hover 是玻璃底 + 上浮 1px、:active 再缩 .94；底色
 	// 0.18s 淡入，位移见 navIconPose。
 	navIconPose(b)
-	navIconBgTo(b, pressFeedback(b, style.Transparent, t.GlassHover, t.GlassActive))
+	bgFor := func(h, p bool) style.Color {
+		if p {
+			return t.GlassActive
+		}
+		if h {
+			return t.GlassHover
+		}
+		return style.Transparent
+	}
+	navIconBgTo(b, bgFor(hov.Peek(), prs.Peek()))
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		navIconBgUpdate(ap, b, bgFor(on, prs.Peek()))
+	})
+	ui.Watch(func() bool { return prs.Get() }, func(on, _ bool) {
+		navIconBgUpdate(ap, b, bgFor(hov.Peek(), on))
+	})
 	// 原版 .nav-icon-btn 常态的左上角径向聚光（见 btnlight.go）。
 	t.navIconLighting(b, DockIconR)
 	// 悬停叠 ::after 内高光（原版不是描边）；按下换成 :active 的内压阴影。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if elPressed(b, "home.go:1815") {
-		t.navIconPress(b)
-	} else if elHovered(b, "home.go:1817") {
-		t.navIconHover(b)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		return navLiveShadowAttr(t, hov.Get(), prs.Get())
+	}))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(textInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(a.Theme.text(textInk)))

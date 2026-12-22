@@ -60,9 +60,9 @@ func TestDrawerIslandSkipsUnrelatedWake(t *testing.T) {
 	}
 }
 
-// 卡片悬停只该在「指针进出某张卡」时重建抽屉；卡内移动是纯绘制，不该触发
-// 每帧重建。几何判定在布局后 / 驱动里按 cardBounds + 指针位置做。
-func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
+// 卡片悬停由每卡静默信号驱动动态样式/提升/光晕：进入、卡内移动、离开都
+// 不重建抽屉正文岛或外壳岛；几何迟滞在布局后 / 驱动里按 cardBounds + 指针做。
+func TestCardHoverDoesNotRebuildDrawer(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	l := a.ListFor("feed")
@@ -95,15 +95,14 @@ func TestCardHoverRebuildsDrawerOnlyOnEnterLeave(t *testing.T) {
 	if n := a.shellTestIslandBuilds(islandDrawerBody); n != b {
 		t.Errorf("卡内移动重建了抽屉岛：%d -> %d", b, n)
 	}
-	b = a.shellTestIslandBuilds(islandDrawerBody)
 	tt.MoveTo(ui.Point{X: 20, Y: 690})
 	tt.Frame()
 	tt.Frame()
 	if a.cardHoverKey != "" {
 		t.Errorf("指针离开卡片后悬停态仍为 %q", a.cardHoverKey)
 	}
-	if n := a.shellTestIslandBuilds(islandDrawerBody); n == b {
-		t.Error("指针离开卡片后抽屉岛没有重建（悬停外观不会回落）")
+	if n := a.shellTestIslandBuilds(islandDrawerBody); n != b {
+		t.Errorf("指针离开卡片重建了抽屉正文岛：%d -> %d", b, n)
 	}
 	if n := a.shellTestIslandBuilds(islandDrawer); n != chrome {
 		t.Errorf("指针离开卡片重建了抽屉外壳/表头岛：%d -> %d", chrome, n)

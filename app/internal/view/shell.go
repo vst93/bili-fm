@@ -133,14 +133,15 @@ func (a *App) titleBar() {
 	// hover-to-reveal（原版 .app-title-bar 的 :hover / :focus-within）：鼠标落在
 	// 标题栏上、或里面的控件拿到焦点，整条才从 .32/.7 亮到 .82/1，并浮出顶沿投影
 	// 与一层白玻璃。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	child, brand, edge, wash := titleBarReveal(elHovered(bar, "shell.go:171") || bar.FocusWithin())
+	barHov := app10().softHover(bar, "shell.go:171")
+	child, brand, edge, wash := titleBarReveal(barHov.Peek() || bar.FocusWithin())
 	// 品牌在窄窗隐藏（原版 titleBar.tsx：windowWidth <= 600 时 display:none）。
 	// 元素本身仍建出来（只不填子节点）——mygo 的元素 id 由「父 id + 已建子元素
 	// 个数」决定，少建一个兄弟会让后面的迷你入口换 id、丢掉悬停/焦点状态。
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w := c.Size().Get().Width
 	showBrand := titleBarShowsBrand(w)
+	var brandEl, wcEl, actionsEl ui.Element
 	bar.Children(func() {
 		// ::before / ::after 是绝对定位的两层贴边渐变，画在子元素之下
 		//（原版 z-index 0 < 子元素 1），高度是标题栏的 170% / 140%，往下淡出。
@@ -149,8 +150,16 @@ func (a *App) titleBar() {
 		// mygo 的元素 id 由「父 id + 已在建的子元素个数」决定，少建一个兄弟会
 		// 让它后面所有兄弟换 id —— 焦点/悬停/动画状态会跟着丢。原版 CSS 里这两层
 		// 也是常驻的（只是 opacity 0）。
-		titleBarLayer("tb-edge", titleBarEdgeStops, TitleBarHeight*1.7, edge)
-		titleBarLayer("tb-wash", titleBarWashStops, TitleBarHeight*1.4, wash)
+		edgeEl := titleBarRevealLayer("tb-edge", titleBarEdgeStops, TitleBarHeight*1.7, edge, bar, barHov, func(active bool) float32 {
+			_, _, edge, _ := titleBarReveal(active)
+			return edge
+		})
+		washEl := titleBarRevealLayer("tb-wash", titleBarWashStops, TitleBarHeight*1.4, wash, bar, barHov, func(active bool) float32 {
+			_, _, _, wash := titleBarReveal(active)
+			return wash
+		})
+		_ = edgeEl
+		_ = washEl
 		mac := viewGOOS == "darwin"
 		// 品牌：macOS 居中（红绿灯在左），Windows/Linux 靠左 + 设置在旁
 		// （原版 .title-bar-brand 的 isMac 分支）。≤600px 时隐藏（原版如此）。
@@ -159,6 +168,7 @@ func (a *App) titleBar() {
 		// 设置按钮在品牌里面（原版 DOM 如此），所以也跟着 .7/1。
 		brandBox := func(grow, settings bool) {
 			box := ui.Row().Style(style.Align(style.Center))
+			brandEl = box
 			// `.title-bar-brand` 的不透明度（.70 ↔ 1）跟着 `> *` 那条 transition
 			// 一起走 0.24s。
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
@@ -203,6 +213,7 @@ func (a *App) titleBar() {
 			ui.Box().Style(style.Grow(1))
 		}
 		actions := ui.Row().Style(style.Gap(4), style.NoShrink(true), style.Align(style.Center))
+		actionsEl = actions
 		// `.app-title-bar > *` 的不透明度（.32 ↔ .82）走 0.24s 过渡。
 		// 隐身键开启时给本行的静息不透明度加一个下限（见 tbIncognitoRestInk）：
 		// 原版 `.app-title-bar > *` 静息只到 .32，而这一行现在**只装隐身键**，
@@ -254,6 +265,7 @@ func (a *App) titleBar() {
 			// px-1 = 左右各 4px、py-0.5 = 上下各 2px。此前写的是 Gap(1)（1px）
 			// 且没有 px-1，两颗键几乎贴在一起、右侧也比原版少 4px。
 			wc := ui.Row().Style(style.Gap(tbWinCtrlGap), style.Padding(tbWinCtrlPadY, tbWinCtrlPadX), style.NoShrink(true), style.Align(style.Center))
+			wcEl = wc
 			// 组高 = 键 30 + py-0.5 4 = 34（下边框 1px 由框架画在高度之外，
 			// 合计 35 —— 与原版内容撑高同值）。36px 的栏里居中后上下各留 0.5。
 			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
@@ -283,6 +295,24 @@ func (a *App) titleBar() {
 			ui.Box().Style(style.Width(tb.Right), style.NoShrink(true))
 		}
 	})
+	ap := app10()
+	ui.Watch(func() bool { return barHov.Get() || bar.FocusWithin() }, func(_, _ bool) {
+		active := barHov.Peek() || bar.FocusWithin()
+		child, brand, _, _ := titleBarReveal(active)
+		childTarget := child
+		if a.Incognito && childTarget < tbIncognitoRestInk {
+			childTarget = tbIncognitoRestInk
+		}
+		if brandEl.Valid() {
+			titleBarFadeUpdate(ap, brandEl, "tb-brand", brand)
+		}
+		if actionsEl.Valid() {
+			titleBarFadeUpdate(ap, actionsEl, "tb-child", childTarget)
+		}
+		if wcEl.Valid() {
+			titleBarFadeUpdate(ap, wcEl, "tb-wc", child)
+		}
+	})
 }
 
 // titleBarLayer 画 .app-title-bar 的 ::before / ::after 那一层：绝对定位、贴住
@@ -296,6 +326,24 @@ func titleBarLayer(key string, stops []gradStop, height, opacity float32) {
 }
 
 // titleBarLayerFn 是 titleBarLayer 的实际绘制（测试可换成旧的「4 条带拼法」）。
+// titleBarRevealLayer 是 hover-to-reveal 版的渐变层（常驻，无重建）：
+// 初始 opacity 由调用方给，之后随标题栏 hover / focus 更新持久动画目标。
+func titleBarRevealLayer(key string, stops []gradStop, height, opacity float32, bar ui.Element, hov *ui.Signal[bool], targetFor func(bool) float32) ui.Element {
+	box := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Height(height)).PassThrough(true)
+	box.Style(ui.LiveOpacity(titleBarFadeLive(box, key, opacity)))
+	box.Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: gradStops(stops)})).PassThrough(true)
+	})
+	if hov != nil {
+		ap := app10()
+		ui.Watch(func() bool { return hov.Get() || bar.FocusWithin() }, func(_, _ bool) {
+			active := hov.Peek() || bar.FocusWithin()
+			titleBarFadeUpdate(ap, box, key, targetFor(active))
+		})
+	}
+	return box
+}
+
 var titleBarLayerFn = func(key string, stops []gradStop, height, opacity float32) {
 	box := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Height(height)).PassThrough(true)
 	// 整层的不透明度走 0.24s 过渡（原版 `transition: opacity 0.24s ease`），
@@ -350,28 +398,31 @@ func (a *App) settingsButton() {
 	// RoleMenuButton + Expanded(a.ShowSettings)（两者都让 Windows 给
 	// ExpandCollapsePattern、macOS 读 AXExpanded）。
 	b.Role(ui.RoleMenuButton).Expanded(a.ShowSettings)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	target := style.Transparent
-	if elHovered(b, "shell.go:388") || a.ShowSettings {
-		target = t.GlassHover
+	ap := app10()
+	hov, prs := titleBarSignals(b)
+	targetFor := func(on bool) style.Color {
+		if on || a.ShowSettings {
+			return t.GlassHover
+		}
+		return style.Transparent
 	}
+	target := targetFor(hov.Peek())
+	v := ap.elAnimColorLive(b, "tb-btn-bg", "", target, navIconBgAnim)
 	if reduceMotion() {
-		b.Style(style.Background(target))
-	} else {
-		v := app10().elAnimColorLive(b, "tb-btn-bg", "", target, navIconBgAnim)
-		b.Style(style.Background(func() style.Color { return v.Get() }))
+		v.Jump(target)
 	}
+	b.Style(style.Background(func() style.Color { return v.Get() }))
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		nt := targetFor(on)
+		vv := ap.elAnimColorLive(b, "tb-btn-bg", "", nt, navIconBgAnim)
+		if reduceMotion() {
+			vv.Jump(nt)
+		}
+	})
 	// #settings-entry 也是 `.app-title-bar button`，同样有 ::after 那层三条
 	// 阴影（悬停 0.18s 淡入 / 移开淡出）。此前原生版只换了底色、漏了这层高光。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, elHovered(b, "shell.go:401"))
-	// 原版 .app-title-bar button:hover 的左上角径向聚光（.settings-entry 也是
-	// .app-title-bar 里的 button，按下换居中光）。
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(elPressed(b, "shell.go:406"), elHovered(b, "shell.go:406")); ok {
-		l.draw(b, 4)
-	}
+	titleBarBtnHighlight(b, false, hov.Peek())
+	titleBarBtnLightLive(b, hov, prs, 4)
 	b.Children(func() {
 		// 齿轮图标，不再用文字「设置」。
 		//
@@ -435,45 +486,39 @@ func titleBarCtrlTray(el ui.Element, radius float32) {
 func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool, size, iconSize float32, fn func()) {
 	t := a.Theme
 	b := titleBarIconButton(key, label).Style(style.Width(size), style.Height(size))
-	// 两颗键都是非开关的动作键，所以「激活」态传给 false；悬停/按下/聚焦由
-	// titleBarButtonStyle + 下面两条覆写处理。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, elHovered(b, "shell.go:478"), elPressed(b, "shell.go:478"), false)
-	focus := b.FocusVisible()
-	if focus {
-		ink, opacity = t.Blue, 1
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if !elHovered(b, "shell.go:483") {
-			bg = style.Transparent
+	hov, prs := titleBarSignals(b)
+	stateFor := func(h, p bool) (bg, ink style.Color, opacity float32) {
+		bg, ink, opacity, _ = titleBarButtonStyle(t, false, h, p, false)
+		focus := b.FocusVisible()
+		if focus {
+			ink, opacity = t.Blue, 1
+			if !h {
+				bg = style.Transparent
+			}
 		}
+		if close && (h || p) {
+			ink = style.Hex("#e11d48")
+			bg = style.Hex("#e11d48").Alpha(0.10)
+		}
+		return
 	}
-	// 关闭键暖红悬停（原版特异度 (2,2,1) 且 !important，压过通用的悬停蓝）：
-	// 图标 #e11d48、底色 rgba(225,29,72,.10)。
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if close && (elHovered(b, "shell.go:491") || elPressed(b, "shell.go:491")) {
-		ink = style.Hex("#e11d48")
-		bg = style.Hex("#e11d48").Alpha(0.10)
-	}
-	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Style(style.Background(bg), ui.LiveOpacity(opacity))
-	if focus {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, elHovered(b, "shell.go:503"))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(elPressed(b, "shell.go:506"), elHovered(b, "shell.go:506")); ok {
-		l.draw(b, RadiusSmall)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		h, p, focus := hov.Get(), prs.Get(), b.FocusVisible()
+		bg, _, opacity := stateFor(h, p)
+		attrs := []style.Attr{style.Background(bg), style.Opacity(opacity)}
+		if focus {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
+		}
+		return style.Of(attrs...)
+	}))
+	titleBarBtnHighlight(b, false, hov.Peek())
+	titleBarBtnLightLive(b, hov, prs, RadiusSmall)
 	pressScale(b)
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(ic).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(ink))
+		ui.Icon(ic).Style(style.Width(iconSize), style.Height(iconSize), style.Dynamic(func() style.Attr {
+			_, ink, _ := stateFor(hov.Get(), prs.Get())
+			return style.TextColor(ink)
+		}))
 	})
 	focusOutline(b, RadiusSmall, focusGlow)
 	b.OnClick(func() {
@@ -492,35 +537,35 @@ func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool
 func (a *App) miniEntryButton() {
 	t := a.Theme
 	b := titleBarIconButton("switch-mode", "切换到迷你模式")
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, elHovered(b, "shell.go:533"), elPressed(b, "shell.go:533"), false)
-	focus := b.FocusVisible()
-	if focus {
-		ink, opacity = t.Blue, 1
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if !elHovered(b, "shell.go:538") {
-			bg = style.Transparent
+	hov, prs := titleBarSignals(b)
+	stateFor := func(h, p bool) (bg, ink style.Color, opacity float32) {
+		bg, ink, opacity, _ = titleBarButtonStyle(t, false, h, p, false)
+		focus := b.FocusVisible()
+		if focus {
+			ink, opacity = t.Blue, 1
+			if !h {
+				bg = style.Transparent
+			}
 		}
+		return
 	}
-	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Style(style.Background(bg), ui.LiveOpacity(opacity))
-	if focus {
-		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
-		b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	titleBarBtnHighlight(b, false, elHovered(b, "shell.go:550"))
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if l, ok := titleBarBtnLight(elPressed(b, "shell.go:553"), elHovered(b, "shell.go:553")); ok {
-		l.draw(b, RadiusSmall)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		h, p, focus := hov.Get(), prs.Get(), b.FocusVisible()
+		bg, _, opacity := stateFor(h, p)
+		attrs := []style.Attr{style.Background(bg), style.Opacity(opacity)}
+		if focus {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
+		}
+		return style.Of(attrs...)
+	}))
+	titleBarBtnHighlight(b, false, hov.Peek())
+	titleBarBtnLightLive(b, hov, prs, RadiusSmall)
 	pressScale(b)
 	b.Children(func() {
-		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(iconMini).Style(style.Width(15), style.Height(15), style.TextColor(ink))
+		ui.Icon(iconMini).Style(style.Width(15), style.Height(15), style.Dynamic(func() style.Attr {
+			_, ink, _ := stateFor(hov.Get(), prs.Get())
+			return style.TextColor(ink)
+		}))
 	})
 	focusOutline(b, RadiusSmall, focusGlow)
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })

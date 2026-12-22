@@ -93,15 +93,18 @@ func (a *App) playlistIOTab(io *PlaylistIOModal, key, label, tab string, t Theme
 	bg := t.surface(style.Hex("#ffffff").Alpha(0.40), "#18263a", 0.70)
 	border := t.GlassBorder
 	ink := t.text(style.Hex("#475569"))
+	hoverTab := false
 	if active {
 		bg = t.Blue.Alpha(0.18)
 		border = t.Blue.Alpha(0.45)
 		ink = t.Blue
-	} else if elHovered(b, "playlist_io_modal.go:tab") {
-		bg = t.GlassHover
-		border = t.GlassBorderBright
+	} else {
+		hoverTab = true
 	}
 	b.Style(style.Background(bg), style.BorderWidth(1), style.BorderColor(border))
+	if hoverTab {
+		b.Style(style.Hover(style.Background(t.GlassHover), style.BorderColor(t.GlassBorderBright)))
+	}
 	b.Children(func() {
 		ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink))
 	})
@@ -181,11 +184,11 @@ func (a *App) playlistIOImportTab(io *PlaylistIOModal, t Theme, listH float32) {
 	if over {
 		fill = t.Blue.Alpha(0.14)
 		edge = t.Blue.Alpha(0.72)
-	} else if elHovered(drop, "playlist_io_modal.go:drop") {
-		fill = t.surface(style.Hex("#ffffff").Alpha(0.42), "#18263a", 0.72)
-		edge = t.Blue.Alpha(0.45)
+		drop.Style(style.Background(fill), style.BorderColor(edge))
+	} else {
+		drop.Style(style.Background(fill), style.BorderColor(edge),
+			style.Hover(style.Background(t.surface(style.Hex("#ffffff").Alpha(0.42), "#18263a", 0.72)), style.BorderColor(t.Blue.Alpha(0.45))))
 	}
-	drop.Style(style.Background(fill), style.BorderColor(edge))
 	drop.Children(func() {
 		ui.Text("将播放列表文件拖到这里").Style(style.FontSize(13), style.FontWeight(600), style.TextColor(t.text(style.Hex("#334155"))))
 		ui.Text("或点击选择文件（支持多选 .json）").Style(style.FontSize(11), style.TextColor(t.Muted))
@@ -305,16 +308,8 @@ func (a *App) playlistIOCheckRow(key, title, meta string, checked bool, toggle f
 	b := ui.ButtonBase().Key("pio-row-"+key).
 		Style(style.Width(style.Fill), style.MinHeight(36), style.Padding(6, 8), style.Radius(7), style.Gap(8), style.Justify(style.Start)).
 		Label(title).Role(ui.RoleCheckBox).Checked(checked)
-	hovered := elHovered(b, "playlist_io_modal.go:row")
-	pressed := elPressed(b, "playlist_io_modal.go:row")
 	bg := t.surface(style.Hex("#ffffff").Alpha(0.18), "#18263a", 0.40)
-	switch {
-	case pressed:
-		bg = t.GlassActive
-	case hovered:
-		bg = t.GlassHover
-	}
-	b.Style(style.Background(bg))
+	b.Style(style.Background(bg), style.Hover(style.Background(t.GlassHover)), style.Pressed(style.Background(t.GlassActive)))
 	b.Children(func() {
 		boxFill := style.Transparent
 		boxEdge := t.text(style.Hex("#94a3b8")).Alpha(0.80)
@@ -345,12 +340,8 @@ func (a *App) playlistIOSmallButton(key, label string, off bool, t Theme, fn fun
 	b := ui.ButtonBase().Key(key).Style(style.Height(26), style.Padding(0, 9), style.Radius(6), style.Align(style.Center), style.Justify(style.Center)).Label(label)
 	b.Disabled(off)
 	bg := t.surface(style.Hex("#ffffff").Alpha(0.34), "#18263a", 0.60)
-	border := t.GlassBorder
-	if elHovered(b, "playlist_io_modal.go:small") {
-		bg = t.GlassHover
-		border = t.GlassBorderBright
-	}
-	b.Style(style.Background(bg), style.BorderWidth(1), style.BorderColor(border))
+	b.Style(style.Background(bg), style.BorderWidth(1), style.BorderColor(t.GlassBorder),
+		style.Hover(style.Background(t.GlassHover), style.BorderColor(t.GlassBorderBright)))
 	ink := t.text(style.Hex("#475569"))
 	b.Children(func() {
 		ui.Text(label).Style(style.FontSize(12), style.TextColor(ink))
@@ -361,29 +352,38 @@ func (a *App) playlistIOSmallButton(key, label string, off bool, t Theme, fn fun
 func (a *App) playlistIOButton(key, label string, primary, off bool, fn func()) {
 	b := ui.ButtonBase().Key("pio-btn-"+key).Style(style.MinWidth(78), style.Height(34), style.Padding(0, 18), style.Radius(10), style.Align(style.Center), style.Justify(style.Center)).Label(label)
 	b.Disabled(off)
-	hovered := elHovered(b, "playlist_io_modal.go:button")
+	b.Group()
 	if primary {
-		from, to := dialogPrimaryStops(hovered)
-		shY, shBlur, shInk := float32(4), float32(12), float32(0.22)
-		if hovered {
-			shY, shBlur, shInk = 6, 18, 0.30
-		}
-		b.Style(ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 135}), style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.40), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: shY, Blur: shBlur, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(shInk)}))
+		fromRest, toRest := dialogPrimaryStops(false)
+		fromHover, toHover := dialogPrimaryStops(true)
+		b.Style(ui.GradientFill(ui.LinearGradient{From: fromRest, To: toRest, Angle: 135}), style.BorderWidth(1), style.BorderColor(style.Hex("#0ea5e9").Alpha(0.40)),
+			style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.22)}),
+			style.Hover(ui.GradientFill(ui.LinearGradient{From: fromHover, To: toHover, Angle: 135}),
+				style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: 0, Color: style.Hex("#0ea5e9").Alpha(0.30)})))
 	} else {
-		st := dialogSecondaryStyleFor(hovered)
+		st := dialogSecondaryStyleFor(false)
+		hov := dialogSecondaryStyleFor(true)
+		baseFill, baseBorder, hoverFill, hoverBorder := st.Fill, st.Border, hov.Fill, hov.Border
 		if a.Theme.Mode == "dark" {
-			if hovered {
-				st.Fill, st.Border = a.Theme.GlassHover, a.Theme.GlassBorderBright
-			} else {
-				st.Fill, st.Border = a.Theme.Glass, a.Theme.GlassBorder
-			}
+			baseFill, baseBorder = a.Theme.Glass, a.Theme.GlassBorder
+			hoverFill, hoverBorder = a.Theme.GlassHover, a.Theme.GlassBorderBright
 		}
-		b.Style(style.Background(st.Fill), style.BorderWidth(1), style.BorderColor(st.Border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.55), Inset: true}))
+		b.Style(style.Background(baseFill), style.BorderWidth(1), style.BorderColor(baseBorder),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.55), Inset: true}),
+			style.Hover(style.Background(hoverFill), style.BorderColor(hoverBorder)))
 	}
 	pressPose(b)
-	ink := pick(primary, style.Hex("#ffffff"), dialogSecondaryStyleFor(hovered).Ink)
+	secInk := dialogSecondaryStyleFor(false).Ink
+	secHoverInk := dialogSecondaryStyleFor(true).Ink
 	b.Children(func() {
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(a.Theme.text(ink)))
+		ink := style.Hex("#ffffff")
+		if !primary {
+			ink = a.Theme.text(secInk)
+		}
+		txt := ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(ink))
+		if !primary {
+			txt.Style(style.GroupHover(style.TextColor(a.Theme.text(secHoverInk))))
+		}
 	})
 	b.OnClick(fn)
 }
