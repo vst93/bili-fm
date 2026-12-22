@@ -405,3 +405,29 @@ func TestNoHandwrittenWindowRaiseFallback(t *testing.T) {
 		t.Fatalf("扫描源码失败：%v", err)
 	}
 }
+
+// TestLyricsDragExpandsInputRegion 钉住「穿透模式下拖动期间窗口要能收到整窗
+// motion」：拖动开始时把输入区域放开（nil + 不穿透），结束后恢复穿透输入区域。
+// 不放开的话指针一离开齿轮热区就收不到 motion，窗口停在原地 = 用户报的「不跟手」。
+func TestLyricsDragExpandsInputRegion(t *testing.T) {
+	w := &fakeRegionWindow{bounds: mygo.Rectangle{X: 100, Y: 200, Width: 560, Height: 100}}
+	// 先进入穿透输入区域状态。
+	lyricsApplyClickThrough(w, true, true, false)
+	if rects, _ := w.lastRegion(); len(rects) != 1 {
+		t.Fatalf("前提不成立：穿透时应下发设置键输入区域，得到 %+v", rects)
+	}
+	// 开始拖动：整窗放开。
+	lyricsDragInputApply(w, true)
+	if rects, _ := w.lastRegion(); rects != nil {
+		t.Errorf("拖动中应放开输入区域（nil），得到 %+v", rects)
+	}
+	if v, ok := w.lastIgnore(); !ok || v {
+		t.Errorf("拖动中不应整窗穿透，得到 %v", v)
+	}
+	// 结束拖动：重新收敛回设置键输入区域。
+	lyricsApplyClickThrough(w, true, true, false)
+	rects, _ := w.lastRegion()
+	if len(rects) != 1 || rects[0] != (mygo.Rectangle{X: 494, Y: 0, Width: 66, Height: 36}) {
+		t.Errorf("拖动结束后输入区域 = %+v，应恢复为设置键那一块", rects)
+	}
+}

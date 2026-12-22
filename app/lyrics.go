@@ -183,6 +183,10 @@ func (c *controller) applyLyricsClickThrough() {
 	if a == nil || c.lyricsWin == nil {
 		return
 	}
+	if c.lyricsDragging {
+		// 拖动中整窗都要收 motion，别把输入区域收窄回去。
+		return
+	}
 	click := lyricsIgnoreMouse(a.LyricsClickThrough, a.LyricsConfig)
 	// 回退路径要知道指针在不在设置键上（在就临时取消穿透，键才点得到）。
 	// 首选路径不需要这个判断 —— 输入区域本身已经保证键可点。
@@ -285,24 +289,35 @@ func (c *controller) beginLyricsDrag() {
 	if c.lyricsWin == nil || c.lyricsDragging {
 		return
 	}
-	// 先试原生拖动：交给合成器 / 窗口管理器之后指针与窗口的关系由它维护。
-	if lyricsBeginWindowDrag(c.lyricsWin, c.app.LyricsDragClickX, c.app.LyricsDragClickY) {
-		c.lyricsDragging = true
-		// 合成器拖动期间 OnMove 会连续触发；先压住逐帧落盘，松手时
-		// endLyricsDrag 统一存一次（每帧写 KV 会让拖动发涩/抽搐）。
-		c.lyricsDragSuspended = true
-		return
-	}
-	// Wayland layer surface：记下按下点的窗口内坐标与事件序号。之后每次
-	// 指针事件按「当前窗口位置 +（这次窗口内坐标 − 按下点）」摆 layer；
-	// 窗口跟着指针挪后，窗口内坐标会回到按下点，不会重复位移。
+	// Wayland layer surface 不试原生拖动：合成器不允许移动 layer surface，
+	// gdk_toplevel_begin_move 是空操作（还会抢走隐式 grab 之类的状态）。
+	// 记下按下点的窗口内坐标与事件序号，之后每次指针事件按「当前窗口位置 +
+	//（这次窗口内坐标 − 按下点）」摆 layer；窗口跟着指针挪后，窗口内坐标会
+	// 回到按下点，不会重复位移。原点必须是**按下点**（不是越过阈值时的点），
+	// 否则起拖前那几像素的位移会丢，窗口一上来就落后一截。
 	if lyricsLayerSurface() {
 		c.lyricsDragging = true
 		c.lyricsDraggingOwn = true
 		c.lyricsDragLayer = true
-		c.lyricsDragPX, c.lyricsDragPY = c.app.LyricsDragWindowX, c.app.LyricsDragWindowY
+		c.lyricsDragPX, c.lyricsDragPY = c.app.LyricsDragClickX, c.app.LyricsDragClickY
 		c.lyricsDragSeq = c.app.LyricsDragPointerSeq
 		c.lyricsDragSuspended = true
+		c.setLyricsDragInput(true)
+		return
+	}
+	// 非 layer surface：先试原生拖动（GDK gdk_toplevel_begin_move），交给
+	// 窗口管理器 / 合成器之后指针与窗口的关系由它维护。拖动期间同样把输入
+	// 区域临时放回整窗：万一原生拖动没被接受、之后仍收到 PointerMove，
+	// 可以当场切回 app 自己摆窗口（X11）。
+	if lyricsBeginWindowDrag(c.lyricsWin, c.app.LyricsDragClickX, c.app.LyricsDragClickY) {
+		c.lyricsDragging = true
+		c.lyricsDraggingOwn = true
+		c.lyricsNativeDrag = true
+		c.lyricsDragLastMove = time.Now()
+		// 合成器拖动期间 OnMove 会连续触发；先压住逐帧落盘，松手时
+		// endLyricsDrag 统一存一次（每帧写 KV 会让拖动发涩/抽搐）。
+		c.lyricsDragSuspended = true
+		c.setLyricsDragInput(true)
 		return
 	}
 	// 其余平台 / X11：记下屏幕指针相对窗口左上角的偏移，后续每帧让窗口
@@ -326,6 +341,24 @@ func (c *controller) beginLyricsDrag() {
 	// 都改位置，OnMove 会把中间坐标写进 KV（Wayland 上 Position() 还恒为
 	// (0,0)，那就直接把有效坐标覆盖成 0）。松手时 endLyricsDrag 统一存一次。
 	c.lyricsDragSuspended = true
+	c.setLyricsDragInput(true)
+}
+
+// setLyricsDragInput 在拖动期间临时放开输入区域（整窗可收 motion），结束后
+// 交回 syncLyricsClickThrough 重新收敛到设置键那一块。不放开的话，穿透模式
+// 下指针一旦离开齿轮热区（窗口还没跟上时必然发生）就再也收不到 motion，
+// 窗口停在原地，用户看到的就是「不跟手」。
+func (c *controller) setLyricsDragInput(dragging bool) {
+	if c.lyricsWin == nil {
+		return
+	}
+	if dragging {
+		lyricsDragInputApply(c.lyricsWin, true)
+		c.lyricsIgnoring = false
+		c.lyricsRegionOn = false
+		return
+	}
+	c.syncLyricsClickThrough()
 }
 
 // moveLyricsDrag 是拖动中的每帧：把窗口摆到「指针位置 − 按下时的偏移」。
@@ -333,6 +366,26 @@ func (c *controller) beginLyricsDrag() {
 func (c *controller) moveLyricsDrag() {
 	if c.lyricsWin == nil || !c.lyricsDraggingOwn {
 		return
+	}
+	if c.lyricsNativeDrag {
+		// 交给原生拖动后仍然收到 PointerMove：窗口管理器没有接受拖动
+		// （没有 grab 指针）。X11 与 layer surface 上切回 app 自己摆窗口。
+		if !lyricsOwnDragFallback() {
+			return
+		}
+		c.lyricsNativeDrag = false
+		cursor := mygo.Screen.CursorScreenPoint()
+		x, y := c.lyricsWin.Position()
+		if x == 0 && y == 0 {
+			if kx, ky, ok := c.savedLyricsPos(c.lyricsDisplayHeight()); ok {
+				x, y = kx, ky
+			}
+		}
+		c.lyricsDragDX = cursor.X - x
+		c.lyricsDragDY = cursor.Y - y
+		c.lyricsDraggingOwn = true
+		c.lyricsDragLayer = false
+		c.setLyricsDragInput(true)
 	}
 	if c.lyricsDragLayer {
 		// 没有新的指针事件就不动：窗口已经摆到上一次指针位置了，拿旧坐标
@@ -359,10 +412,11 @@ func (c *controller) endLyricsDrag() {
 	if !c.lyricsDragging {
 		return
 	}
-	c.lyricsDragging, c.lyricsDraggingOwn, c.lyricsDragLayer = false, false, false
+	c.lyricsDragging, c.lyricsDraggingOwn, c.lyricsDragLayer, c.lyricsNativeDrag = false, false, false, false
 	c.lyricsDragSuspended = false
-	// 拖动结束：把落点写回 KV，下次打开/重启还在用户放的地方。
+	// 拖动结束：先恢复穿透输入区域，再把落点写回 KV（下次打开/重启还在用户放的地方）。
 	if c.lyricsWin != nil {
+		c.setLyricsDragInput(false)
 		c.saveLyricsPos(c.lyricsWin)
 	}
 }
@@ -406,7 +460,13 @@ func (c *controller) startLyricsClickThroughPoll() {
 func (c *controller) lyricsPollTick() {
 	mygo.RunOnMain(func() {
 		a := c.app
-		if a == nil || c.lyricsWin == nil || !a.LyricsOn {
+		if a == nil || c.lyricsWin == nil || !a.LyricsOn || c.lyricsDragging {
+			return
+		}
+		// 原生拖动（Wayland 普通 toplevel）由合成器 grab 指针，松手事件
+		// 不一定回到本窗口：窗口不再移动一段时间就收尾（恢复输入区域并落盘）。
+		if c.lyricsNativeDrag && time.Since(c.lyricsDragLastMove) > 400*time.Millisecond {
+			c.endLyricsDrag()
 			return
 		}
 		// 设置键显隐：穿透窗读不到 over，只能用屏幕坐标。
@@ -597,6 +657,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		// 逐帧拖动期间不写 KV：每一帧都会触发 OnMove，中间坐标（以及 Wayland
 		// 上恒返回的 0,0）会把有效位置覆盖掉。松手时 endLyricsDrag 存最终落点。
 		if c.lyricsDragSuspended {
+			c.lyricsDragLastMove = time.Now()
 			return
 		}
 		if c.lyricsWin == win && win.IsVisible() {

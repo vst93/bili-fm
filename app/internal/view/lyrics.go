@@ -277,61 +277,81 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 							// 期间的位置从这里收；compat 下 OnPointer 是合并的，
 							// 按钮自己的点击处理照常。
 							pp := attachPointer(b, "lyrics-drag")
+							// 拖动生命周期全部在指针事件里当场处理，不等下一帧重建：
+							// 视图每帧重建会带来一帧（甚至更多）延迟，拖动时窗口落后于
+							// 指针，用户看到的就是「不跟手」。按下 / 移动 / 松手都在
+							// OnPointer 里同步调用 Act.Begin/Move/EndLyricsDrag，窗口
+							// 在同一个输入事件里就摆到新位置。
+							//
+							// 起点必须是按下那一刻的坐标（不是上一帧），并且保持到
+							// 松手：之前每帧覆盖成上一帧位置，阈值实际按单帧位移算，
+							// 慢拖永远不及格、快抖瞬间起拖。
 							b.OnPointer(func(ev ui.PointerEvent) {
 								switch ev.Kind {
 								case ui.PointerPress:
-									// GDK 的 begin_move 要「按下点」在 surface 里的坐标；
-									// 同时把当前位置设成按下点（没先 hover 移动过时也能
-									// 给 Wayland layer 拖动的起点兜底）。
+									pp.x.Set(ev.X)
+									pp.y.Set(ev.Y)
+									a.lyricsDragArmed = true
+									a.lyricsDragX, a.lyricsDragY = ev.X, ev.Y
+									a.lyricsDragging = false
+									a.lyricsDragMoved = false
+									a.lyricsDragIdle = 0
+									// 窗口坐标的按下点：GDK 原生拖动要 surface 坐标的按下点，
+									// app 自己摆窗口时它就是「指针相对窗口左上角」的偏移。
 									a.LyricsDragClickX, a.LyricsDragClickY = ev.Window.X, ev.Window.Y
 									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+									a.LyricsDragPointerSeq++
 								case ui.PointerMove:
 									pp.x.Set(ev.X)
 									pp.y.Set(ev.Y)
-									// Wayland layer surface 上拿不到屏幕指针坐标
-									// （CursorScreenPoint 恒 0）：层表面自己由 app 按
-									// 「窗口位置 + 指针在窗口里的坐标」摆，所以这里
-									// 把窗口坐标与事件序号交给 app 侧拖动逻辑。
 									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
 									a.LyricsDragPointerSeq++
-									// 拖动中在指针事件里当场摆窗口，不等下一帧重建：
-									// 少一帧延迟才跟手；layer surface 上也不会把多个
-									// 指针事件攒到一帧之后才一次性补动。
+									if !a.lyricsDragArmed {
+										break
+									}
+									dx, dy := ev.X-a.lyricsDragX, ev.Y-a.lyricsDragY
+									if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {
+										a.lyricsDragging = true
+										a.lyricsDragMoved = true
+										if a.Act.BeginLyricsDrag != nil {
+											a.Act.BeginLyricsDrag()
+										}
+									}
 									if a.lyricsDragging && a.Act.MoveLyricsDrag != nil {
 										a.Act.MoveLyricsDrag()
+									}
+								case ui.PointerRelease, ui.PointerCancel:
+									a.lyricsDragArmed = false
+									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+									a.LyricsDragPointerSeq++
+									if a.lyricsDragging {
+										a.lyricsDragging = false
+										if a.Act.EndLyricsDrag != nil {
+											a.Act.EndLyricsDrag()
+										}
 									}
 								}
 							})
 							held := pp.down.Peek()
-							if held && !a.lyricsDragArmed {
-								// 按下的第一帧先记下起点：起点没记时 dx/dy 会拿
-								// 0 当原点，指针在键内的任何位置都算「越过阈值」，
-								// 点一下设置键就起拖。起点必须保持到松手：之前每帧
-								// 覆盖成上一帧位置，算的是「单帧位移」，慢慢挪永远
-								// 过不了阈值，突然一顿抖又瞬间起拖（Linux 上像乱飘）。
-								a.lyricsDragArmed = true
-								a.lyricsDragX, a.lyricsDragY = pp.x.Peek(), pp.y.Peek()
-							}
-							if !held {
-								a.lyricsDragArmed = false
-							}
-							dx, dy := pp.x.Peek()-a.lyricsDragX, pp.y.Peek()-a.lyricsDragY
-							if held {
-								a.lyricsDragIdle = 0
-								if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {
-									a.lyricsDragging = true
-									a.lyricsDragMoved = true
-									if a.Act.BeginLyricsDrag != nil {
-										a.Act.BeginLyricsDrag()
-									}
-								}
-								if a.lyricsDragging && a.Act.MoveLyricsDrag != nil {
-									a.Act.MoveLyricsDrag()
-								}
-							} else {
+							if !held && a.lyricsDragging {
+								// 兜底：松手事件没送到（原生拖动 grab 走指针 / 窗口失焦）
+								// 时也要收尾，否则拖动闩锁永远挂着、输入区域收不回来。
 								a.lyricsDragging = false
 								if a.Act.EndLyricsDrag != nil {
 									a.Act.EndLyricsDrag()
+								}
+							}
+							// 「这次按下是拖动」的标记只活到松手后的**两帧**：
+							//   - mygo 的 click 在 build 之后的 applyInputs 里落，
+							//     视图最早在松手那一帧或下一帧读到 `Clicked()`；
+							//   - 指针拖到按钮外再松手时**根本不会有 click**，只按
+							//     「读到 click 就清标记」会把标记永久留着，于是拖过
+							//     一次之后设置键就再也点不开（实测过）。
+							// 下一次按下时 OnPointer 会先把标记清零，所以即使这里
+							// 少推了一帧也不会卡住点击。
+							if !held {
+								if a.lyricsDragIdle++; a.lyricsDragIdle >= 2 {
+									a.lyricsDragMoved = false
 								}
 							}
 							// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
@@ -343,17 +363,6 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 								}
 
 							})
-							// 「这次按下是拖动」的标记只活到松手后的**两帧**：
-							//   - mygo 的 click 在 build 之后的 applyInputs 里落，
-							//     视图最早在松手那一帧或下一帧读到 `Clicked()`；
-							//   - 指针拖到按钮外再松手时**根本不会有 click**，只按
-							//     「读到 click 就清标记」会把标记永久留着，于是拖过
-							//     一次之后设置键就再也点不开（实测过）。
-							if !held {
-								if a.lyricsDragIdle++; a.lyricsDragIdle >= 2 {
-									a.lyricsDragMoved = false
-								}
-							}
 						})
 					})
 				}

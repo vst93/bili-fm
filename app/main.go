@@ -235,6 +235,13 @@ type controller struct {
 	// 见 lyrics.go 的 beginLyricsDrag / moveLyricsDrag / endLyricsDrag。
 	lyricsDragging    bool
 	lyricsDraggingOwn bool
+	// lyricsNativeDrag 表示已把拖动交给 GDK 原生拖动（X11 _NET_WM_MOVERESIZE /
+	// Wayland xdg_toplevel.move）。若之后还收到 PointerMove，说明原生拖动没被
+	// 窗口管理器接受（事件没被 grab 走），X11 上会当场切回 app 自己摆窗口。
+	lyricsNativeDrag bool
+	// lyricsDragLastMove 是原生拖动期间最后一次 OnMove 的时间：Wayland 原生
+	// 拖动 grab 指针，松手事件可能不回本窗，靠它超时收尾。
+	lyricsDragLastMove time.Time
 	// lyricsDragLayer 表示 app 自己拖的是 Wayland layer surface（窗口位置
 	// 靠 layer margin 摆）：此时不能用屏幕指针坐标（Wayland 拿不到），按
 	// 「指针在窗口里的坐标 + 当前窗口位置」算新位置。

@@ -160,3 +160,14 @@ func lyricsRegionChanged(prevOn bool, prevW, prevH float32, on bool, w, h float3
 	}
 	return prevW != w || prevH != h
 }
+
+// lyricsDragInputApply 是「拖动期间放开整窗输入」的可测内核：nil 区域 + 不整窗
+// 穿透（穿透时拖动中途指针离开齿轮热区也要能继续收到 motion）；dragging=false
+// 时交给调用方 syncLyricsClickThrough 重新收敛。
+func lyricsDragInputApply(t lyricsRegionTarget, dragging bool) {
+	if t == nil || !dragging {
+		return
+	}
+	t.SetInputRegion(nil)
+	t.SetIgnoreMouseEvents(false)
+}

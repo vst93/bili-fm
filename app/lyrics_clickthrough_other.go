@@ -22,3 +22,7 @@ func lyricsBeginWindowDrag(win *mygo.Window, clickX, clickY float32) bool { retu
 
 // lyricsLayerSurface：Windows / macOS 没有 Wayland layer surface 概念。
 func lyricsLayerSurface() bool { return false }
+
+// lyricsOwnDragFallback：Windows / macOS 原生拖动始终返回 false，本来就是
+// app 自己 SetPosition。
+func lyricsOwnDragFallback() bool { return true }

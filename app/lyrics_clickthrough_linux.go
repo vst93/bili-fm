@@ -160,6 +160,12 @@ func lyricsLayerSurface() bool {
 	return lyricsLayerShellSupported()
 }
 
+// lyricsOwnDragFallback 报告原生拖动没被接受时能不能由 app 自己 SetPosition
+// 摆窗口：X11 与 layer surface 可以；Wayland 普通 toplevel 客户端不能定位置。
+func lyricsOwnDragFallback() bool {
+	return lyricsGDKOnX11() || lyricsLayerSurface()
+}
+
 // lyricsBeginWindowDrag 在 Linux 上对非 layer surface 的窗口都用 GDK4 的
 // `gdk_toplevel_begin_move` 把移动交给窗口管理器 / 合成器：X11 与 Wayland 普通
 // toplevel 都原生跟手（app 自己逐帧 SetPosition 在 X11 上要经过 WM 的异步

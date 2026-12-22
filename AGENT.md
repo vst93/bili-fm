@@ -319,7 +319,10 @@
   记「指针 − 窗口左上角」偏移）。Linux 不要 dlopen GTK3 或调
   `gtk_window_begin_move_drag`（进程是 GTK4，ABI/指针类型不匹配，拖动会漂）；
   `lyricsLayerSurface()` 按运行时 GDK 后端 + `gtk_layer_is_supported()` 判，
-  不能只看 `WAYLAND_DISPLAY`。拖动期间不写 KV（逐帧 OnMove 会把中间坐标 /0,0
+  不能只看 `WAYLAND_DISPLAY`。**拖动期间必须临时放开输入区域**（整窗收
+  motion，松手再收敛回设置键那一块）：穿透模式下指针一离开齿轮热区就收不到
+  motion，窗口会停在原地（用户报的「不跟手」）。拖动生命周期全部在指针事件里
+  当场处理，不等下一帧重建。拖动期间不写 KV（逐帧 OnMove 会把中间坐标 /0,0
   写进去），松手统一落盘。
   **拖动后必须吞掉那次 `Clicked()`**：mygo 的 `Released()` 只在元素调过
   `Draggable()` 时才算拖动，用 `Dragged()` 时松手照样给 click —— 判定要写在
