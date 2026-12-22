@@ -40,7 +40,7 @@ func (a *App) Shell() {
 	// 悬停的几何判定（cardHovered）只能读这份布局后的快照。
 	a.watchCardBounds()
 	c := ui.Current()
-	a.noteHidden(c.WindowHidden().Get())
+	a.noteHidden(c.WindowHidden().Peek())
 	a.retainedShell()
 }
 

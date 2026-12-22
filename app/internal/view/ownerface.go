@@ -125,9 +125,13 @@ func ownerGlassGradient() ui.LinearGradient {
 //
 // 声明成 var 便于测试换桩退回旧的两层画法做反证。
 var ownerGlassOverlay = func(hovered *ui.Signal[bool]) {
+	ap := app10()
 	glass := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(ownerGlassSize), s.Height(ownerGlassSize), s.Radius(RadiusPill)).PassThrough(true)
-	target := ownerGlassOpacity(hovered.Get())
-	fade := app10().elPoseAnim(glass, "owner-glass-fade", "", target, ownerGlassFadeAnim)
+	// 初始目标读 Peek（保留式信息岛不在悬停时重建）；悬停翻转由下面的
+	// Watch 更新持久动画目标 —— 只重绘，不重建信息岛（原先在构建体里
+	// hovered.Get() 是未订阅读：保留式岛下悬停根本不会触发目标更新）。
+	target := ownerGlassOpacity(hovered.Peek())
+	fade := ap.elPoseAnim(glass, "owner-glass-fade", "", target, ownerGlassFadeAnim)
 	if reduceMotion() {
 		fade.Jump(target)
 	}
@@ -137,4 +141,11 @@ var ownerGlassOverlay = func(hovered *ui.Signal[bool]) {
 	glass.Style(s.Shadow(
 		s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.Hex("#ffffff").Alpha(0.60), Inset: true},
 		s.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
+	ui.Watch(func() bool { return hovered.Get() }, func(on, _ bool) {
+		t := ownerGlassOpacity(on)
+		f := ap.elPoseAnim(glass, "owner-glass-fade", "", t, ownerGlassFadeAnim)
+		if reduceMotion() {
+			f.Jump(t)
+		}
+	})
 }

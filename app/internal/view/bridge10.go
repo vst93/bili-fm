@@ -850,7 +850,7 @@ func (a *App) boolBridge(key string, v *bool) *boolBridge {
 	}
 	b := a.bools[key]
 	if b == nil {
-		b = &boolBridge{sig: ui.NewSignal(*v), last: *v}
+		b = &boolBridge{sig: ui.NewSignal(*v).OwnedWrite(), last: *v}
 		a.bools[key] = b
 	}
 	return b
@@ -936,14 +936,18 @@ func (a *App) slider(key string) *sliderBridge {
 	}
 	b := a.sliders[key]
 	if b == nil {
+		// 这一组是跨帧重建的交互桥状态：SliderBase 的 OnChange/OnPress 与
+		// 视图体（playerTimeline / 音量弹层 / 外观滑块）都会读写它，后者
+		// 属于「构建体里同步信号」的既有语义（不延迟一帧），所以显式声明
+		// 允许 owned 作用域写入（Signal.OwnedWrite），避免开发期误报。
 		b = &sliderBridge{
 			app:      a,
-			sig:      ui.NewSignal(0.0),
-			held:     ui.NewSignal(false),
-			canceled: ui.NewSignal(false),
-			changed:  ui.NewSignal(false),
-			hover:    ui.NewSignal(false),
-			px:       ui.NewSignal(float32(0)),
+			sig:      ui.NewSignal(0.0).OwnedWrite(),
+			held:     ui.NewSignal(false).OwnedWrite(),
+			canceled: ui.NewSignal(false).OwnedWrite(),
+			changed:  ui.NewSignal(false).OwnedWrite(),
+			hover:    ui.NewSignal(false).OwnedWrite(),
+			px:       ui.NewSignal(float32(0)).OwnedWrite(),
 		}
 		a.sliders[key] = b
 	}

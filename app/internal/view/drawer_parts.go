@@ -137,7 +137,7 @@ func (a *App) partsHeader() {
 			// partSearchPlaceholder：框架占位色固定走主题 TextMuted（#94a3b8），
 			// 与原版 #475569 / 400 不符，故自己叠一层。
 			if a.partSearchSig == nil {
-				a.partSearchSig = ui.NewSignal(a.PartSearch)
+				a.partSearchSig = ui.NewSignal(a.PartSearch).OwnedWrite()
 			}
 			in := ui.TextInputBase(a.partSearchSig)
 			// 稳定 Key：每帧重建的元素要靠它把键盘焦点接回去。
@@ -153,7 +153,7 @@ func (a *App) partsHeader() {
 				Description("搜索选集，回车跳转")
 			// 双向同步（同主搜索框）：应用侧改 a.PartSearch 要写进输入框，
 			// 用户输入改信号则 a.PartSearch 跟随。
-			if v := a.partSearchSig.Get(); a.PartSearch != v && a.PartSearch != a.partSearchBound {
+			if v := a.partSearchSig.Peek(); a.PartSearch != v && a.PartSearch != a.partSearchBound {
 				a.partSearchSig.Set(a.PartSearch)
 				a.partSearchBound = a.PartSearch
 			} else {

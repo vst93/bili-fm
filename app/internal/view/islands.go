@@ -165,10 +165,10 @@ func (a *App) initShellRuntime(c *ui.Context) *shellRuntime {
 	// 同一个 App 换到新测试窗口/新窗口：先丢掉旧窗口绑定的桥动画值，
 	// 否则新窗口画旧引擎的 Animated 会直接 panic。
 	a.beginShellCycle()
-	rt.focusSeen = rt.focusR.Get()
-	rt.hidden = rt.hiddenR.Get()
+	rt.focusSeen = rt.focusR.Peek()
+	rt.hidden = rt.hiddenR.Peek()
 	a.noteHidden(rt.hidden)
-	rt.prefs = c.Preferences()
+	rt.prefs = ui.Untrack(c.Preferences)
 	rt.themeHash = 0 // 让第一次 syncShellTheme 一定 SetTheme
 	return rt
 }
@@ -462,7 +462,9 @@ func (a *App) island(id islandID, withFocus bool, keyFn func(*hasher, *shellRunt
 		_ = g
 		return islandKey{Hash: h.h, Local: l}
 	}, func(k islandKey) {
-		if k.Hidden || a.shellIslandHidden(a.shellRT) {
+		// 隐藏判定已经进 key memo（那里读 hiddenR 订阅）；body 只读快照，
+		// 不在构建体里做一次未订阅的 Reader.Get。
+		if k.Hidden || rt.hidden {
 			return
 		}
 		a.runIslandBuild(id, body)
@@ -495,7 +497,9 @@ func (a *App) islandCoarse(id islandID, withFocus bool, extra func(*hasher, *she
 		}
 		return islandKey{Hash: h.h, Local: l}
 	}, func(k islandKey) {
-		if k.Hidden || a.shellIslandHidden(a.shellRT) {
+		// 隐藏判定已经进 key memo（那里读 hiddenR 订阅）；body 只读快照，
+		// 不在构建体里做一次未订阅的 Reader.Get。
+		if k.Hidden || rt.hidden {
 			return
 		}
 		a.runIslandBuild(id, body)

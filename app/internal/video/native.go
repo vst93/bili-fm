@@ -55,15 +55,19 @@ type playerAPI interface {
 // uiPlayer 把 *ui.VideoPlayer 适配成 playerAPI。
 type uiPlayer struct{ p *ui.VideoPlayer }
 
-func (u uiPlayer) Play()                   { u.p.Play() }
-func (u uiPlayer) Pause()                  { u.p.Pause() }
-func (u uiPlayer) Playing() bool           { return u.p.Playing() }
-func (u uiPlayer) Ended() bool             { return u.p.Ended() }
-func (u uiPlayer) Ready() bool             { return u.p.Ready() }
-func (u uiPlayer) Buffering() bool         { return u.p.Buffering() }
-func (u uiPlayer) Err() error              { return u.p.Err() }
-func (u uiPlayer) Duration() time.Duration { return u.p.Duration() }
-func (u uiPlayer) Position() time.Duration { return u.p.Position() }
+func (u uiPlayer) Play()         { u.p.Play() }
+func (u uiPlayer) Pause()        { u.p.Pause() }
+func (u uiPlayer) Playing() bool { return u.p.Playing() }
+
+// *ui.VideoPlayer 的状态 / 位置读取的是框架信号（会订阅）。外壳每帧构建
+// 体本来就要读一次当前值（视图体在 untrack 里，本就不会订阅），用 Untrack
+// 声明这是有意的一次性快照读，避免框架报 untracked read。
+func (u uiPlayer) Ended() bool             { return ui.Untrack(u.p.Ended) }
+func (u uiPlayer) Ready() bool             { return ui.Untrack(u.p.Ready) }
+func (u uiPlayer) Buffering() bool         { return ui.Untrack(u.p.Buffering) }
+func (u uiPlayer) Err() error              { return ui.Untrack(u.p.Err) }
+func (u uiPlayer) Duration() time.Duration { return ui.Untrack(u.p.Duration) }
+func (u uiPlayer) Position() time.Duration { return ui.Untrack(u.p.Position) }
 func (u uiPlayer) Seek(d time.Duration)    { u.p.Seek(d) }
 func (u uiPlayer) SetRate(r float64)       { u.p.SetRate(r) }
 func (u uiPlayer) SetVolume(v float64)     { u.p.SetVolume(v) }
@@ -79,6 +83,14 @@ type nativeWindow struct {
 	// 共用同一套键族与令牌，见 internal/view/videochrome.go。
 	chrome *view.VideoChrome
 	theme  view.Theme
+	// inView 标记当前正在 view() 的逐帧构建体里（report 据此决定回调时机）。
+	inView bool
+	// reportHooked 表示 viewAll 已注册「帧末交付暂存状态」的 AfterFrame；
+	// pendingState / hasPending 暂存构建体里 report 产生的状态快照，等
+	// AfterFrame（handler 作用域）再交给 onState（见 report 与 viewAll）。
+	reportHooked bool
+	pendingState State
+	hasPending   bool
 
 	title   string
 	startAt float64
@@ -403,7 +415,15 @@ func (n *nativeWindow) report() {
 	n.lastState, n.haveState = st, true
 	n.reported = time.Now()
 	if cb := n.onState; cb != nil {
-		cb(st)
+		if n.inView {
+			// 主窗的 OnState 回调会走 ProgressTick → 推进度信号，属于写
+			// 信号；这里还在视频窗的构建体（owned 作用域）里，只能报
+			// owned write。先暂存，由 viewAll 注册的常驻 AfterFrame 在本帧
+			// 末（handler 作用域）交给回调，状态回传时机不变。
+			n.pendingState, n.hasPending = st, true
+		} else {
+			cb(st)
+		}
 	}
 }
 
@@ -505,6 +525,22 @@ func (n *nativeWindow) focus() {
 func (n *nativeWindow) viewAll() {
 	ch := n.chromeFor()
 	ch.UseBridgeContext()
+	if !n.reportHooked {
+		n.reportHooked = true
+		// viewAll 只跑一次（窗口内容根），这个 AfterFrame 跟窗口同寿。
+		// 不能把 AfterFrame 注册在逐帧构建体里：那是 Dynamic 分支的 owner，
+		// 下一帧重跑时旧分支会被释放，尚未执行的钩子会被一起清掉。
+		ui.AfterFrame(func() {
+			if !n.hasPending {
+				return
+			}
+			st := n.pendingState
+			n.hasPending = false
+			if cb := n.onState; cb != nil {
+				cb(st)
+			}
+		})
+	}
 	// 1.0：VideoPlayer 是保留式元素，每帧重建会反复注册状态效果（reactive
 	// 会报「effects keep waking each other」）。画面层只在**播放器换代**时
 	// 重建（plSig 变化）：平时挂一次，切集 / 切清晰度 / >2 倍速换合流时信号
@@ -532,6 +568,8 @@ func (n *nativeWindow) playerChanged() {
 }
 
 func (n *nativeWindow) view() {
+	n.inView = true
+	defer func() { n.inView = false }()
 	ch := n.chromeFor()
 	n.prepareFastPlayback()
 	ch.Title = n.title

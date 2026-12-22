@@ -2342,7 +2342,8 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 	}
 	// 视图在**读 WindowHidden 的那一帧**就把它写进镜像（Shell 与迷你两条路）。
 	for _, file := range []string{"internal/view/shell.go", "internal/view/mini.go"} {
-		if src := flattenCode(t, file); !strings.Contains(src, "a.noteHidden(c.WindowHidden().Get())") {
+		src := flattenCode(t, file)
+		if !strings.Contains(src, "a.noteHidden(c.WindowHidden().Peek())") && !strings.Contains(src, "a.noteHidden(c.WindowHidden().Get())") {
 			t.Errorf("%s 没有把 WindowHidden 写进原子镜像", file)
 		}
 	}

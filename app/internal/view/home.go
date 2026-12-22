@@ -126,7 +126,7 @@ func (a *App) searchField() {
 	var in ui.Element
 	slot.Children(func() {
 		if a.querySig == nil {
-			a.querySig = ui.NewSignal("")
+			a.querySig = ui.NewSignal("").OwnedWrite()
 		}
 		in = ui.TextInputBase(a.querySig).
 			Placeholder("B站 / 关键词 / 视频链接").

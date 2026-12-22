@@ -178,6 +178,13 @@ func drawerAnimOffset(moving, closing bool, start, now time.Time, h float32) (of
 }
 
 // 同一时刻只有一个抽屉打开（App.Drawer）。
+// drawerSlideObs 是松手后弹簧的 Watch compute 快照（位置 + 是否落定）。
+// 两者都要订阅：落定时 y 可能不再变，靠 settled 翻面触发收尾。
+type drawerSlideObs struct {
+	y       float32
+	settled bool
+}
+
 func (a *App) drawer() {
 	// 关抽屉时 a.Drawer 被清空，但面板不能瞬间消失：先进入退场（用最后显示
 	// 的 key 继续渲染，面板下滑 + 遮罩淡出），停稳后再真正移出视图。
@@ -212,7 +219,7 @@ func (a *App) drawer() {
 				a.drawerExitTimer = nil
 			}
 			if a.drawerOffset == nil {
-				a.drawerOffset = ui.NewSignal(ui.Point{})
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
 			}
 			a.drawerOffset.Set(ui.Point{})
 			return
@@ -223,8 +230,9 @@ func (a *App) drawer() {
 	// 渲染用的 key：退场时用最后显示的那个。
 	key := pick(a.Drawer == "", a.drawerShown, a.Drawer)
 
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	winH := c.Size().Get().Height
+	// 窗口尺寸的订阅由抽屉岛的 key（drawerChromeKey / drawerKey 里的
+	// rt.sizeR.Get()）负责；这里只是读本帧快照，不重复订阅。
+	winH := c.Size().Peek().Height
 	// min(92vh, 100vh - 54px)：54 是播放栏高度，抽屉不盖住它。
 	h := min(winH*0.92, winH-54)
 
@@ -233,7 +241,7 @@ func (a *App) drawer() {
 	if !a.drawerClosing {
 		if a.Drawer != a.drawerOpenKey {
 			if a.drawerOffset == nil {
-				a.drawerOffset = ui.NewSignal(ui.Point{})
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
 			}
 			a.drawerOffset.Set(ui.Point{})
 		}
@@ -378,7 +386,7 @@ func (a *App) drawer() {
 		trans := panel.Transitioning()
 		// 不在任何过渡里的元素（例如手动摆好状态、直接跑抽屉的测试）拿到的
 		// reader 是 nil：当作没有过渡。
-		transitioning := trans != nil && trans.Get()
+		transitioning := trans != nil && trans.Peek()
 		if !a.drawerClosing && !a.drawerSlideBusy && drawerDismissed(dragOff, h, transitioning) {
 			// 拖拽已经把它滑出去了，下一帧走退场收尾（offset 保持，别弹回）。
 			a.closeDrawer()
@@ -394,27 +402,31 @@ func (a *App) drawer() {
 			a.closeDrawer()
 		}
 	}
-	// 松手后的弹簧把位置镜像回 drawerOffset（面板/遮罩都绑它）：Effect 跟着
-	// drawerSlide 信号逐帧写回，落定后清 busy 并在需要时走退场——全程不重建
-	// 整窗，也不依赖下一帧重建才收尾。
-	ui.Effect(func() {
-		y := a.drawerSlide.Get()
-		if !a.drawerSlideBusy {
-			return
-		}
-		if a.drawerOffset == nil {
-			a.drawerOffset = ui.NewSignal(ui.Point{})
-		}
-		a.drawerOffset.Set(ui.Point{X: 0, Y: y})
-		if a.drawerSlide.Settled() {
-			a.drawerSlideBusy = false
-			if y >= h-0.5 && !a.drawerClosing {
-				a.closeDrawer()
+	// 松手后的弹簧把位置镜像回 drawerOffset（面板/遮罩都绑它）：Watch 的
+	// compute 跟 drawerSlide，apply（非 owned 作用域，允许写信号）逐帧写回，
+	// 落定后清 busy 并在需要时走退场——全程不重建整窗，也不依赖下一帧重建
+	// 才收尾。原先用 Effect 在计算体里同时写信号 / 收尾，框架会报 owned write。
+	ui.Watch(
+		func() drawerSlideObs {
+			return drawerSlideObs{y: a.drawerSlide.Get(), settled: a.drawerSlide.Settled()}
+		},
+		func(cur, _ drawerSlideObs) {
+			if !a.drawerSlideBusy {
+				return
 			}
-			a.shellQueueLocal(islandDrawer)
-			a.Update(func() {})
-		}
-	})
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
+			}
+			a.drawerOffset.Set(ui.Point{X: 0, Y: cur.y})
+			if cur.settled {
+				a.drawerSlideBusy = false
+				if cur.y >= h-0.5 && !a.drawerClosing {
+					a.closeDrawer()
+				}
+				a.shellQueueLocal(islandDrawer)
+				a.Update(func() {})
+			}
+		})
 	// 点覆盖层空白处关闭（面板在它上面，点面板不会关）。退场中不再响应。
 	if !a.drawerClosing {
 		overlay.OnClick(func() { a.closeDrawer() })
@@ -463,7 +475,7 @@ func (a *App) drawerDragPanel(panel ui.Element, h float32) {
 			}
 			a.drawerDragLastY, a.drawerDragLastAt = ev.Window.Y, now
 			if a.drawerOffset == nil {
-				a.drawerOffset = ui.NewSignal(ui.Point{})
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
 			}
 			a.drawerOffset.Set(ui.Point{X: 0, Y: y})
 		case ui.PointerRelease, ui.PointerCancel:
@@ -503,7 +515,7 @@ func (a *App) drawerDragPanel(panel ui.Element, h float32) {
 				a.drawerSlideBusy = true
 			} else {
 				if a.drawerOffset == nil {
-					a.drawerOffset = ui.NewSignal(ui.Point{})
+					a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
 				}
 				a.drawerOffset.Set(ui.Point{X: 0, Y: target})
 				if target >= h-0.5 && !a.drawerClosing {
@@ -604,7 +616,7 @@ func (a *App) drawerTabs() {
 		// 抽屉会盖住主窗的搜索药丸，标题里带上关键词：翻结果时不用关抽屉
 		// 也知道自己在看哪次搜索（浮窗里尤其重要）。
 		if a.querySig == nil {
-			a.querySig = ui.NewSignal(a.Query)
+			a.querySig = ui.NewSignal(a.Query).OwnedWrite()
 		}
 		title := func() string {
 			_ = a.querySig.Get()

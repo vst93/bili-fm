@@ -26,7 +26,11 @@ func reduceMotion() bool {
 	}
 	if f != reduceMotionCachedFrame {
 		reduceMotionCachedFrame = f
-		reduceMotionCached = ui.Current().Preferences().ReduceMotion
+		// 每帧一次的快照读：偏好变化由 Shell 的 Watch 写进 rt.prefs / 岛 key，
+		// 这里不需要也不应该订阅（否则构建体里读信号会报 untracked read）。
+		reduceMotionCached = ui.Untrack(func() bool {
+			return ui.Current().Preferences().ReduceMotion
+		})
 	}
 	return reduceMotionCached
 }

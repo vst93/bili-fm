@@ -599,3 +599,38 @@ func TestNativeReportImmediateOnStateChange(t *testing.T) {
 		t.Fatalf("恢复播放应立即回传，得到 %d 次：%+v", len(got), got)
 	}
 }
+
+// TestNativeViewReportOutsideOwnedScope 钉住状态回传不写信号在视频窗构建体
+// （owned 作用域）里：video 窗每帧末尾的 report 会回调主窗 ProgressTick →
+// 推进度信号，原先同步执行会被 mygo 报「writes a signal while a body runs」。
+// 现在 report 把 onState 挪到本帧 AfterFrame（handler 作用域）执行，状态仍在
+// 同一帧回到主窗。
+func TestNativeViewReportOutsideOwnedScope(t *testing.T) {
+	pl := &stubPlayer{playing: true, ready: true, dur: 60 * time.Second, pos: 5 * time.Second, rate: 1, vol: 1}
+	n := &nativeWindow{pl: pl, title: "x"}
+	sig := ui.NewSignal(0)
+	calls := 0
+	n.onState = func(st State) {
+		calls++
+		sig.Update(func(v int) int { return v + 1 })
+	}
+	tt := ui.NewTester(n.viewAll, 640, 360)
+	tt.Frame()
+	if calls == 0 {
+		t.Fatal("首帧状态没有回传")
+	}
+	if w := tt.OwnedWrites(); len(w) != 0 {
+		t.Fatalf("状态回传在 owned 作用域里写了信号：%v", w)
+	}
+	pl.playing = false
+	tt.Frame()
+	if calls < 2 {
+		t.Fatalf("暂停状态变化没有立刻回传（calls=%d）", calls)
+	}
+	if w := tt.OwnedWrites(); len(w) != 0 {
+		t.Fatalf("暂停回传在 owned 作用域里写了信号：%v", w)
+	}
+	if got := sig.Peek(); got != calls {
+		t.Fatalf("onState 写信号次数 = %d，回调了 %d 次", got, calls)
+	}
+}

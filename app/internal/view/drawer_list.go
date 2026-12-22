@@ -938,7 +938,7 @@ func (a *App) cardHoverSig(key string) *ui.Signal[bool] {
 	}
 	s := a.cardHoverSigs[key]
 	if s == nil {
-		s = ui.NewSignal(false)
+		s = ui.NewSignal(false).OwnedWrite()
 		a.cardHoverSigs[key] = s
 	}
 	return s
@@ -1474,7 +1474,7 @@ func (a *App) playingBadge() {
 // 窄窗两列时每张卡宽得多（meta 行的容器查询就靠这个宽度）。
 func estimateCardWidth() float32 {
 	c := ui.Current()
-	winW := c.Size().Get().Width
+	winW := c.Size().Peek().Width
 	if winW <= 0 {
 		winW = 800
 	}

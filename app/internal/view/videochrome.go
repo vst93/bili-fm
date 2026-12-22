@@ -241,10 +241,6 @@ type VideoChrome struct {
 
 	inited bool
 
-	// 指针位置（1.0 桥）：视图每帧重建，root 的 OnPointerMove/OnHover 写入，
-	// 视图体每帧读（原 root.PointerPosition()）。
-	ptrX, ptrY *ui.Signal[float32]
-	ptrOver    *ui.Signal[bool]
 	// bridge 是这个窗口自己的 1.0 迁移桥（与主窗分开，避免滑块/悬停信号
 	// 串窗）。
 	bridge *App

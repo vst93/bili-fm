@@ -63,19 +63,20 @@ func (v *VideoChrome) View() {
 	// 承诺隐藏后 muted 视频会继续播——框架会故意 hold 被遮挡的 muted 视频。
 	// 所以隐藏分支只保留 Content，跳过控件条 / 忙态圆环 / 弹幕 / 点击层。
 	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
-	hidden := c.WindowHidden().Get()
+	hidden := c.WindowHidden().Peek()
 	t := v.Theme
 	c.SetTheme(t.uiTheme())
 
 	root := c.Root()
 	root.Style(style.Background(style.Hex("#000000")))
-	root.OnPointerMove(func(x, y float32) {
-		v.ptrX.Set(x)
-		v.ptrY.Set(y)
-		// 指针移动要唤醒本窗（控件条浮出 / 自动隐藏重新计时）。
-		v.initBridge().requestRebuild()
-	}).OnHover(func(in bool) {
-		v.ptrOver.Set(in)
+	// 指针位置每帧经 ui.Pointer() 读（见下）；这里只负责在指针移动时把
+	// 本窗的逐帧重建唤醒（控件条浮出 / 自动隐藏重新计时）。不再用
+	// root.OnHover 维护「指针在窗内」信号：视图每帧重建退休悬停节点时，
+	// 引擎在按下期间会先送一次 hover(false)（按下 != 0 时 rehover 不重找
+	// 悬停），ptrOver 会被错翻成 false，控件条随即当成「指针离开窗口」淡出
+	// —— 点音量 / 倍速时上下栏闪一下就是这条。ui.Pointer() 的 pointerIn
+	// 只看平台进入 / 离开，与悬停链重建无关。
+	root.OnPointerMove(func(_, _ float32) {
 		v.initBridge().requestRebuild()
 	})
 
@@ -107,13 +108,19 @@ func (v *VideoChrome) View() {
 		return
 	}
 
-	px, py, over := v.ptrX.Get(), v.ptrY.Get(), v.ptrOver.Get()
+	sz := c.Size().Peek()
+	ptr, in := ui.Pointer()
+	px, py := ptr.X, ptr.Y
+	// 指针在窗内：平台的进入 / 离开位（pointerIn）加上窗口边界检查。
+	// Tester 与部分平台把「指针移到窗外」只报成一次越界坐标（不补
+	// PointerLeave），所以越界坐标同样算离开。不能拿悬停链当判据：按下
+	// 期间每帧重建会让悬停链短暂清空，反而误判成离开。
+	over := in && px >= 0 && py >= 0 && px < sz.Width && py < sz.Height
 	// 指针是不是落在两条栏（或它们弹出的弹层）的矩形里，**按几何算**，
 	// 不看命中测试。原因是一个正反馈环：alpha 一降 → 栏被 IgnoreInput →
 	// Hovered 变假 → 不再 hold → alpha 继续降 → 冲到 0（按钮与滑块全部
 	// 收不到输入，拖不动），随后指针事件又把 alpha 拉满 —— 看到的正是
 	// 「整个 UI 闪 + 控件失效」。几何判定与 alpha 无关，环就断了。
-	sz := c.Size().Get()
 	inChrome := over && v.pointerInChrome(px, py, sz.Width, sz.Height)
 	frame := v.idle.observe(now, px, py, over, v.holdChrome(full) || inChrome)
 	alpha := frame.Alpha
@@ -259,9 +266,6 @@ func (v *VideoChrome) Bridge() *App { return v.initBridge() }
 func (v *VideoChrome) init(now time.Time) {
 	if v.bridge == nil {
 		v.bridge = &App{}
-	}
-	if v.ptrX == nil {
-		v.ptrX, v.ptrY, v.ptrOver = ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(true)
 	}
 	if v.inited {
 		return
@@ -432,7 +436,20 @@ func (v *VideoChrome) titleBar(t Theme, alpha float32, full bool) {
 	})
 	// 键盘焦点也算「在这条栏上」；指针位置已由 pointerInChrome 的几何判定
 	// 计入（不再用 Hovered：那条路依赖 alpha，会与淡出互相拽着抖）。
+	v.watchBarFocus(bar)
+}
+
+// watchBarFocus 记「键盘焦点在栏上」：焦点恢复要等重建后的元素接回焦点
+// （帧末），构建体里直接读 bar.FocusWithin() 只能读到上一帧的空链，所以
+// 用 Watch 订阅这条栏的焦点信号，接回后把 barHover 置真，下一帧的
+// holdChrome 才不会把带键盘焦点的控件条淡出。
+func (v *VideoChrome) watchBarFocus(bar ui.Element) {
 	v.barHover = v.barHover || bar.FocusWithin()
+	ui.Watch(func() bool { return bar.FocusWithin() }, func(on, _ bool) {
+		if on {
+			v.barHover = true
+		}
+	})
 }
 
 // settingsGearKey 是顶栏的「设置」键（齿轮）：与置顶 / 弹幕 / 最小化 /
@@ -530,7 +547,7 @@ func (v *VideoChrome) controlBar(t Theme, alpha float32, full bool) {
 	})
 	// 键盘焦点也算「在这条栏上」；指针位置已由 pointerInChrome 的几何判定
 	// 计入（不再用 Hovered：那条路依赖 alpha，会与淡出互相拽着抖）。
-	v.barHover = v.barHover || bar.FocusWithin()
+	v.watchBarFocus(bar)
 }
 
 // videoPlayerBind 把视频窗的控件条绑到视频播放器：播放/暂停、进度、时间
@@ -745,7 +762,7 @@ func (v *VideoChrome) danmaku() {
 	if o == nil {
 		return
 	}
-	sz := c.Size().Get()
+	sz := c.Size().Peek()
 	w, h := sz.Width, sz.Height
 	now := c.Now()
 	var dt time.Duration

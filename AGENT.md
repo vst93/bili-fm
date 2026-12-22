@@ -33,6 +33,14 @@
   不要沿用 v0.10.0 的“AccessAll 可取未裁剪尺寸”假设。判断条目完全可见要同时
   检查正常行高、非空尺寸与面板内边界；`h=0` 不能算可见。`tt.Wheel()` 只发给
   **指针下面**的滚动容器，矮窗测试先 Move 到可见滚动区再发滚轮。
+- **mygo 1.0 信号纪律（开发期日志）**：保留式/每帧重建桥在构建体里同步镜像
+  状态时，桥自己的信号用 `.OwnedWrite()` 显式声明（`sliderBridge`、`boolBridge`、
+  `cardHoverSigs`、`drawerOffset`、`querySig`/`partSearchSig`）；普通组件状态
+  写信号放事件处理器或 `Watch` apply（`Effect` 计算体只读）。构建体里只读快照
+  用 `Peek()`，有意的一次性响应式快照读用 `ui.Untrack`。视频窗 `report()` 的
+  `onState` 不在构建体里同步调主窗回调（会写进度信号），由 `viewAll` 注册的
+  常驻 `AfterFrame` 在帧末交付。已知框架误报：`AnimatedColor.Animate` 内部的
+  `colors` 信号缺 `OwnedWrite()`（见 `.pending-bugs.md` 2026-12-23）。
 - **单实例锁由框架持有到进程退出**（v0.9.2 #1909）：更新后的「立即重启」只能走
   `mygo.App.Relaunch()`，别自己拼 `os.StartProcess` / `exec.Command` —— 新进程会
   等旧进程真正退出再接手，自拼启动撞上仍持锁的旧进程就表现为「点了重启没反应」。
@@ -273,14 +281,18 @@
   薄**：主窗玻璃背后是应用自己的背景，这两条背后是视频画面。可读性口径在
   `videobar_material_test.go`（深浅 × 黑/白画面：`Ink`/`Muted` ≥ 4.5:1，
   图标与 `Blue` ≥ 3:1；并钉「渲染像素 = 材质叠画面」而不是纯色块）。
-- **控件条自动隐藏的规则只在 `videoChromeIdle` 里**：指针坐标一变（含 1px）
-  **当帧**唤醒（mygo 没有 OnMouseMove，但指针一动框架就重建一帧，root 每帧读
-  `PointerPosition`）；静止 2.5s **且** `holdChrome` 为假才淡出（不在栏上、不在
-  拖进度、不暂停/缓冲、面板弹层都关着）；指针离开窗口（`over` 真→假）跳过静置
-  直接淡出；键盘与点画面/播放键都走 `idle.touch` 重置计时。收起后 33ms 采样是
-  给「坐标变了没人重画」的平台兜底 —— **别在亮着（等静置）时也排采样定时器**：
-  mygo 一个窗口只有一个 `After`（先到先得），16ms 采样会把双击窗口之类的定时器
-  全量化掉。浮出 110ms（80~120ms 区间）、淡出 220ms。
+- **控件条自动隐藏的规则只在 `videoChromeIdle` 里**：指针坐标每帧从
+  `ui.Pointer()` 读（`pointerIn` + 窗口边界为「在窗内」，**不要**拿
+  `root.OnHover` 维护在窗内信号：每帧重建按下时悬停链会被清空，会把在窗内错翻
+  成 false，点击音量/倍速时上下栏闪一下）；指针一动 root 的 `OnPointerMove` 只
+  负责 `requestRebuild()` 唤醒本窗；静止 2.5s **且** `holdChrome` 为假才淡出
+  （不在栏上、不在拖进度、不暂停/缓冲、面板弹层都关着）；指针离开窗口（`over`
+  真→假）跳过静置立即淡出；键盘焦点由 `watchBarFocus` 的 Watch 跟踪
+  `FocusWithin`（构建时焦点还没接回时不能只读一次）；键盘与点画面/播放键都走
+  `idle.touch` 重置计时。收起后 33ms 采样是给「坐标变了没人重画」的平台兜底 —
+  **别在亮着（等静置）时也排采样定时器**：mygo 一个窗口只有一个 `After`
+  （先到先得），16ms 采样会把双击窗口之类的定时器全量化掉。浮出 110ms
+  （80~120ms 区间）、淡出 220ms。
 - **双击的第二下会在松开帧再报一次 `Clicked`**（mygo 的 quietClick）：
   `videoClickArbiter.quiet` 必须吞掉它，否则双击之后挂着一个幽灵单击，300ms 后
   顺带切一次播放/暂停。
