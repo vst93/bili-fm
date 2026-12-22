@@ -39,8 +39,12 @@
   写信号放事件处理器或 `Watch` apply（`Effect` 计算体只读）。构建体里只读快照
   用 `Peek()`，有意的一次性响应式快照读用 `ui.Untrack`。视频窗 `report()` 的
   `onState` 不在构建体里同步调主窗回调（会写进度信号），由 `viewAll` 注册的
-  常驻 `AfterFrame` 在帧末交付。已知框架误报：`AnimatedColor.Animate` 内部的
-  `colors` 信号缺 `OwnedWrite()`（见 `.pending-bugs.md` 2026-12-23）。
+  常驻 `AfterFrame` 在帧末交付。**帧外的 `app10()` 必须落回窗口真正的 App**：
+  `Shell` / 带 owner 的 `PerFrameBodyOwner` 挂载时用 `registerBridgeOwner` 登记
+  `ui.WindowKey()`（weak.Pointer），否则 Watch apply / 事件处理器会写进回退
+  App 的动画表，渲染端读不到（悬停显隐/过渡不动，要点击重建才更新）。已知
+  框架误报：`AnimatedColor.Animate` 内部的 `colors` 信号缺 `OwnedWrite()`
+  （见 `.pending-bugs.md` 2026-12-23）。
 - **单实例锁由框架持有到进程退出**（v0.9.2 #1909）：更新后的「立即重启」只能走
   `mygo.App.Relaunch()`，别自己拼 `os.StartProcess` / `exec.Command` —— 新进程会
   等旧进程真正退出再接手，自拼启动撞上仍持锁的旧进程就表现为「点了重启没反应」。
@@ -281,6 +285,11 @@
   薄**：主窗玻璃背后是应用自己的背景，这两条背后是视频画面。可读性口径在
   `videobar_material_test.go`（深浅 × 黑/白画面：`Ink`/`Muted` ≥ 4.5:1，
   图标与 `Blue` ≥ 3:1；并钉「渲染像素 = 材质叠画面」而不是纯色块）。
+- **桌面字幕窗的文本/设置键显隐必须是响应式的**：字幕窗是停帧的
+  `PerFrameBodyOwner`，`syncLyricsAt` 改普字段不会触发重建；当前/下一句用
+  `SetLyricsLines` 推信号 + `ui.Text(func() string)` / `ui.Show`（只重排文字），
+  穿透轮询用 `SetLyricsHoverState` 推信号显隐设置键（见 `.pending-bugs.md`
+  2026-12-23（二））。
 - **控件条自动隐藏的规则只在 `videoChromeIdle` 里**：指针坐标每帧从
   `ui.Pointer()` 读（`pointerIn` + 窗口边界为「在窗内」，**不要**拿
   `root.OnHover` 维护在窗内信号：每帧重建按下时悬停链会被清空，会把在窗内错翻

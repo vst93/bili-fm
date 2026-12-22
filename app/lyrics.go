@@ -200,7 +200,7 @@ func (c *controller) applyLyricsClickThrough() {
 		// 穿透关掉 / 进了设置页：窗口重新收到真实鼠标事件，`over` 可信 ——
 		// 两个轮询来的状态必须立刻清掉，否则齿轮会一直挂着（`over` 只在
 		// 指针真的在里面时才为真，这两条残留会让它常显）。
-		a.LyricsHover, a.LyricsGearHot = false, false
+		a.SetLyricsHoverState(false, false)
 	}
 }
 
@@ -483,8 +483,9 @@ func (c *controller) lyricsPollTick() {
 			hover = c.lyricsHoverNow()
 			hot = c.lyricsGearHotNow()
 		}
-		if hover != a.LyricsHover || hot != a.LyricsGearHot {
-			a.LyricsHover, a.LyricsGearHot = hover, hot
+		// 同时推进字幕窗里的响应式信号：穿透模式下窗口收不到指针事件，
+		// 每帧构建体停在空闲，设置键显隐不能等下一次输入事件重建。
+		if a.SetLyricsHoverState(hover, hot) {
 			c.lyricsWin.Update(func() {})
 		}
 		// 回退路径：整窗穿透 + 「指针在设置键上就临时不穿透」。首选路径的
@@ -700,8 +701,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		c.lyricsIgnoring = false
 		c.lyricsRegionOn = false
 		c.lyricsRegionW, c.lyricsRegionH = 0, 0
-		a.LyricsGearHot = false
-		a.LyricsHover = false
+		a.SetLyricsHoverState(false, false)
 		c.stopLyricsClickThroughPoll()
 		a.LyricsOn = false
 		a.LyricsConfig = false
@@ -960,7 +960,7 @@ func (c *controller) disableDesktopLyrics() {
 	a.LyricsOn = false
 	a.LyricsConfig = false
 	a.LyricsConfigAbove = false
-	a.LyricCurrent, a.LyricNext = "", ""
+	a.SetLyricsLines("", "")
 	if a.Win != nil {
 		a.Update(func() {})
 	}
@@ -982,7 +982,7 @@ func (c *controller) hideDesktopLyrics() {
 	a.LyricsOn = false
 	a.LyricsConfig = false
 	a.LyricsConfigAbove = false
-	a.LyricCurrent, a.LyricNext = "", ""
+	a.SetLyricsLines("", "")
 	if c.lyricsWin != nil {
 		// 不销毁窗口：Linux Wayland 的 toplevel 位置由合成器管理，重建会
 		// 回到默认位置。隐藏后下一次有字幕再 ShowInactive 即可保留位置。
@@ -1198,7 +1198,7 @@ func (c *controller) syncLyricsAt(pos float64) {
 	if cur == a.LyricCurrent && next == a.LyricNext {
 		return
 	}
-	a.LyricCurrent, a.LyricNext = cur, next
+	a.SetLyricsLines(cur, next)
 	c.lyricsWin.Update(func() {})
 }
 

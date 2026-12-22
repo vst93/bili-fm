@@ -12,6 +12,7 @@ import (
 // retainedShell 由 App.Shell() 在窗口内容挂载时调用一次。
 func (a *App) retainedShell() {
 	c := ui.Current()
+	ui.OnCleanup(registerBridgeOwner(a))
 	rt := a.initShellRuntime(c)
 	a.installShellDriver(rt)
 

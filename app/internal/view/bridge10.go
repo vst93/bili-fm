@@ -12,7 +12,9 @@ package view
 
 import (
 	"fmt"
+	"sync"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -427,7 +429,11 @@ func PerFrameBodyOwner(owner *App, body func()) {
 	if owner != nil {
 		c := ui.Current()
 		owner.addContext(c)
-		ui.OnCleanup(func() { owner.removeContext(c) })
+		unreg := registerBridgeOwner(owner)
+		ui.OnCleanup(func() {
+			owner.removeContext(c)
+			unreg()
+		})
 	}
 	// lastWake 是上次重建时的「帧外唤醒」计数：输入事件、窗口更新都会加
 	// 一（ui.WakeEpoch）。初值取反，第一帧必建。
@@ -543,18 +549,35 @@ func app10() *App {
 	if frameAppActive != nil {
 		return frameAppActive
 	}
-	// 没有 Shell 指定 App 时（直接跑视图的无头测试），回退 App 按**窗口**分：
-	// 动画值/信号创建的帧循环绑在创建它的窗口上，全局共用一个回退 App 会把
-	// 上一个测试窗口的通道带进来 —— 循环在死窗口里永不步进（值冻结）。
 	if k := ui.WindowKey(); k != nil {
+		// 窗口已登记过真正的 App（Shell / PerFrameBodyOwner 挂载时登记）：
+		// 事件处理器、Watch apply、AfterFrame 在帧外调用 app10() 必须落回
+		// 它，而不是新建一个回退 App —— 否则悬停动画目标会写进另一个 App
+		// 的动画表，渲染端读不到（表现为悬停显隐不动、要点击触发重建才更新）。
+		// 用 weak.Pointer 存值：窗口关了 / 测试结束 App 可以被回收，不会因为
+		// 这张按窗口的表把每个测试的 App 都一直留住。
+		bridgeOwnerMu.Lock()
+		var owner *App
+		if p, ok := bridgeOwners[k]; ok {
+			owner = p.Value()
+		}
+		if owner != nil {
+			bridgeOwnerMu.Unlock()
+			return owner
+		}
+		// 没有 Shell 指定 App 时（直接跑视图的无头测试），回退 App 按**窗口**分：
+		// 动画值/信号创建的帧循环绑在创建它的窗口上，全局共用一个回退 App 会把
+		// 上一个测试窗口的通道带进来 —— 循环在死窗口里永不步进（值冻结）。
 		if bridgeFallbacks == nil {
 			bridgeFallbacks = map[any]*App{}
 		}
 		if a := bridgeFallbacks[k]; a != nil {
+			bridgeOwnerMu.Unlock()
 			return a
 		}
 		a := &App{Theme: ThemeAt(time.Now())}
 		bridgeFallbacks[k] = a
+		bridgeOwnerMu.Unlock()
 		return a
 	}
 	if bridgeFallback == nil {
@@ -564,9 +587,36 @@ func app10() *App {
 }
 
 var (
+	bridgeOwnerMu   sync.Mutex
+	bridgeOwners    map[any]weak.Pointer[App]
 	bridgeFallbacks map[any]*App
 	bridgeFallback  *App
 )
+
+// registerBridgeOwner 把当前窗口键绑到它真正的 App，并返回撤销函数。
+// Shell / PerFrameBodyOwner 挂载时调用一次；window key 由框架按窗口给出。
+func registerBridgeOwner(owner *App) func() {
+	if owner == nil {
+		return func() {}
+	}
+	k := ui.WindowKey()
+	if k == nil {
+		return func() {}
+	}
+	bridgeOwnerMu.Lock()
+	if bridgeOwners == nil {
+		bridgeOwners = map[any]weak.Pointer[App]{}
+	}
+	bridgeOwners[k] = weak.Make(owner)
+	bridgeOwnerMu.Unlock()
+	return func() {
+		bridgeOwnerMu.Lock()
+		if p, ok := bridgeOwners[k]; ok && p.Value() == owner {
+			delete(bridgeOwners, k)
+		}
+		bridgeOwnerMu.Unlock()
+	}
+}
 
 // 包级形态：视图代码统一走这些（bridgeApp 由 Shell 每帧设好）。
 func elHovered(el ui.Element, key string) bool { return app10().hovered(el, key) }

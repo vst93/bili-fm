@@ -107,6 +107,49 @@ func LyricsDisplayHeight(fontSize float64) int {
 	return int(math.Ceil(float64(h)))
 }
 
+// ensureLyricTextSignals 懒建当前 / 下一句文本信号（初值取当前字段）。
+func (a *App) ensureLyricTextSignals() (*ui.Signal[string], *ui.Signal[string]) {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if a.lyricCurSig == nil {
+		a.lyricCurSig = ui.NewSignal(a.LyricCurrent)
+		a.lyricNextSig = ui.NewSignal(a.LyricNext)
+	}
+	return a.lyricCurSig, a.lyricNextSig
+}
+
+// SetLyricsLines 更新桌面字幕的当前 / 下一句，并推进响应式文本信号。
+// 字幕窗每帧构建体在没有输入事件时会停帧，不能只改普通字段等下一帧重建；
+// 信号直接驱动文本与「下一句」显隐（只重排文字，不重建整窗）。
+func (a *App) SetLyricsLines(cur, next string) {
+	a.LyricCurrent, a.LyricNext = cur, next
+	cs, ns := a.ensureLyricTextSignals()
+	cs.Set(cur)
+	ns.Set(next)
+}
+
+// ensureLyricsChromeSignals 懒建设置键显隐用的悬停信号。
+func (a *App) ensureLyricsChromeSignals() (*ui.Signal[bool], *ui.Signal[bool]) {
+	a.bridgeMu.Lock()
+	defer a.bridgeMu.Unlock()
+	if a.lyricsHoverSig == nil {
+		a.lyricsHoverSig = ui.NewSignal(a.LyricsHover)
+		a.lyricsGearHotSig = ui.NewSignal(a.LyricsGearHot)
+	}
+	return a.lyricsHoverSig, a.lyricsGearHotSig
+}
+
+// SetLyricsHoverState 更新穿透轮询得到的字幕区悬停 / 设置键热区状态，并推
+// 信号驱动设置键显隐。返回是否发生变化（调用方据此决定要不要顺带请求帧）。
+func (a *App) SetLyricsHoverState(hover, hot bool) bool {
+	changed := a.LyricsHover != hover || a.LyricsGearHot != hot
+	a.LyricsHover, a.LyricsGearHot = hover, hot
+	hs, gs := a.ensureLyricsChromeSignals()
+	hs.Set(hover)
+	gs.Set(hot)
+	return changed
+}
+
 func (a *App) LyricsShell() {
 	bridgeApp = a
 	// 原生 UI 的根也要显式透明，否则窗口虽然 Transparent，根节点仍会铺一层
@@ -138,9 +181,27 @@ func (a *App) LyricsShell() {
 // 整个显示窗口。gear 只在显示模式且鼠标进入窗口时出现。
 func (a *App) lyricsPreview(height float32, gear bool) {
 	c := ui.Current()
-	cur, next := a.LyricCurrent, a.LyricNext
-	if cur == "" && next == "" {
-		cur = "♪"
+	curSig, nextSig := a.ensureLyricTextSignals()
+	// 当前 / 下一句都走响应式文本：播放推进字幕时没有输入事件，字幕窗的每帧
+	// 构建体可能停帧，只有信号能让文字即时更新（不重建整窗）。
+	curText := func() string {
+		curSig.Get()
+		nextSig.Get()
+		cur, next := a.LyricCurrent, a.LyricNext
+		if cur == "" && next == "" {
+			return "♪"
+		}
+		return cur
+	}
+	nextText := func() string {
+		curSig.Get()
+		nextSig.Get()
+		return a.LyricNext
+	}
+	hasNext := func() bool {
+		curSig.Get()
+		nextSig.Get()
+		return a.LyricNext != ""
 	}
 	bgOpacity := float32(a.LyricsBgOpacity)
 	if bgOpacity < 0 {
@@ -169,7 +230,6 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 	// 可拖动（面板铺满窗口时根本身没有剩余命中区）。
 	draw := func(root ui.Element) {
 		pp := attachPointer(root, "lyrics-root")
-		over := pp.over.Peek()
 		root.Children(func() {
 			// TODO(mygo 1.0): .Background(bgColor.Alpha(bgOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			panel := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(14), style.Background(bgColor.Alpha(bgOpacity)), style.Padding(lyricsPanelPadY, lyricsPanelPadX), style.Align(style.Center), style.Justify(style.Center)).DragWindow()
@@ -192,15 +252,16 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(lyricsLineGap), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					// TODO(mygo 1.0): .TextColor(textColor.Alpha(textOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(textOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					// TODO(mygo 1.0): .TextShadow(lyricsTextShadowInk(textColor, bgOpacity, textOpacity)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.TextShadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(cur).Style(style.FontSize(size), style.FontWeight(700), style.TextColor(textColor.Alpha(textOpacity)), style.TextAlign(style.Center), style.MaxLines(lyricsMaxCurrentLines), ui.TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity)))
-					if next != "" {
+					ui.Text(curText).Style(style.FontSize(size), style.FontWeight(700), style.TextColor(textColor.Alpha(textOpacity)), style.TextAlign(style.Center), style.MaxLines(lyricsMaxCurrentLines), ui.TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity)))
+					ui.Show(hasNext, func() {
 						nextSize := lyricsNextFontSize(size)
 						// TODO(mygo 1.0): .FontSize(nextSize) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .TextColor(textColor.Alpha(textOpacity * 0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .TextShadow(lyricsTextShadowInk(textColor, bgOpacity, textOpacity*0.62)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.TextShadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(next).Style(style.FontSize(nextSize), style.TextColor(textColor.Alpha(textOpacity*0.62)), style.TextAlign(style.Center), style.SingleLine(true), ui.TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity*0.62)))
-					}
+						ui.Text(nextText).Style(style.FontSize(nextSize), style.TextColor(textColor.Alpha(textOpacity*0.62)), style.TextAlign(style.Center), style.SingleLine(true), ui.TextShadow(0, 1, lyricsTextShadowBlur, lyricsTextShadowInk(textColor, bgOpacity, textOpacity*0.62)))
+					})
 				})
 				// 设置键：指针在窗内（或指针正压在设置键热区上）时出现。
 				//
@@ -220,143 +281,156 @@ func (a *App) lyricsPreview(height float32, gear bool) {
 				// 松手也收不到 End。
 				// 穿透时这个窗口收不到 motion 事件，over 不可信：显隐只看 app 侧
 				// 轮询的 LyricsHover / LyricsGearHot（TestLyricsGearHiddenUnlessHot）。
-				hovered := over && !a.LyricsClickThrough
-				if gear && (hovered || a.LyricsHover || a.LyricsGearHot || a.lyricsDragging) {
-					ui.Box().Style(style.Position(style.Absolute), style.Right(LyricsGearInset), style.Top(LyricsGearInset)).Children(func() {
-						ui.Row().Style(style.Gap(LyricsCloseGap)).Children(func() {
-							// 快捷关闭键：紧挨设置键左侧，一点就关闭桌面字幕显示
-							// （与菜单里的「桌面字幕」开关同源，落盘并由菜单同步
-							// 勾选态），不用再进设置页/主窗菜单。
-							closeBtn := ui.ButtonBase().Key("lyrics-close").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
-								style.Background(style.Hex("#ffffff").Alpha(0.18)),
-								style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.30))),
-								style.Pressed(style.Background(style.Hex("#ffffff").Alpha(0.30)))).
-								Label("关闭桌面字幕").Tooltip("关闭桌面字幕")
-							closeBtn.Children(func() {
-								ui.Icon(iconClose).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
-							})
-							closeBtn.OnClick(func() {
-								if a.Act.ToggleDesktopLyrics != nil {
-									a.Act.ToggleDesktopLyrics()
-								}
-							})
-							b := ui.ButtonBase().Key("lyrics-config").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).
-								Label("桌面字幕设置").Tooltip("桌面字幕设置（可按住拖动整个字幕窗）")
-							// 按住拖动 = 拖动整个字幕窗：设置键本身是按钮（可点击进设置页），
-							// 拖动由 app 侧在 `Dragged()` 报「移动超过阈值」时调
-							// `Window.StartDrag` 交给合成器 —— mygo 的 `DragWindow()`
-							// 只在元素**没有**其它交互标志时生效（input.go 的
-							// `interactive&^flagDragWindow == 0`），按钮拿不到它。
-							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-							b.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)),
-								style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.30))),
-								style.Pressed(style.Background(style.Hex("#ffffff").Alpha(0.30))))
-							b.Children(func() {
-								// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-								ui.Icon(iconLyricsGear).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
-							})
-							// 按住拖动 = 拖动整个字幕窗。
-							//
-							// mygo 的 `Dragged()` 报的是**每帧**增量（forgetInput 把
-							// dragX 清零），所以**不能**拿它累加位移（上一版就是这么
-							// 写的：窗口只动一帧然后就不跟手了）。这里只用它判「越没
-							// 越过起步阈值」；真正的位置由 app 按指针的绝对屏幕坐标算
-							// （beginLyricsDrag 记偏移、moveLyricsDrag 每帧摆窗口）。
-							//
-							// 顺序也很关键：拖动判定必须写在 `Clicked()` **之前** ——
-							// 松手那一帧两者同时为真，要先把「这次按下是拖动」记下来，
-							// 才吞得掉那一次点击（否则拖完窗口还会弹设置页，用户
-							// 2026-11-11 明确要求不要）。
-							// 指针位置：按下后引擎把移动事件发给**被按住的元素**
-							// 的 OnPointer（OnPointerMove 只在悬停时发），所以拖动
-							// 期间的位置从这里收；compat 下 OnPointer 是合并的，
-							// 按钮自己的点击处理照常。
-							pp := attachPointer(b, "lyrics-drag")
-							// 拖动生命周期全部在指针事件里当场处理，不等下一帧重建：
-							// 视图每帧重建会带来一帧（甚至更多）延迟，拖动时窗口落后于
-							// 指针，用户看到的就是「不跟手」。按下 / 移动 / 松手都在
-							// OnPointer 里同步调用 Act.Begin/Move/EndLyricsDrag，窗口
-							// 在同一个输入事件里就摆到新位置。
-							//
-							// 起点必须是按下那一刻的坐标（不是上一帧），并且保持到
-							// 松手：之前每帧覆盖成上一帧位置，阈值实际按单帧位移算，
-							// 慢拖永远不及格、快抖瞬间起拖。
-							b.OnPointer(func(ev ui.PointerEvent) {
-								switch ev.Kind {
-								case ui.PointerPress:
-									pp.x.Set(ev.X)
-									pp.y.Set(ev.Y)
-									a.lyricsDragArmed = true
-									a.lyricsDragX, a.lyricsDragY = ev.X, ev.Y
-									a.lyricsDragging = false
-									a.lyricsDragMoved = false
-									a.lyricsDragIdle = 0
-									// 窗口坐标的按下点：GDK 原生拖动要 surface 坐标的按下点，
-									// app 自己摆窗口时它就是「指针相对窗口左上角」的偏移。
-									a.LyricsDragClickX, a.LyricsDragClickY = ev.Window.X, ev.Window.Y
-									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
-									a.LyricsDragPointerSeq++
-								case ui.PointerMove:
-									pp.x.Set(ev.X)
-									pp.y.Set(ev.Y)
-									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
-									a.LyricsDragPointerSeq++
-									if !a.lyricsDragArmed {
-										break
+				// 穿透时这个窗口收不到 motion 事件，over 不可信：显隐只看 app 侧
+				// 轮询的 LyricsHover / LyricsGearHot（TestLyricsGearHiddenUnlessHot）。
+				// 显隐改成 Show + 响应式信号：穿透轮询直接改信号时不需要等字幕窗
+				// 的每帧构建体被输入事件唤醒，指针进字幕区设置键当场浮出。
+				hoverSig, hotSig := a.ensureLyricsChromeSignals()
+				gearShown := func() bool {
+					over := pp.over.Get()
+					hoverSig.Get()
+					hotSig.Get()
+					hovered := over && !a.LyricsClickThrough
+					return hovered || a.LyricsHover || a.LyricsGearHot || a.lyricsDragging
+				}
+				if gear {
+					ui.Show(gearShown, func() {
+						ui.Box().Style(style.Position(style.Absolute), style.Right(LyricsGearInset), style.Top(LyricsGearInset)).Children(func() {
+							ui.Row().Style(style.Gap(LyricsCloseGap)).Children(func() {
+								// 快捷关闭键：紧挨设置键左侧，一点就关闭桌面字幕显示
+								// （与菜单里的「桌面字幕」开关同源，落盘并由菜单同步
+								// 勾选态），不用再进设置页/主窗菜单。
+								closeBtn := ui.ButtonBase().Key("lyrics-close").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+									style.Background(style.Hex("#ffffff").Alpha(0.18)),
+									style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.30))),
+									style.Pressed(style.Background(style.Hex("#ffffff").Alpha(0.30)))).
+									Label("关闭桌面字幕").Tooltip("关闭桌面字幕")
+								closeBtn.Children(func() {
+									ui.Icon(iconClose).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
+								})
+								closeBtn.OnClick(func() {
+									if a.Act.ToggleDesktopLyrics != nil {
+										a.Act.ToggleDesktopLyrics()
 									}
-									dx, dy := ev.X-a.lyricsDragX, ev.Y-a.lyricsDragY
-									if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {
-										a.lyricsDragging = true
-										a.lyricsDragMoved = true
-										if a.Act.BeginLyricsDrag != nil {
-											a.Act.BeginLyricsDrag()
-										}
-									}
-									if a.lyricsDragging && a.Act.MoveLyricsDrag != nil {
-										a.Act.MoveLyricsDrag()
-									}
-								case ui.PointerRelease, ui.PointerCancel:
-									a.lyricsDragArmed = false
-									a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
-									a.LyricsDragPointerSeq++
-									if a.lyricsDragging {
+								})
+								b := ui.ButtonBase().Key("lyrics-config").Style(style.Width(LyricsGearSize), style.Height(LyricsGearSize), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).
+									Label("桌面字幕设置").Tooltip("桌面字幕设置（可按住拖动整个字幕窗）")
+								// 按住拖动 = 拖动整个字幕窗：设置键本身是按钮（可点击进设置页），
+								// 拖动由 app 侧在 `Dragged()` 报「移动超过阈值」时调
+								// `Window.StartDrag` 交给合成器 —— mygo 的 `DragWindow()`
+								// 只在元素**没有**其它交互标志时生效（input.go 的
+								// `interactive&^flagDragWindow == 0`），按钮拿不到它。
+								// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+								b.Style(style.Background(style.Hex("#ffffff").Alpha(0.18)),
+									style.Hover(style.Background(style.Hex("#ffffff").Alpha(0.30))),
+									style.Pressed(style.Background(style.Hex("#ffffff").Alpha(0.30))))
+								b.Children(func() {
+									// TODO(mygo 1.0): .TextColor(style.Hex("#ffffff").Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+									ui.Icon(iconLyricsGear).Style(style.Width(15), style.Height(15), style.TextColor(style.Hex("#ffffff").Alpha(0.9)))
+								})
+								// 按住拖动 = 拖动整个字幕窗。
+								//
+								// mygo 的 `Dragged()` 报的是**每帧**增量（forgetInput 把
+								// dragX 清零），所以**不能**拿它累加位移（上一版就是这么
+								// 写的：窗口只动一帧然后就不跟手了）。这里只用它判「越没
+								// 越过起步阈值」；真正的位置由 app 按指针的绝对屏幕坐标算
+								// （beginLyricsDrag 记偏移、moveLyricsDrag 每帧摆窗口）。
+								//
+								// 顺序也很关键：拖动判定必须写在 `Clicked()` **之前** ——
+								// 松手那一帧两者同时为真，要先把「这次按下是拖动」记下来，
+								// 才吞得掉那一次点击（否则拖完窗口还会弹设置页，用户
+								// 2026-11-11 明确要求不要）。
+								// 指针位置：按下后引擎把移动事件发给**被按住的元素**
+								// 的 OnPointer（OnPointerMove 只在悬停时发），所以拖动
+								// 期间的位置从这里收；compat 下 OnPointer 是合并的，
+								// 按钮自己的点击处理照常。
+								pp := attachPointer(b, "lyrics-drag")
+								// 拖动生命周期全部在指针事件里当场处理，不等下一帧重建：
+								// 视图每帧重建会带来一帧（甚至更多）延迟，拖动时窗口落后于
+								// 指针，用户看到的就是「不跟手」。按下 / 移动 / 松手都在
+								// OnPointer 里同步调用 Act.Begin/Move/EndLyricsDrag，窗口
+								// 在同一个输入事件里就摆到新位置。
+								//
+								// 起点必须是按下那一刻的坐标（不是上一帧），并且保持到
+								// 松手：之前每帧覆盖成上一帧位置，阈值实际按单帧位移算，
+								// 慢拖永远不及格、快抖瞬间起拖。
+								b.OnPointer(func(ev ui.PointerEvent) {
+									switch ev.Kind {
+									case ui.PointerPress:
+										pp.x.Set(ev.X)
+										pp.y.Set(ev.Y)
+										a.lyricsDragArmed = true
+										a.lyricsDragX, a.lyricsDragY = ev.X, ev.Y
 										a.lyricsDragging = false
-										if a.Act.EndLyricsDrag != nil {
-											a.Act.EndLyricsDrag()
+										a.lyricsDragMoved = false
+										a.lyricsDragIdle = 0
+										// 窗口坐标的按下点：GDK 原生拖动要 surface 坐标的按下点，
+										// app 自己摆窗口时它就是「指针相对窗口左上角」的偏移。
+										a.LyricsDragClickX, a.LyricsDragClickY = ev.Window.X, ev.Window.Y
+										a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+										a.LyricsDragPointerSeq++
+									case ui.PointerMove:
+										pp.x.Set(ev.X)
+										pp.y.Set(ev.Y)
+										a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+										a.LyricsDragPointerSeq++
+										if !a.lyricsDragArmed {
+											break
+										}
+										dx, dy := ev.X-a.lyricsDragX, ev.Y-a.lyricsDragY
+										if !a.lyricsDragging && lyricsDragExceeded(dx, dy) {
+											a.lyricsDragging = true
+											a.lyricsDragMoved = true
+											if a.Act.BeginLyricsDrag != nil {
+												a.Act.BeginLyricsDrag()
+											}
+										}
+										if a.lyricsDragging && a.Act.MoveLyricsDrag != nil {
+											a.Act.MoveLyricsDrag()
+										}
+									case ui.PointerRelease, ui.PointerCancel:
+										a.lyricsDragArmed = false
+										a.LyricsDragWindowX, a.LyricsDragWindowY = ev.Window.X, ev.Window.Y
+										a.LyricsDragPointerSeq++
+										if a.lyricsDragging {
+											a.lyricsDragging = false
+											if a.Act.EndLyricsDrag != nil {
+												a.Act.EndLyricsDrag()
+											}
 										}
 									}
+								})
+								held := pp.down.Peek()
+								if !held && a.lyricsDragging {
+									// 兜底：松手事件没送到（原生拖动 grab 走指针 / 窗口失焦）
+									// 时也要收尾，否则拖动闩锁永远挂着、输入区域收不回来。
+									a.lyricsDragging = false
+									if a.Act.EndLyricsDrag != nil {
+										a.Act.EndLyricsDrag()
+									}
 								}
-							})
-							held := pp.down.Peek()
-							if !held && a.lyricsDragging {
-								// 兜底：松手事件没送到（原生拖动 grab 走指针 / 窗口失焦）
-								// 时也要收尾，否则拖动闩锁永远挂着、输入区域收不回来。
-								a.lyricsDragging = false
-								if a.Act.EndLyricsDrag != nil {
-									a.Act.EndLyricsDrag()
+								// 「这次按下是拖动」的标记只活到松手后的**两帧**：
+								//   - mygo 的 click 在 build 之后的 applyInputs 里落，
+								//     视图最早在松手那一帧或下一帧读到 `Clicked()`；
+								//   - 指针拖到按钮外再松手时**根本不会有 click**，只按
+								//     「读到 click 就清标记」会把标记永久留着，于是拖过
+								//     一次之后设置键就再也点不开（实测过）。
+								// 下一次按下时 OnPointer 会先把标记清零，所以即使这里
+								// 少推了一帧也不会卡住点击。
+								if !held {
+									if a.lyricsDragIdle++; a.lyricsDragIdle >= 2 {
+										a.lyricsDragMoved = false
+									}
 								}
-							}
-							// 「这次按下是拖动」的标记只活到松手后的**两帧**：
-							//   - mygo 的 click 在 build 之后的 applyInputs 里落，
-							//     视图最早在松手那一帧或下一帧读到 `Clicked()`；
-							//   - 指针拖到按钮外再松手时**根本不会有 click**，只按
-							//     「读到 click 就清标记」会把标记永久留着，于是拖过
-							//     一次之后设置键就再也点不开（实测过）。
-							// 下一次按下时 OnPointer 会先把标记清零，所以即使这里
-							// 少推了一帧也不会卡住点击。
-							if !held {
-								if a.lyricsDragIdle++; a.lyricsDragIdle >= 2 {
-									a.lyricsDragMoved = false
-								}
-							}
-							// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-							b.OnClick(func() {
+								// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+								b.OnClick(func() {
 
-								if !a.lyricsDragMoved && a.Act.ToggleLyricsConfig != nil {
-									a.Act.ToggleLyricsConfig()
+									if !a.lyricsDragMoved && a.Act.ToggleLyricsConfig != nil {
+										a.Act.ToggleLyricsConfig()
 
-								}
+									}
 
+								})
 							})
 						})
 					})

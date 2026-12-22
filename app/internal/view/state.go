@@ -1001,6 +1001,11 @@ type App struct {
 	// 于是「鼠标进字幕区 → 浮出设置键」这个反馈整个消失，用户只能去猜键的位置
 	//（2026-11-11 Windows 实测反馈）。穿透时由 app 侧轮询整窗包围盒维护它。
 	LyricsHover bool
+	// lyricsHoverSig / lyricsGearHotSig 是上面两个字段的响应式镜像：穿透模式
+	// 靠轮询改它们，字幕窗的构建体在无输入事件时不会重建，设置键显隐必须靠
+	// 信号直接驱动（见 SetLyricsHoverState 与 lyricsPreview 的 Show）。
+	lyricsHoverSig   *ui.Signal[bool]
+	lyricsGearHotSig *ui.Signal[bool]
 	// lyricsDragging 表示设置键这次按下已经算拖动（越过阈值）；越过之前仍是
 	// 一次普通点击（进设置页）。mygo 的 Dragged() 是**每帧**增量，所以这里
 	// 只存一个标志，位移由 app 按指针绝对坐标算。
@@ -1036,6 +1041,12 @@ type App struct {
 	LyricsConfig      bool
 	LyricCurrent      string
 	LyricNext         string
+	// lyricCurSig / lyricNextSig 是 LyricCurrent / LyricNext 的响应式镜像：
+	// 播放推进字幕（syncLyricsAt）没有输入事件，字幕窗的每帧构建体可能停在
+	// 空闲，文本必须靠信号直接刷新（见 SetLyricsLines 与 lyricsPreview 的
+	// 响应式文本 / 下一句显隐）。
+	lyricCurSig  *ui.Signal[string]
+	lyricNextSig *ui.Signal[string]
 	LyricsColor       string
 	LyricsBgColor     string
 	LyricsFontSize    float64
