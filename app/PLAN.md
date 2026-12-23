@@ -2831,9 +2831,9 @@ macOS 倍速 / 起播及 Windows 缓冲修复继续由唯一补丁分支提供�
 
 官方最新 tag 为 **`v1.0.0-beta.15`**（`646d637b8`），距上轮基线 `v1.0.0-beta.14` 有 244 个提交；
 `upstream/main` 仅多 1 个发布后提交 `0c8b909ae`，本次仍 pin 在 tag 上。补丁线同步到
-`bili-fm-patches-1.0-b15`，标签 **`v1.0.0-beta.15-bili.2`**（`8b283a0c5`，基于 beta.15 重放
-原 11 个补丁与 beta.14 合并提交），应用 `go.mod` 用官方 `v1.0.0-beta.15` +
-`replace => github.com/vst93/mygo v1.0.0-beta.15-bili.2`。补丁重建细节见
+`bili-fm-patches-1.0-b15`，当前标签 **`v1.0.0-beta.15-bili.3`**（`6717a8f69`，在
+`bili.2` 的 `8b283a0c5` 上补 `ui.Element.FocusVisibleWithin()`），应用 `go.mod` 用官方
+`v1.0.0-beta.15` + `replace => github.com/vst93/mygo v1.0.0-beta.15-bili.3`。补丁重建细节见
 `MYGO_PATCHES.md` 的 2026-12-23 一节。
 
 ### 破坏性变更与行为变化（逐项适配）

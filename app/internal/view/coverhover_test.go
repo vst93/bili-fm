@@ -67,3 +67,64 @@ func TestCoverToggleHoverShowsAndHides(t *testing.T) {
 		t.Fatalf("移开 300ms 后 opacity = %v，应已隐藏到 0", val)
 	}
 }
+
+// TestCoverToggleHidesAfterClickAndPointerLeave 钉住鼠标点过封面/封面开关后，
+// 指针移开必须淡出：点击只给按钮指针焦点（FocusWithin 为真但 FocusVisible
+// 为假），不能把它当成键盘焦点把整组开关钉在屏幕上。
+func TestCoverToggleHidesAfterClickAndPointerLeave(t *testing.T) {
+	a := NewApp(func() {})
+	a.Win = &mygo.Window{}
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Info = &Info{Bvid: "BV1", OwnerMid: 1, OwnerName: "示例", OwnerFace: ""}
+	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
+	a.Images = solidImageStore{bmp: solidBitmap(style.RGB(24, 32, 44))}
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
+	settleTester(tt)
+	coverPose := func() (target, value float32, ok bool) {
+		a.bridgeMu.Lock()
+		defer a.bridgeMu.Unlock()
+		for k, v := range a.elPoses {
+			if k.base == "cover-toggles" {
+				return v.Target(), v.Peek(), true
+			}
+		}
+		return 0, 0, false
+	}
+	checkHidden := func(what string) {
+		t.Helper()
+		tt.MoveTo(ui.Point{X: 800, Y: 50})
+		tt.Advance(300 * time.Millisecond)
+		tv, val, ok := coverPose()
+		if !ok {
+			t.Fatal("没有 cover-toggles 动画通道")
+		}
+		if tv != 0 {
+			t.Fatalf("%s 后指针移开：目标 opacity = %v，应为 0（点击后的焦点不该钉住开关）", what, tv)
+		}
+		if val > 0.02 {
+			t.Fatalf("%s 后指针移开 300ms：opacity = %v，应已隐藏到 0", what, val)
+		}
+	}
+
+	// 点封面右下角的模式切换键。
+	key, ok := tt.Find("切换为封面模式")
+	if !ok {
+		t.Fatal("找不到封面小开关")
+	}
+	p := ui.Point{X: key.X + key.W/2, Y: key.Y + key.H/2}
+	tt.MoveTo(p)
+	tt.Advance(250 * time.Millisecond)
+	tt.ClickAt(p)
+	checkHidden("点击封面小开关")
+
+	// 点旋转封面本身（唱片按钮）。
+	disc, ok := tt.Find("播放")
+	if !ok {
+		t.Fatal("找不到封面碟片按钮")
+	}
+	dp := ui.Point{X: disc.X + disc.W/2, Y: disc.Y + disc.H/2}
+	tt.MoveTo(dp)
+	tt.Advance(250 * time.Millisecond)
+	tt.ClickAt(dp)
+	checkHidden("点击封面本身")
+}

@@ -453,3 +453,15 @@ beta.15 的 Linux GTK4 文字度量改为无 hinting 后，14px 自然行盒从 
 20.27，应用视图做三处像素适配：`drawer_list.go` 徽标文字补偿 1px→2px（`badgeShift`）、
 `shell.go` 标题栏设置齿轮微调从 0.75 改为 0.125、`home_nowplaying.go` 简介文本加
 `LineHeight(1.55)` 与 `MaxHeight(60)` 保持两行裁切。`./check.sh fast` 全绿。
+
+
+## 2026-12-23 `v1.0.0-beta.15-bili.3`（封面悬停显隐的键盘焦点限定）
+
+主页封面右下角三个开关按 `shell.FocusWithin()` 保持可见，本意是键盘 Tab 聚焦时
+不隐藏；但鼠标点封面或开关后按钮拿到键盘焦点（`FocusVisible` 为假），指针移开
+后 `FocusWithin` 仍为真，整组开关被钉在屏幕上不淡出。新增框架方法
+`ui.Element.FocusVisibleWithin()`（`ui/focusring.go`，与 `FocusWithin` 同样的祖先链
+判断，但要求当前焦点是键盘可见的 `focusVisible`），应用两处显隐判断改用
+`shell.FocusVisibleWithin()`。回归 `TestCoverToggleHidesAfterClickAndPointerLeave`
+（点小开关 / 点封面本身后移开鼠标，300ms 内 opacity 回到 0）；框架回归
+`TestFocusVisibleWithin`。提交 `6717a8f69`，标签 **`v1.0.0-beta.15-bili.3`**。

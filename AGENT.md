@@ -14,7 +14,7 @@
 ## 项目现状（2026-10 起：纯 mygo 原生版）
 
 - **依赖官方 mygo 1.0 beta + fork 1.0 补丁线**（`app/go.mod` require 官方
-  `v1.0.0-beta.15`，replace 固定 `github.com/vst93/mygo v1.0.0-beta.15-bili.2`，
+  `v1.0.0-beta.15`，replace 固定 `github.com/vst93/mygo v1.0.0-beta.15-bili.3`，
   分支 `bili-fm-patches-1.0-b15`；0.11 线历史见 `app/MYGO_PATCHES.md`）。核对证据与
   维护步骤在 `app/MYGO_PATCHES.md`。不要为补丁打上游同名 `v*` 标签（fork 自己的
   `v1.0.0-beta.15-bili.N` 标签是 release 线惯例）。每次升级都写一份「逐 PR 能不能用上」的
@@ -534,7 +534,7 @@
 字段除外。悬停 / 按下 / 指针翻转按元素所在岛走本地版本号（`noteInteractionIsland`
 / `notePointerIsland`），不触发全局 rev；滚轮 / 输入 / `Update` 走全局 rev，
 只有 key 变了的岛重建。各岛均已收紧为细粒度 key：抽屉拆成外壳岛（遮罩/面板/表头）与内嵌正文岛（列表/可见内容/滚动/跟随播放/对应 tab），滚动与卡片悬停只重建正文；迷你窗按当前曲目/播放设置/布局/弹层与滑块状态。不再有走全局 rev 的岛；卡片网格 / 选集 / 播放列表抽屉的滚动锁、封面预取窗口与到底翻页、评论列表的锚点与到底翻页由布局后的 `observeDrawerScroll`（评论走 `observeRepliesScroll`）观察（滚动不重建正文，虚拟列表自己滚，锁翻转/需下一帧时只请一帧不重建）。
-框架侧依赖 `v1.0.0-beta.15-bili.2` 的保留式视图补丁：`ui.FocusEpoch()`（焦点
+框架侧依赖 `v1.0.0-beta.15-bili.3` 的保留式视图补丁：`ui.FocusEpoch()`（焦点
 变化进岛 key）与 `wheelContainerKeyed` 等带 key 容器布局后再落位，以及 nodeExt
 回收、跨重建悬停/滚动条/文本输入身份保持等；beta.15 的 Linux 无 hinting 文字度量
 另见 `.pending-bugs.md` 2026-12-23 升级节。测试里

@@ -169,7 +169,7 @@ func (a *App) coverDisc(side float32) {
 			if shellHovered {
 				target = 0.85
 			}
-			if shell.FocusWithin() || a.ShowAppearance {
+			if shell.FocusVisibleWithin() || a.ShowAppearance {
 				target = 1
 			}
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
@@ -185,7 +185,7 @@ func (a *App) coverDisc(side float32) {
 					if on {
 						t = 0.85
 					}
-					if shell.FocusWithin() || a.ShowAppearance {
+					if shell.FocusVisibleWithin() || a.ShowAppearance {
 						t = 1
 					}
 					if reduceMotion() {

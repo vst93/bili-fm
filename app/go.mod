@@ -52,8 +52,10 @@ tool github.com/egoist/mygo/cmd/mygo
 // bili.14-bili.8 给保留式视图加 FocusEpoch（岛 key 可跟焦点）与滚轮滑行等
 // 待带 key 的容器布局后再落位；bili.9 回收退休节点的 nodeExt，重建视图不再
 // 给每个元素每帧分配一份扩展记录。
-// bili.15-bili.1/bili.2 基于官方 v1.0.0-beta.15 重放上述全部补丁：适配
+// bili.15-bili.3 加 ui.Element.FocusVisibleWithin()（键盘焦点限定在组内，
+// 鼠标点击后的焦点不算，用于封面悬停显隐）。bili.15-bili.1/bili.2 基于官方
+// v1.0.0-beta.15 重放上述全部补丁：适配
 // ui.VideoEngine / ui.VideoState 的公开视频接口、Tester 无障碍接口去掉
 // Access()、滚轮滑行与上游 wheelIn 的目标夹取合并、patch 视频补丁继续保留。
 // 见 MYGO_PATCHES.md 的 2026-12-23 一节。
-replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.15-bili.2
+replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.15-bili.3
