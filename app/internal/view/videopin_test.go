@@ -34,7 +34,7 @@ func videoPinProbe(t *testing.T, pinned bool) (*VideoChrome, *videoStubPlayer, *
 		Win:    win,
 		Pinned: pinned,
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 640, 360)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 	tt.Frame()
 	return ch, pl, win, tt
 }
@@ -78,7 +78,7 @@ func TestVideoPinKeyTogglesWindow(t *testing.T) {
 	if _, ok := tt.Find("置顶"); ok {
 		t.Errorf("置顶后仍能找到旧文案「置顶」：%v", tt.Texts())
 	}
-	if info, ok := tt.Access("取消置顶"); !ok {
+	if info, ok := tt.AccessNamed("取消置顶"); !ok {
 		t.Fatal("置顶态读不到那颗键的无障碍节点")
 	} else if info.Role != ui.RoleToggleButton || !info.Checked {
 		t.Errorf("置顶键应为 checked 的 toggle button，得到 role=%v checked=%v", info.Role, info.Checked)
@@ -103,7 +103,7 @@ func TestVideoPinKeyTogglesWindow(t *testing.T) {
 	if _, ok := tt.Find("取消置顶"); ok {
 		t.Errorf("取消后仍能找到「取消置顶」：%v", tt.Texts())
 	}
-	if info, ok := tt.Access("置顶"); !ok {
+	if info, ok := tt.AccessNamed("置顶"); !ok {
 		t.Fatal("非置顶态读不到那颗键的无障碍节点")
 	} else if info.Role != ui.RoleToggleButton || info.Checked {
 		t.Errorf("非置顶键应为未 checked 的 toggle button，得到 role=%v checked=%v", info.Role, info.Checked)

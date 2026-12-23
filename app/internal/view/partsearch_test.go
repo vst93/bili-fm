@@ -3,11 +3,13 @@ package view
 import (
 	"image"
 	"testing"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func sameInk(a, b ui.Color) bool {
+func sameInk(a, b s.Color) bool {
 	return a.R == b.R && a.G == b.G && a.B == b.B && a.A == b.A
 }
 
@@ -21,60 +23,60 @@ func TestPartSearchPaintFor(t *testing.T) {
 	cases := []struct {
 		name             string
 		hovered, focused bool
-		border, bg, icon ui.Color
-		ring             ui.Color
+		border, bg, icon s.Color
+		ring             s.Color
 		hasRing          bool
 		rim              float32
 		lift             bool
-		insetTop         ui.Color
-		insetBottom      ui.Color
+		insetTop         s.Color
+		insetBottom      s.Color
 	}{
 		{
 			name:        "常态",
-			border:      ui.Hex("#475569").Alpha(0.50),
-			bg:          ui.Hex("#0f172a").Alpha(0.035),
-			icon:        ui.Hex("#475569"),
+			border:      s.Hex("#475569").Alpha(0.50),
+			bg:          s.Hex("#0f172a").Alpha(0.035),
+			icon:        s.Hex("#475569"),
 			rim:         0.5,
-			insetTop:    ui.Hex("#0f172a").Alpha(0.08),
-			insetBottom: ui.Hex("#ffffff").Alpha(0.35),
+			insetTop:    s.Hex("#0f172a").Alpha(0.08),
+			insetBottom: s.Hex("#ffffff").Alpha(0.35),
 		},
 		{
 			name:        "悬停",
 			hovered:     true,
-			border:      ui.Hex("#475569").Alpha(0.65),
-			bg:          ui.Hex("#ffffff").Alpha(0.30),
-			icon:        ui.Hex("#475569"),
+			border:      s.Hex("#475569").Alpha(0.65),
+			bg:          s.Hex("#ffffff").Alpha(0.30),
+			icon:        s.Hex("#475569"),
 			rim:         0.5,
 			lift:        true,
-			insetTop:    ui.Hex("#0f172a").Alpha(0.08),
-			insetBottom: ui.Hex("#ffffff").Alpha(0.35),
+			insetTop:    s.Hex("#0f172a").Alpha(0.08),
+			insetBottom: s.Hex("#ffffff").Alpha(0.35),
 		},
 		{
 			name:        "聚焦",
 			focused:     true,
-			border:      ui.Hex("#0ea5e9").Alpha(0.40),
-			bg:          ui.Hex("#ffffff").Alpha(0.05),
-			icon:        ui.Hex("#0284c7"),
-			ring:        ui.Hex("#0ea5e9").Alpha(0.14),
+			border:      s.Hex("#0ea5e9").Alpha(0.40),
+			bg:          s.Hex("#ffffff").Alpha(0.05),
+			icon:        s.Hex("#0284c7"),
+			ring:        s.Hex("#0ea5e9").Alpha(0.14),
 			hasRing:     true,
 			rim:         1,
 			lift:        true,
-			insetTop:    ui.Hex("#0f172a").Alpha(0.04),
-			insetBottom: ui.Hex("#ffffff").Alpha(0.40),
+			insetTop:    s.Hex("#0f172a").Alpha(0.04),
+			insetBottom: s.Hex("#ffffff").Alpha(0.40),
 		},
 		{
 			name:        "聚焦+悬停",
 			hovered:     true,
 			focused:     true,
-			border:      ui.Hex("#0ea5e9").Alpha(0.40),
-			bg:          ui.Hex("#ffffff").Alpha(0.05),
-			icon:        ui.Hex("#0284c7"),
-			ring:        ui.Hex("#0ea5e9").Alpha(0.14),
+			border:      s.Hex("#0ea5e9").Alpha(0.40),
+			bg:          s.Hex("#ffffff").Alpha(0.05),
+			icon:        s.Hex("#0284c7"),
+			ring:        s.Hex("#0ea5e9").Alpha(0.14),
 			hasRing:     true,
 			rim:         1,
 			lift:        true,
-			insetTop:    ui.Hex("#0f172a").Alpha(0.04),
-			insetBottom: ui.Hex("#ffffff").Alpha(0.40),
+			insetTop:    s.Hex("#0f172a").Alpha(0.04),
+			insetBottom: s.Hex("#ffffff").Alpha(0.40),
 		},
 	}
 	for _, c := range cases {
@@ -129,9 +131,9 @@ func TestPartSearchFocusRing(t *testing.T) {
 		if stub {
 			partSearchPaintFor = func(hovered, focused bool) partSearchPaint {
 				return partSearchPaint{
-					Border: ui.Hex("#475569").Alpha(0.50),
-					BG:     ui.Hex("#0f172a").Alpha(0.035),
-					Icon:   ui.Hex("#475569"),
+					Border: s.Hex("#475569").Alpha(0.50),
+					BG:     s.Hex("#0f172a").Alpha(0.035),
+					Icon:   s.Hex("#475569"),
 				}
 			}
 			defer func() { partSearchPaintFor = saved }()
@@ -143,7 +145,7 @@ func TestPartSearchFocusRing(t *testing.T) {
 			a.Info = newPartsInfo(3, "cover")
 			a.Track = &Track{Bvid: "BV1", Cid: 1000, Title: "视频"}
 			a.Drawer = DrawerParts
-			tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+			tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 			r, ok := tt.Find("搜索选集")
 			if !ok {
 				t.Fatal("找不到选集搜索框（label「搜索选集」）")
@@ -160,6 +162,10 @@ func TestPartSearchFocusRing(t *testing.T) {
 		if err := focused.Click("搜索选集"); err != nil {
 			t.Fatalf("点选集搜索框失败：%v", err)
 		}
+		// 焦点靠稳定 Key 在下一帧的构建里接回输入框（本帧的构建在点击之前），
+		// 光环又是 0.2s 的几何过渡（spread 0→2）：多走一帧并推进时间再采样。
+		focused.Frame()
+		focused.Advance(300 * time.Millisecond)
 		focused.Frame()
 		if !focused.Focused("搜索选集") {
 			t.Fatal("点击后选集搜索框没拿到键盘焦点")
@@ -214,7 +220,7 @@ func TestPartSearchFocusRing(t *testing.T) {
 // `input.part-search-input::placeholder` 的 color #475569 与 font-weight 400
 // （框架占位固定走主题 TextMuted #94a3b8 且继承元素字重 500，两者都不对）。
 func TestPartSearchPlaceholderInk(t *testing.T) {
-	if !sameInk(partSearchPlaceholderInk, ui.Hex("#475569")) {
+	if !sameInk(partSearchPlaceholderInk, s.Hex("#475569")) {
 		t.Errorf("占位色 = %v，应为 #475569", partSearchPlaceholderInk)
 	}
 	if partSearchPlaceholderWeight != 400 {
@@ -230,7 +236,7 @@ func partSearchFrame(want string) *ui.Tester {
 	a.Track = &Track{Bvid: "BV1", Cid: 1000, Title: "视频"}
 	a.Drawer = DrawerParts
 	a.PartSearch = want
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	return tt
 }
 
@@ -272,7 +278,7 @@ func TestPartSearchPlaceholderColor(t *testing.T) {
 	darkest := func(stub bool) int {
 		saved := partSearchPlaceholderInk
 		if stub {
-			partSearchPlaceholderInk = ui.Hex("#94a3b8")
+			partSearchPlaceholderInk = s.Hex("#94a3b8")
 			defer func() { partSearchPlaceholderInk = saved }()
 		}
 		tt := partSearchFrame("")

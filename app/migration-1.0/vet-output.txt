@@ -1,0 +1,29 @@
+# github.com/vst93/bili-fm/app/internal/view
+internal/view/playerbar_shared.go:59:13: undefined: ui.Handle
+internal/view/playerbar_shared.go:325:21: undefined: ui.Handle
+internal/view/playerbar_shared.go:388:12: undefined: ui.Handle
+internal/view/state.go:221:10: undefined: ui.ListState
+internal/view/state.go:231:10: undefined: ui.ListState
+internal/view/state.go:912:20: undefined: ui.ListState
+internal/view/state.go:917:27: undefined: ui.Handle
+internal/view/state.go:1262:17: undefined: ui.ListState
+internal/view/state.go:1269:17: undefined: ui.ListState
+internal/view/state.go:1278:25: undefined: ui.GridState
+internal/view/state.go:1278:25: too many errors
+# github.com/vst93/bili-fm/app/internal/view [github.com/vst93/bili-fm/app/internal/store.test]
+internal/view/playerbar_shared.go:59:13: undefined: ui.Handle
+internal/view/playerbar_shared.go:325:21: undefined: ui.Handle
+internal/view/playerbar_shared.go:388:12: undefined: ui.Handle
+internal/view/state.go:221:10: undefined: ui.ListState
+internal/view/state.go:231:10: undefined: ui.ListState
+internal/view/state.go:912:20: undefined: ui.ListState
+internal/view/state.go:917:27: undefined: ui.Handle
+internal/view/state.go:1262:17: undefined: ui.ListState
+internal/view/state.go:1269:17: undefined: ui.ListState
+internal/view/state.go:1278:25: undefined: ui.GridState
+internal/view/state.go:1278:25: too many errors
+# github.com/vst93/bili-fm/app/internal/view
+# [github.com/vst93/bili-fm/app/internal/view]
+vet: internal/view/playerbar_shared.go:59:13: undefined: ui.Handle
+
+  error: go vet: exit status 1

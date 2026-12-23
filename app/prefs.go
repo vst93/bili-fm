@@ -68,6 +68,11 @@ const (
 // 跟用户走，所以两套语义各记各的，不复用同一个值。
 const prefVideoPinned = "videoPinned"
 
+// prefVideoQuality 是视频窗「清晰度」的落盘偏好（B 站 qn，整数）。**新键，
+// 只增不改**；缺省 / 解析失败按 0 处理（0 = 旧默认：360P 优先，否则最小 AVC，
+// 与加这个设置之前的行为一致）。
+const prefVideoQuality = "videoQuality"
+
 // loadPrefs 启动时读回显示偏好（原版把这些存在 localStorage，这里存本地 KV）。
 func (c *controller) loadPrefs() {
 	a := c.app
@@ -159,6 +164,9 @@ func (c *controller) loadPrefs() {
 	// 一致（迷你模式默认不置顶，那份状态本身也不落盘）。只有明确写过 "true"
 	// 才置顶，与 NativeVideo 同一个读法（布尔值只认字面量，不认其它字符串）。
 	a.VideoPinned = c.kv.String(prefVideoPinned) == "true"
+	if v, err := strconv.Atoi(c.kv.String(prefVideoQuality)); err == nil && v >= 0 {
+		a.VideoQuality = v
+	}
 	// 视频窗弹幕：键不存在（老版本）时用默认值（开 / 100% / 中 / 整屏 / 60）。
 	c.loadDanmakuPrefs()
 	// c.vid 在部分单测里没有（只构造 controller 的子集），与 c.media 一样
@@ -272,21 +280,21 @@ func (c *controller) applyVolume() {
 func (c *controller) setCoverMode(mode string) {
 	c.app.CoverMode = mode
 	_ = c.kv.SetString(prefCover, mode)
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // toggleAmbient 切换封面背景（氛围光）并落盘。
 func (c *controller) toggleAmbient() {
 	c.app.Ambient = !c.app.Ambient
 	_ = c.kv.SetString(prefAmbient, strconv.FormatBool(c.app.Ambient))
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // togglePremium 切换高级质感并落盘。
 func (c *controller) togglePremium() {
 	c.app.Premium = !c.app.Premium
 	_ = c.kv.SetString(prefPremium, strconv.FormatBool(c.app.Premium))
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // showAbout 打开「关于应用」对话框（原版菜单里的关于）。
@@ -304,7 +312,7 @@ func (c *controller) showAbout() {
 		LinkURL:   "https://github.com/vst93/bili-fm",
 		Buttons:   []view.ModalButton{{Label: "好的", Primary: true}},
 	}
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // showShortcuts 打开「快捷键」对话框。
@@ -322,7 +330,7 @@ func (c *controller) showShortcuts() {
 		// 原版这一条主按钮文案是「知道了」。
 		Buttons: []view.ModalButton{{Label: "知道了", Primary: true}},
 	}
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // checkUpdate 检查更新：与原版的「设置 → 检查更新」一致，弹的是应用内的液态
@@ -400,11 +408,11 @@ func (c *controller) installUpdate(up *mygo.Update) {
 	c.updateCancel = cancel
 
 	a.Modal = updateDownloadingModal(up.Version, 0, 0, func() { c.cancelUpdate(gen) })
-	a.Win.Update(func() {})
+	a.Update(func() {})
 
 	go func() {
 		err := up.Install(ctx, func(downloaded, total int64) {
-			a.Win.Update(func() {
+			a.Update(func() {
 				if c.updateGen != gen {
 					return
 				}
@@ -412,7 +420,7 @@ func (c *controller) installUpdate(up *mygo.Update) {
 					func() { c.cancelUpdate(gen) })
 			})
 		})
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.updateGen != gen {
 				return
 			}
@@ -625,13 +633,13 @@ func (c *controller) login() {
 	c.loginGen++
 	gen := c.loginGen
 	a.Modal = &view.Modal{Kind: "login", Title: "使用 B站 App 扫码登录"}
-	a.Win.Update(func() {})
+	a.Update(func() {})
 
 	go func() {
 		url, err := c.bl.GetLoginQRCode()
 		if err != nil {
 			log.Printf("取二维码失败（原始错误：%v）", err)
-			a.Win.Update(func() {
+			a.Update(func() {
 				// 原始错误只进日志：对话框里给中文原因（同 toast 的策略，见 main.go
 				// 的 failReason）。
 				a.Modal = &view.Modal{Kind: "message", Type: "error", Title: "登录失败", Message: "取二维码失败：" + failReason(err)}
@@ -639,7 +647,7 @@ func (c *controller) login() {
 			return
 		}
 		bmp := qrBitmap(url)
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.loginGen == gen && a.Modal != nil && a.Modal.Kind == "login" {
 				a.Modal.QR = bmp
 			}
@@ -653,7 +661,7 @@ func (c *controller) login() {
 			}
 			if c.bl.GetLoginQRCodeStatus() {
 				info := c.bl.GetBLUserInfo()
-				a.Win.Update(func() {
+				a.Update(func() {
 					if c.loginGen != gen {
 						return
 					}
@@ -680,7 +688,7 @@ func (c *controller) login() {
 				return
 			}
 		}
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.loginGen != gen {
 				return
 			}
@@ -693,7 +701,7 @@ func (c *controller) login() {
 func (c *controller) closeLogin() {
 	c.loginGen++
 	c.app.Modal = nil
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // qrBitmap 把一段文本编成二维码位图。

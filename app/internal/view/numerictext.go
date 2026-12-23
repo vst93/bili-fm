@@ -1,6 +1,9 @@
 package view
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // tabularNums 是数字文本要打开的 OpenType 特性，对应原版 CSS 的
 // `font-variant-numeric: tabular-nums`：数字等宽，数值变化时文本宽度不跳。
@@ -24,6 +27,18 @@ var tabularNums = []string{"tnum"}
 // 调用方照常链式设置字号 / 颜色 / 布局。
 //
 // 做成 var 是为了让测试换桩统计调用点（同 playerTimeInk / drawerFadeColor）。
-var numericText = func(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontFeatures(tabularNums...)
+var numericText = func(s string) ui.Element {
+	return ui.Text(s).Style(style.FontFeatures(tabularNums[0]))
+}
+
+// numericTextFunc 是 numericText 的响应式版本：文案由 fn 给出（读信号），
+// 信号变化时框架只更新文字，不重建整窗。供悬停时间气泡跟随指针用。
+func numericTextFunc(fn func() string) ui.Element {
+	return ui.Text(fn).Style(style.FontFeatures(tabularNums[0]))
+}
+
+// numericTextLive 是播放栏时间标签的响应式版本（同 numericTextFunc，但单独
+// 声明成 var：测试按 numericText 换桩统计调用点，静态与活文本要分别能换桩）。
+var numericTextLive = func(fn func() string) ui.Element {
+	return ui.Text(fn).Style(style.FontFeatures(tabularNums[0]))
 }

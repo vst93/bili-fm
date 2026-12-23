@@ -4,8 +4,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // TestLyricsDisplayHeightScalesWithFont 钉住「显示高度随字号自适应」：
@@ -75,7 +73,7 @@ func TestLyricsConfigPanelFitsAtMaxFontSize(t *testing.T) {
 		a.LyricCurrent = "当前字幕"
 		a.LyricNext = "下一句"
 		h := LyricsDisplayHeight(30) + LyricsConfigPanelHeight
-		tt := ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, h)
+		tt := perFrameTester(func() { a.LyricsShell() }, 560, float32(h))
 		tt.Frame()
 		hint, ok := tt.Find("正数提前、负数延后；上方预览会实时更新。")
 		if !ok {
@@ -105,7 +103,7 @@ func TestLyricsDisplayHeightFitsActualText(t *testing.T) {
 		a.LyricCurrent = strings.Repeat("很长的字幕内容", 20) // 一定换行
 		a.LyricNext = "下一句字幕"
 		h := LyricsDisplayHeight(size)
-		tt := ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, h)
+		tt := perFrameTester(func() { a.LyricsShell() }, 560, float32(h))
 		tt.Frame()
 		cur, ok := tt.Find(a.LyricCurrent)
 		if !ok {
@@ -153,15 +151,15 @@ func TestLyricsPanelDrawsNoOuterShadow(t *testing.T) {
 }
 
 // TestLyricsConfigPanelFitsRows 钉住设置面板高度装得下所有行：面板高度是常量
-//（LyricsConfigPanelHeight），行数一变就得同步加高，否则最后一行（说明文字 /
-//「记住微调」）会被窗口裁掉。用户 2026-11-11 加了「鼠标穿透」一行。
+// （LyricsConfigPanelHeight），行数一变就得同步加高，否则最后一行（说明文字 /
+// 「记住微调」）会被窗口裁掉。用户 2026-11-11 加了「鼠标穿透」一行。
 func TestLyricsConfigPanelFitsRows(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.LyricsConfig = true
 	a.LyricCurrent, a.LyricNext = "第一句", "第二句"
 	h := LyricsDisplayHeight(a.LyricsFontSize) + LyricsConfigPanelHeight
-	tt := ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, h)
+	tt := perFrameTester(func() { a.LyricsShell() }, 560, float32(h))
 	tt.Frame()
 	panelTop := float32(h - LyricsConfigPanelHeight)
 	// 面板里每一行的底边都必须落在面板内（面板上下各 14px 内边距也算进去）。

@@ -9,7 +9,7 @@ package view
 //
 // 三处钉住：
 //  1. 令牌：TransportR 与 PlayR 同为 RadiusPill；工具键仍
-//     是 KeyR=Radius(8)；尺寸（32/42/34/40）一个都不许动；
+//     是 KeyR=Radius(8)；设置键统一 34×32（不再有 40 的倍速键）；
 //  2. 像素：主窗与视频窗的传输键四角是**栏底色**（圆的），工具键四角是**键面**
 //     （方的）。两窗共用同一份 metrics，所以两窗同时成立；
 //  3. 反证：把 TransportR 改回 KeyR，像素断言翻红。
@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,10 +52,11 @@ func playerShapeMain(t *testing.T, th Theme) *ui.Tester {
 	a.Index = 0
 	a.Playing = true
 	a.PlayerSettings.Ensure()
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := perFrameTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		c.Root().Background(ui.Hex("#000000"))
-		a.playerBar(c)
+		c.Root().Style(style.Background(style.Hex("#000000")))
+		a.playerBar()
 	}, 900, 200)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
@@ -72,7 +74,7 @@ func playerShapeVideo(t *testing.T, th Theme) *ui.Tester {
 		Win:   newVideoStubWindow(),
 		Set:   &PlayerSettings{},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 900, 500)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 900, 500)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
 	return tt
@@ -140,11 +142,8 @@ func TestPlayerBarKeyRadii(t *testing.T) {
 	}{
 		{"工具键边长", m.Key, 32},
 		{"播放键边长", m.Play, 42},
-		{"均衡 / 恰饭键宽", m.Wide, 34},
-		{"倍速键宽", m.SpeedW, 40},
-		{"工具列宽", m.ToolSlot, 34},
-		{"倍速列宽", m.SpeedSlot, 40},
-		{"恰饭列宽", m.SponsorSlot, 40},
+		{"设置键宽（音量/倍速/均衡/恰饭/全屏）", m.Wide, 34},
+		{"设置列宽", m.ToolSlot, 34},
 		{"传输键间距", m.TransportGap, 6},
 		{"时间列宽", m.TimeW, 56},
 	}
@@ -239,7 +238,7 @@ func TestVideoChromeTransportKeysRound(t *testing.T) {
 		t.Errorf("视频窗全屏键四角是空的（墨量 %d，应为 ≥ %d）：%+v", got, cornerInkSquare, fs)
 	}
 
-	// 两窗同名键的矩形**尺寸**相同（位置各随各的布局；32/42/40/34 一个都没动，
+	// 两窗同名键的矩形**尺寸**相同（位置各随各的布局；设置键统一 34×32，
 	// 形状同源）。
 	for key, want := range rects["主窗"] {
 		got := rects["视频窗"][key]
@@ -248,7 +247,7 @@ func TestVideoChromeTransportKeysRound(t *testing.T) {
 		}
 	}
 	if fs.W != rects["视频窗"]["volume"].W || fs.H != rects["视频窗"]["volume"].H {
-		t.Errorf("全屏键尺寸 = %v×%v，应与其它工具键 32×32 相同", fs.W, fs.H)
+		t.Errorf("全屏键尺寸 = %v×%v，应与其它设置键 %v×%v 相同", fs.W, fs.H, rects["视频窗"]["volume"].W, rects["视频窗"]["volume"].H)
 	}
 }
 

@@ -3,7 +3,7 @@ package view
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // 本轮（迷你播放栏上沿淡出）的无头测试。原版 `body.mini-mode #player::before`
@@ -16,7 +16,7 @@ import (
 // 时段 = --player-edge-fade（rgba(71,85,105,.11)），与主窗同源。
 func TestMiniPlayerEdgeFadeTokens(t *testing.T) {
 	light := ThemeFor(PeriodAt(12))
-	if got, want := miniPlayerEdgeFade(light), ui.Hex("#f4f8fc").Alpha(0.52); got != want {
+	if got, want := miniPlayerEdgeFade(light), s.Hex("#f4f8fc").Alpha(0.52); got != want {
 		t.Errorf("浅色 mini 淡出色 = %v，应为 %v", got, want)
 	}
 	dark := ThemeFor(PeriodAt(0))
@@ -38,13 +38,13 @@ func TestMiniPlayerEdgeFadeWired(t *testing.T) {
 	defer func() { miniPlayerEdgeFade = orig }()
 	realColor := orig(ThemeFor(PeriodAt(12)))
 
-	strip := func(fade ui.Color) float64 {
-		miniPlayerEdgeFade = func(Theme) ui.Color { return fade }
+	strip := func(fade s.Color) float64 {
+		miniPlayerEdgeFade = func(Theme) s.Color { return fade }
 		tst := miniProbe(t, false)
 		// 栏高 43 → 栏顶 y = 155 − 43 = 112。取栏上方 2px 那条横带。
 		return barStripLuma(tst, miniHeight-miniPlayerH-2, 5, miniWidth-5)
 	}
-	clear, black := strip(ui.Transparent), strip(ui.Hex("#000000"))
+	clear, black := strip(s.Transparent), strip(s.Hex("#000000"))
 	if black >= clear {
 		t.Errorf("淡出色换成黑色后迷你栏上沿应变暗：透明=%v 黑=%v", clear, black)
 	}

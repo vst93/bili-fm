@@ -2,6 +2,7 @@ package view
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,11 +13,31 @@ import (
 // 断言只能落在源码链上。
 func flatten(t *testing.T, path string) string {
 	t.Helper()
+	return strings.Join(strings.Fields(viewSource(t, path)), "")
+}
+
+// viewSource 读视图源文件。拆分后的大文件（drawer*.go 等）按前缀拼回整份，
+// 源码级契约测试继续按原文件名读。
+func viewSource(t *testing.T, path string) string {
+	t.Helper()
 	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("读 %s 失败：%v", path, err)
 	}
-	return strings.Join(strings.Fields(string(src)), "")
+	if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+		stem := strings.TrimSuffix(path, ".go")
+		parts, _ := filepath.Glob(stem + "_*.go")
+		for _, part := range parts {
+			if strings.HasSuffix(part, "_test.go") || part == "playerbar_shared.go" {
+				continue
+			}
+			b, err := os.ReadFile(part)
+			if err == nil {
+				src = append(src, b...)
+			}
+		}
+	}
+	return string(src)
 }
 
 // TestPlayerBarA11yStatesWired 钉住播放栏各键的无障碍状态接线，逐条对齐原版
@@ -43,18 +64,18 @@ func TestPlayerBarA11yStatesWired(t *testing.T) {
 		chain string
 	}{
 		{"音量键（aria-expanded）",
-			`ui.ButtonBase(c.Key("volume")).Size(m.Key, m.Key).Radius(m.KeyR).Center().Role(ui.RoleDisclosure).Label("音量").Tooltip("音量").Expanded(b.ShowVolume)`},
+			`ui.ButtonBase().Key("volume").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleDisclosure).Label("音量").Tooltip("音量").Expanded(b.ShowVolume)`},
 		{"倍速键（aria-expanded）",
-			`ui.ButtonBase(c.Key("speed")).Size(m.SpeedW, m.Key).Radius(m.KeyR).Center().Role(ui.RoleDisclosure).Label(tip).Tooltip(tip).Expanded(b.ShowSpeed)`},
+			`ui.ButtonBase().Key("speed").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleDisclosure).Label(tip).Tooltip(tip).Expanded(b.ShowSpeed)`},
 		// 均衡键只在主窗出现（视频窗不传 ShowEQ）：label / 按压态由共享的
 		// eqTip(set.EQ) / set.EQ 接上。尺寸由键令牌给（m.Wide / m.Key / m.KeyR），
 		// 这里钉的是「RoleToggleButton + Checked」这条无障碍接线。
 		{"均衡键（aria-pressed）",
-			`ui.ButtonBase(c.Key("eq")).Size(m.Wide, m.Key).Radius(m.KeyR).Center().Role(ui.RoleToggleButton).Label(tip).Tooltip(tip).Checked(on)`},
+			`ui.ButtonBase().Key("eq").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(tip).Tooltip(tip).Checked(on)`},
 		{"恰饭键（aria-pressed）",
-			`ui.ButtonBase(c.Key("sponsor")).Size(m.Wide, m.Key).Radius(m.KeyR).Center().Role(ui.RoleToggleButton).Label(sponsorTip()).Tooltip(sponsorTip()).Checked(set.Sponsor)`},
+			`ui.ButtonBase().Key("sponsor").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleToggleButton).Label(sponsorTip()).Tooltip(sponsorTip()).Checked(set.Sponsor)`},
 		{"静音键（aria-pressed）",
-			`Center().Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)`},
+			`Role(ui.RoleToggleButton).Label(pick(muted, "取消静音", "静音")).Tooltip(pick(muted, "取消静音", "静音")).Checked(muted)`},
 	}
 	for _, c := range cases {
 		chain := strings.Join(strings.Fields(c.chain), "")
@@ -82,7 +103,7 @@ func TestPlayerBarA11yRolesNotSwapped(t *testing.T) {
 	flat := flatten(t, "playerbar.go") + flatten(t, "playerbar_shared.go")
 
 	// 均衡 / 恰饭键不得带 Expanded（它们不是弹层开关）。
-	for _, key := range []string{`ui.ButtonBase(c.Key("eq"))`, `ui.ButtonBase(c.Key("sponsor"))`} {
+	for _, key := range []string{`ui.ButtonBase().Key("eq").Style(`, `ui.ButtonBase().Key("sponsor").Style(`} {
 		i := strings.Index(flat, strings.Join(strings.Fields(key), ""))
 		if i < 0 {
 			t.Fatalf("playerbar.go / playerbar_shared.go 里找不到 %s", key)
@@ -94,7 +115,7 @@ func TestPlayerBarA11yRolesNotSwapped(t *testing.T) {
 	}
 
 	// 音量 / 倍速键不得带 Checked（它们不是保持型切换）。
-	for _, key := range []string{`ui.ButtonBase(c.Key("volume"))`, `ui.ButtonBase(c.Key("speed"))`} {
+	for _, key := range []string{`ui.ButtonBase().Key("volume").Style(`, `ui.ButtonBase().Key("speed").Style(`} {
 		i := strings.Index(flat, strings.Join(strings.Fields(key), ""))
 		if i < 0 {
 			t.Fatalf("playerbar.go / playerbar_shared.go 里找不到 %s", key)
@@ -116,7 +137,7 @@ func TestPlayerBarA11yRolesNotSwapped(t *testing.T) {
 func TestIncognitoSwitchA11yWired(t *testing.T) {
 	flat := flatten(t, "drawer.go")
 	chain := strings.Join(strings.Fields(
-		`ui.ButtonBase(c.Key("incognito")).MinWidth(minW).Height(32).Padding(0, 8).Radius(Radius).Role(ui.RoleSwitch).Label("隐身").Tooltip(incognitoTip(a.Incognito)).Checked(a.Incognito)`), "")
+		`ui.ButtonBase().Key("incognito").Style(style.MinWidth(minW), style.Height(32), style.Padding(0, 8), style.Radius(Radius)).Role(ui.RoleSwitch).Label("隐身").Tooltip(incognitoTip(a.Incognito)).Checked(a.Incognito)`), "")
 	if !strings.Contains(flat, chain) {
 		t.Errorf("隐身开关没接 Role(ui.RoleSwitch) + Checked(a.Incognito)（原版 role=\"switch\" aria-checked）")
 	}
@@ -199,7 +220,7 @@ func TestMiniPinA11yWired(t *testing.T) {
 		t.Error("置顶键没把 a.Pinned / toggle=true / pending 传给 miniControl")
 	}
 	restore := strings.Join(strings.Fields(
-		`a.miniControl(c, "mini-restore", "切换到窗口模式", iconRestore, false, false, a.WindowControlPending, func() {`), "")
+		`a.miniControl("mini-restore", "切换到窗口模式", iconRestore, false, false, a.WindowControlPending, func() {`), "")
 	if !strings.Contains(flat, restore) {
 		t.Error("切回窗口模式的键不应是保持型开关（原版没有 aria-pressed）")
 	}
@@ -221,7 +242,7 @@ func TestSettingsMenuA11yWired(t *testing.T) {
 // 若注释里恰好出现待匹配的代码片段就会误判，所以跨行的契约断言用它。
 func flattenNoComments(t *testing.T, path string) string {
 	t.Helper()
-	return strings.Join(strings.Fields(stripGoComments(flattenRaw(t, path))), "")
+	return strings.Join(strings.Fields(stripGoComments(viewSource(t, path))), "")
 }
 
 func flattenRaw(t *testing.T, path string) string {

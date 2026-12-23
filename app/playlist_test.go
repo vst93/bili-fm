@@ -49,7 +49,7 @@ func TestSeriesPlayAllToastWording(t *testing.T) {
 		"请先点击UP主头像或昵称，选择一个合集", // index.tsx:2383
 		"正在加载合集...",           // index.tsx:1661（三个 ASCII 点）
 		"合集中的视频暂时都无法播放",       // index.tsx:1745
-		"已加载 %d 集到播放列表",       // index.tsx:1757
+		"已添加 %d 集到《%s》",       // 多列表统一后的提示
 	} {
 		if !strings.Contains(code, want) {
 			t.Errorf("playlist.go 里缺少原版文案 %q", want)
@@ -67,26 +67,19 @@ func TestSeriesPlayAllToastWording(t *testing.T) {
 	}
 }
 
-// TestSeriesPlayAllBrowsesFirstItem 钉住「播放全部」后「浏览中」跟着换到第一集。
-//
-// 原版 index.tsx:1750 走 handlePlaylistVideoSelect(0, items, "series")，而它
-// 在 preserveUi=false（手动选、非自动切歌）时会 setVideoInfo(第一集)。
-// 原生版 playPlaylist 的 keepDrawer 同时控制「抽屉是否留开」与「是否写
-// BrowseInfo」，而播放全部传的是 false —— 所以这一笔必须由 seriesPlayAll 自己补，
-// 否则弹幕/评论与选集抽屉会继续用上一次浏览的那条视频。
-func TestSeriesPlayAllBrowsesFirstItem(t *testing.T) {
+// TestSeriesPlayAllAddsToTarget 钉住合集动作的新语义：把合集全部加入当前
+// 添加目标，不自动起播、不改「浏览中」（提示条里才给「去播放」）。
+func TestSeriesPlayAllAddsToTarget(t *testing.T) {
 	src, err := os.ReadFile("playlist.go")
 	if err != nil {
 		t.Fatalf("读 playlist.go 失败: %v", err)
 	}
 	code := string(src)
-	if !strings.Contains(code, "a.BrowseInfo = browseInfoFromPlayItem(out[0])") {
-		t.Fatal("seriesPlayAll 没有把「浏览中」换到第一集（BrowseInfo 会保持陈旧）")
+	if !strings.Contains(code, "target.Items = append(target.Items, it)") {
+		t.Fatal("系列全部添加没有把条目加入当前目标列表")
 	}
-	// 反证：自动切歌那条路（playPlaylist 的 keepDrawer=false）不许写 BrowseInfo。
-	if strings.Contains(code, "BrowseInfo = browseInfoFromPlayItem(it)") &&
-		!strings.Contains(code, "if keepDrawer {\n\t\tit := items[index]") {
-		t.Fatal("playPlaylist 的 BrowseInfo 写入丢了 keepDrawer 守卫")
+	if strings.Contains(code, "BrowseInfo = browseInfoFromPlayItem(out[0])") {
+		t.Fatal("系列全部添加不该再改写 BrowseInfo（它不再自动起播）")
 	}
 }
 
@@ -184,21 +177,23 @@ func TestSetCardsMarksDropped(t *testing.T) {
 }
 
 func TestClearSeriesPlaylist(t *testing.T) {
-	a := &view.App{
-		SeriesPlaylist:  []view.PlayItem{{ID: "a"}},
-		PlayingPlaylist: view.ListSeries,
+	a := view.NewApp(func() {})
+	a.Playlists = []view.Playlist{
+		{ID: view.DefaultPlaylistID, Name: "默认列表"},
+		{ID: "legacy-series", Name: "合集列表", Items: []view.PlayItem{{ID: "a"}}},
 	}
+	a.PlayingPlaylist = "legacy-series"
 	kv, err := store.Open(t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := &controller{app: a, kv: kv}
-	c.clearPlaylist(view.ListSeries)
-	if len(a.SeriesPlaylist) != 0 {
-		t.Fatalf("合集列表未清空：%d", len(a.SeriesPlaylist))
+	c.clearPlaylist("legacy-series")
+	if len(a.Playlists[1].Items) != 0 {
+		t.Fatalf("列表未清空：%d", len(a.Playlists[1].Items))
 	}
-	if a.PlayingPlaylist == view.ListSeries {
-		t.Fatal("清空合集列表后 PlayingPlaylist 仍指向合集")
+	if a.PlayingPlaylist == "legacy-series" {
+		t.Fatal("清空播放中的列表后 PlayingPlaylist 仍指向它")
 	}
 }
 
@@ -229,11 +224,15 @@ func TestResumePlaylistFromPlaylist(t *testing.T) {
 	startPlaybackStub = func(c *controller) { started++ }
 
 	a := &view.App{
-		PlaylistTab: view.ListUser,
-		Playlist: []view.PlayItem{
-			{Bvid: "BV1", Aid: 1, Cid: 11, Title: "第一首", Part: "P1"},
-			{Bvid: "BV2", Aid: 2, Cid: 22, Title: "第二首", Part: "P1"},
-		},
+		Playlists: []view.Playlist{{
+			ID: view.DefaultPlaylistID, Name: "默认列表",
+			Items: []view.PlayItem{
+				{Bvid: "BV1", Aid: 1, Cid: 11, Title: "第一首", Part: "P1"},
+				{Bvid: "BV2", Aid: 2, Cid: 22, Title: "第二首", Part: "P1"},
+			},
+		}},
+		PlaylistTab:       view.DefaultPlaylistID,
+		PlaylistAddTarget: view.DefaultPlaylistID,
 	}
 	c := &controller{app: a}
 	c.resumePlaylist()
@@ -250,11 +249,11 @@ func TestResumePlaylistFromPlaylist(t *testing.T) {
 	if a.Index != 0 {
 		t.Fatalf("应从第一条开始，Index = %d", a.Index)
 	}
-	if a.PlayingPlaylist != view.ListUser {
-		t.Fatalf("PlayingPlaylist = %q，应为 user（后续上一首/下一首在这个列表里走）", a.PlayingPlaylist)
+	if a.PlayingPlaylist != view.DefaultPlaylistID {
+		t.Fatalf("PlayingPlaylist = %q，应为默认列表（后续上一首/下一首在这个列表里走）", a.PlayingPlaylist)
 	}
-	if a.PlaylistTab != view.ListUser {
-		t.Fatalf("PlaylistTab = %q，应停在 user", a.PlaylistTab)
+	if a.PlaylistTab != view.DefaultPlaylistID {
+		t.Fatalf("PlaylistTab = %q，应停在默认列表", a.PlaylistTab)
 	}
 	// keepDrawer=false：用户只是按了播放键，不该弹出播放列表抽屉。
 	if a.Drawer != "" {
@@ -270,10 +269,14 @@ func TestResumePlaylistFallsBackToOtherList(t *testing.T) {
 	startPlaybackStub = func(c *controller) {}
 
 	a := &view.App{
-		PlaylistTab: view.ListSeries, // 停在空的合集 tab
-		Playlist: []view.PlayItem{
-			{Bvid: "BV1", Aid: 1, Cid: 11, Title: "第一首"},
+		Playlists: []view.Playlist{
+			{ID: view.DefaultPlaylistID, Name: "默认列表", Items: []view.PlayItem{
+				{Bvid: "BV1", Aid: 1, Cid: 11, Title: "第一首"},
+			}},
+			{ID: "pl-2", Name: "空的列表"},
 		},
+		PlaylistTab:       "pl-2", // 停在空列表
+		PlaylistAddTarget: "pl-2",
 	}
 	c := &controller{app: a}
 	c.resumePlaylist()
@@ -281,11 +284,11 @@ func TestResumePlaylistFallsBackToOtherList(t *testing.T) {
 	if len(a.Queue) != 1 || a.Queue[0].Bvid != "BV1" {
 		t.Fatalf("应退到非空的「我的列表」起播，Queue = %+v", a.Queue)
 	}
-	if a.PlayingPlaylist != view.ListUser {
-		t.Fatalf("PlayingPlaylist = %q，应为 user", a.PlayingPlaylist)
+	if a.PlayingPlaylist != view.DefaultPlaylistID {
+		t.Fatalf("PlayingPlaylist = %q，应为默认列表", a.PlayingPlaylist)
 	}
-	if a.PlaylistTab != view.ListUser {
-		t.Fatalf("PlaylistTab 应切到实际播放的来源 user，得到 %q", a.PlaylistTab)
+	if a.PlaylistTab != view.DefaultPlaylistID {
+		t.Fatalf("PlaylistTab 应切到实际播放的列表，得到 %q", a.PlaylistTab)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -215,10 +216,11 @@ func TestMaskFilledHasSolidFaces(t *testing.T) {
 // TestPlayFilledIsTwoColor 反证合集「播放全部」/播放列表当前行的 Play 是
 // filled 主题的两层色：圆盘跟 TextColor 走、三角挖白。单色 Icon 画不出。
 func TestPlayFilledIsTwoColor(t *testing.T) {
-	img := ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Padding(4).Children(func() {
-			ui.Image(c, iconPlayFilled).Size(40, 40).TextColor(ui.Hex("#3b82f6"))
+	img := ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Column().Style(s.Padding(4)).Children(func() {
+			ui.Image(iconPlayFilled).Style(s.Width(40), s.Height(40), s.TextColor(s.Hex("#3b82f6")))
 		})
 	}, 48, 48, 1)
 	blues, whites := 0, 0
@@ -262,27 +264,24 @@ func TestIconParkSecondBatchWiring(t *testing.T) {
 		want string
 		why  string
 	}{
-		{"shell.go", "ui.Icon(c, iconMini).Size(15, 15)", "标题栏「切换到迷你模式」（用户 2026-10-18 要求恢复）"},
+		{"shell.go", "iconMini", "标题栏「切换到迷你模式」（用户 2026-10-18 要求恢复）"},
 		{"mini.go", `"mini-restore", "切换到窗口模式", iconRestore`, "迷你窗「切换到窗口模式」"},
 		{"mini.go", "miniPinIcon(a.Pinned)", "迷你窗「窗口置顶」的 filled 变体"},
 		{"home.go", "iconHalo", "封面背景开关（Halo）"},
 		{"drawer.go", "pick(a.Incognito, iconMaskFilled, iconMask)", "隐身开关的 filled 变体"},
 		{"drawer.go", "icon := iconViews", "卡片 meta 播放量图标"},
 		{"playlist.go", "iconPlayFilled", "播放列表当前行的 filled Play"},
-		{"drawer.go", "iconPlayFilled", "合集「播放全部」的 filled Play"},
+		{"drawer.go", "ui.Icon(iconAdd).Style(style.Width(16), style.Height(16)", "合集「全部添加」用 AddOne"},
 		{"drawer.go", "pick(inList, iconCheck, iconAdd)", "选集卡片已添加/添加"},
-		{"drawer.go", "iconAdd).Size(16, 16)", "「全部添加」用 AddOne"},
+		{"drawer.go", "ui.Icon(iconAdd).Style(style.Width(16), style.Height(16)", "「全部添加」用 AddOne"},
 		{"toast.go", "iconCheckOne", "toast 成功图标"},
 		{"toast.go", "iconCloseOne", "toast 失败图标"},
 		{"modal.go", "Icon: iconCheckOne", "对话框成功图标"},
 		{"modal.go", "Icon: iconCloseOne", "对话框失败图标"},
-		{"modal.go", "ui.Icon(c, iconCloseSmall)", "登录面板关闭用 CloseSmall"},
+		{"modal.go", "ui.Icon(iconCloseSmall)", "登录面板关闭用 CloseSmall"},
 	}
 	for _, c := range cases {
-		src, err := os.ReadFile(c.file)
-		if err != nil {
-			t.Fatalf("读 %s 失败：%v", c.file, err)
-		}
+		src := []byte(viewSource(t, c.file))
 		if !bytes.Contains(src, []byte(c.want)) {
 			t.Errorf("%s 没接上 %q（%s）", c.file, c.want, c.why)
 		}

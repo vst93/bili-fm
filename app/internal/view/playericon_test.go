@@ -2,7 +2,6 @@ package view
 
 import (
 	"bytes"
-	"os"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -298,7 +297,7 @@ func TestPlayerControlIconWiring(t *testing.T) {
 	}{
 		{"playerbar_shared.go", "pick(b.Playing, iconPause, iconPlayOne)", "播放栏播放/暂停键（主窗与视频窗共用）"},
 		{"mini.go", "pick(a.Playing, iconPause, iconPlayOne)", "迷你窗播放/暂停键"},
-		{"drawer.go", "icon := iconViews", "列表卡片 meta 的播放量图标"},
+		{"drawer_list.go", "icon := iconViews", "列表卡片 meta 的播放量图标"},
 		{"home.go", "pick(a.Faved, iconStarFilled, iconStar)", "收藏键的实心星"},
 		{"home.go", "\"浏览器打开\", iconBrowser, iconOpticalSize", "浏览器的光学尺寸 20"},
 		// 视频键的 label 会随窗口开关切换（"视频播放" ↔ "关闭视频播放"），
@@ -308,20 +307,14 @@ func TestPlayerControlIconWiring(t *testing.T) {
 		{"home.go", "\"弹幕、评论、章节与字幕\", iconText, iconOpticalSize", "弹幕的光学尺寸 20"},
 	}
 	for _, c := range cases {
-		src, err := os.ReadFile(c.file)
-		if err != nil {
-			t.Fatalf("读 %s 失败：%v", c.file, err)
-		}
+		src := []byte(viewSource(t, c.file))
 		if !bytes.Contains(src, []byte(c.want)) {
 			t.Errorf("%s 没接上 %q（%s）", c.file, c.want, c.why)
 		}
 	}
 	// 卡片 meta 不能再拿手抄三角当播放量图标（合集「播放全部」与播放列表当前行
 	// 的 Play 已改成逐色 ui.Image，drawer.go 里不应再有 `icon := iconPlay`）。
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	if bytes.Contains(src, []byte("icon := iconPlay\n")) {
 		t.Error("drawer.go 里仍有 `icon := iconPlay` —— 卡片 meta 的播放量图标应改成 iconViews")
 	}
@@ -347,13 +340,10 @@ func TestVolumeIconFollowsMute(t *testing.T) {
 	}
 	// 接线反证：主窗音量键、音量弹层静音键、mini 音量键都走这一个判据。
 	for _, c := range []struct{ file, want string }{
-		{"playerbar.go", "volumeIconFor(muted)"},
+		{"playerbar_popover.go", "volumeIconFor(muted)"},
 		{"mini.go", "volumeIconFor(a.Muted || a.Volume <= 0)"},
 	} {
-		src, err := os.ReadFile(c.file)
-		if err != nil {
-			t.Fatalf("读 %s 失败：%v", c.file, err)
-		}
+		src := []byte(viewSource(t, c.file))
 		if !bytes.Contains(src, []byte(c.want)) {
 			t.Errorf("%s 没接上 %q", c.file, c.want)
 		}

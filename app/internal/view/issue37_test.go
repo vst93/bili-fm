@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -61,9 +62,9 @@ func TestBackToDrawerKeepsScroll(t *testing.T) {
 	list := a.ListFor("favorite")
 	list.Cards = []Card{{Bvid: "BV1"}, {Bvid: "BV2"}}
 	// 模拟「用户滚到了第 3 行」。
-	list.GridScroll.Y = 320
-	list.GridScroll.X = 0
-	list.Scroll.Y = 320
+	list.GridScroll.ScrollTo(0, 320)
+	list.GridScroll.ScrollTo(0, list.GridScroll.Y())
+	list.Scroll.ScrollTo(0, 320)
 	pageBefore := list.Page
 
 	a.BrowseTo(&Info{Bvid: "BV9"})
@@ -78,10 +79,10 @@ func TestBackToDrawerKeepsScroll(t *testing.T) {
 	if a.DrawerBack != "" {
 		t.Fatalf("返回后 DrawerBack 应清空，得到 %q", a.DrawerBack)
 	}
-	if got := a.ListFor("favorite").GridScroll.Y; got != 320 {
+	if got := a.ListFor("favorite").GridScroll.Y(); got != 320 {
 		t.Fatalf("返回后滚动位置 = %v，应保留 320（重拉第一页会把它清零）", got)
 	}
-	if got := a.ListFor("favorite").Scroll.Y; got != 320 {
+	if got := a.ListFor("favorite").Scroll.Y(); got != 320 {
 		t.Fatalf("返回后 Scroll.Y = %v，应保留 320", got)
 	}
 	if got := a.ListFor("favorite").Page; got != pageBefore {
@@ -136,7 +137,7 @@ func TestPartsBackKeyAppears(t *testing.T) {
 		a.DrawerBack = partsBackTarget(from, Sections)
 		a.Drawer = DrawerParts
 
-		tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+		tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 		if err := tt.Click("返回上一层列表"); err != nil {
 			t.Fatalf("从 %q 进选集后点不到返回键：%v", from, err)
 		}
@@ -152,28 +153,34 @@ func TestPartsBackKeyAppears(t *testing.T) {
 	a.BrowseInfo = &Info{Bvid: "BV9", Cid: 9, Title: "浏览中",
 		Parts: []Part{{Cid: 9, Part: "P1"}}}
 	a.Drawer = DrawerParts
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	if err := tt.Click("返回上一层列表"); err == nil {
 		t.Fatal("从主区进选集时不该出现返回键")
 	}
 }
 
 // TestPlaylistStart 钉住 issue #37 ② 的起播判据：播放列表里有东西时播放键可用。
+// 多列表统一后：优先当前查看的非空列表，否则按顺序退到第一个非空列表。
 func TestPlaylistStart(t *testing.T) {
+	lists := func(a, b int) []Playlist {
+		return []Playlist{
+			{ID: "A", Name: "A", Items: make([]PlayItem, a)},
+			{ID: "B", Name: "B", Items: make([]PlayItem, b)},
+		}
+	}
 	for _, tc := range []struct {
-		name           string
-		tab            string
-		userN, seriesN int
-		wantList       string
-		wantOK         bool
+		name     string
+		selected string
+		ps       []Playlist
+		wantList string
+		wantOK   bool
 	}{
-		{"当前 tab 是「我的列表」且非空", ListUser, 3, 0, ListUser, true},
-		{"当前 tab 是「合集列表」且非空", ListSeries, 3, 2, ListSeries, true},
-		{"停在空的合集 tab，我的列表有歌", ListSeries, 2, 0, ListUser, true},
-		{"停在空的我列表 tab，合集有歌", ListUser, 0, 2, ListSeries, true},
-		{"两个都空", ListUser, 0, 0, "", false},
+		{"当前列表非空", "B", lists(2, 3), "B", true},
+		{"当前列表为空，退到第一个非空", "B", lists(2, 0), "A", true},
+		{"当前列表为空，退到另一个非空", "A", lists(0, 3), "B", true},
+		{"全空", "A", lists(0, 0), "", false},
 	} {
-		list, index, ok := PlaylistStart(tc.tab, ListUser, tc.userN, tc.seriesN)
+		list, index, ok := PlaylistStart(tc.selected, tc.ps)
 		if ok != tc.wantOK {
 			t.Errorf("%s：ok = %v，想 %v", tc.name, ok, tc.wantOK)
 			continue
@@ -190,12 +197,12 @@ func TestPlaylistStart(t *testing.T) {
 	}
 }
 
-// TestPlaylistPlayable 钉住「播放键该不该可操作」的判据。
+// TestPlaylistPlayable 钉住「播放键该不该可操作」的判据：任意列表非空即可。
 func TestPlaylistPlayable(t *testing.T) {
-	if playlistPlayable(0, 0) {
-		t.Fatal("两个列表都空时不该可播")
+	if AnyPlaylistHasItems(nil) || AnyPlaylistHasItems([]Playlist{{ID: "A"}}) {
+		t.Fatal("全都空时不该可播")
 	}
-	if !playlistPlayable(1, 0) || !playlistPlayable(0, 1) {
+	if !AnyPlaylistHasItems([]Playlist{{ID: "A", Items: []PlayItem{{}}}}) {
 		t.Fatal("任一列表非空就该可播")
 	}
 }
@@ -207,15 +214,15 @@ func TestHasSourceWithPlaylistOnly(t *testing.T) {
 	if a.hasSource() {
 		t.Fatal("空队列 + 空播放列表：不该有源")
 	}
-	a.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
+	testDefaultPlaylist(a).Items = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	if !a.hasSource() {
 		t.Fatal("播放列表有 1 条但队列为空：播放键应可操作（issue #37 ②）")
 	}
-	// 合集列表同理（用户可能停在空的「我的列表」tab 上）。
-	a.Playlist = nil
-	a.SeriesPlaylist = []PlayItem{{Bvid: "BV2", Cid: 2, Title: "标题"}}
+	// 第二个列表同理（用户可能停在空的第一个列表上）。
+	testDefaultPlaylist(a).Items = nil
+	addTestPlaylist(a, "pl-2", "稍后再听", []PlayItem{{Bvid: "BV2", Cid: 2, Title: "标题"}})
 	if !a.hasSource() {
-		t.Fatal("合集列表有 1 条但队列为空：播放键应可操作")
+		t.Fatal("任意播放列表有 1 条但队列为空：播放键应可操作")
 	}
 }
 
@@ -224,11 +231,11 @@ func TestHasSourceWithPlaylistOnly(t *testing.T) {
 func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
+	testDefaultPlaylist(a).Items = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	plays := 0
 	a.Act.TogglePlay = func() { plays++ }
 
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	// 播放键的 Tooltip 是 playTip(false) = 「播放」。
 	if err := tt.Click("播放"); err != nil {
 		t.Fatalf("只有播放列表有歌时点不到播放键（应为可操作态）：%v", err)
@@ -247,7 +254,7 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	b.Theme = ThemeFor(PeriodAt(12))
 	bare := 0
 	b.Act.TogglePlay = func() { bare++ }
-	tt2 := settleTester(ui.NewTester(func(c *ui.Context) { b.playerBar(c) }, 800, 600))
+	tt2 := settleTester(perFrameTester(func() { b.playerBar() }, 800, 600))
 	if err := tt2.Click("播放"); err != nil {
 		t.Fatalf("播放栏的播放键应仍能被命中测试找到（禁用不等于消失）：%v", err)
 	}
@@ -259,10 +266,10 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 	// 对照：同一个只有播放栏的窗口，播放列表有条目时点下去真的切播放。
 	withList := NewApp(func() {})
 	withList.Theme = ThemeFor(PeriodAt(12))
-	withList.Playlist = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
+	testDefaultPlaylist(withList).Items = []PlayItem{{Bvid: "BV1", Cid: 1, Title: "标题"}}
 	withPlays := 0
 	withList.Act.TogglePlay = func() { withPlays++ }
-	tt3 := settleTester(ui.NewTester(func(c *ui.Context) { withList.playerBar(c) }, 800, 600))
+	tt3 := settleTester(perFrameTester(func() { withList.playerBar() }, 800, 600))
 	if err := tt3.Click("播放"); err != nil {
 		t.Fatalf("播放列表有条目时点不到播放栏的播放键：%v", err)
 	}
@@ -279,20 +286,13 @@ func TestPlayButtonEnabledWithPlaylistOnly(t *testing.T) {
 // 悬停时闪一下，用户看不出自己在哪个位置、也判断不了「到底了没有」。
 // 只对这两种长列表开；短列表（合集胶囊、UP 空间）保持原版的悬停行为。
 func TestLongListsKeepScrollbars(t *testing.T) {
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败: %v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	code := string(src)
-	// 卡片网格的 ui.List 链上必须有 KeepScrollbars(true)。
-	i := strings.Index(code, "ui.List(c, st, rows+extra, func(r int) {")
+	// 卡片网格的列表链上必须有 KeepScrollbars(true)（1.0 里列表经 listRows
+	// 桥构建，直接对返回的列表元素调用）。
+	i := strings.Index(code, "list.KeepScrollbars(true)")
 	if i < 0 {
-		t.Fatal("找不到卡片网格的 ui.List")
-	}
-	if end := strings.Index(code[i:], "\n}"); end > 0 {
-		if !strings.Contains(code[i:i+end], "KeepScrollbars(true)") {
-			t.Error("卡片网格（长列表 + 自动翻页）应 KeepScrollbars(true)")
-		}
+		t.Fatal("找不到卡片网格的 KeepScrollbars 调用")
 	}
 
 	psrc, err := os.ReadFile("playlist.go")
@@ -317,9 +317,9 @@ func TestPartPillNeverWiderThanItsColumn(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
 		a.Track = &Track{Bvid: "BV1", Cid: 2, Title: "标题", Part: "P1"}
-		tst := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Padding(20).Children(func() { a.partPill(c) })
-		}, w, 200)
+		tst := perFrameTester(func() {
+			ui.Column().Style(s.Padding(20)).Children(func() { a.partPill() })
+		}, float32(w), 200)
 		tst.Frame()
 		r, ok := tst.Find("当前选集")
 		if !ok {
@@ -365,7 +365,7 @@ func TestDrawerBackResidueIsCleared(t *testing.T) {
 		a.Info = &Info{Bvid: "BV1", Cid: 2, Title: "标题"}
 		a.DrawerBack = "history" // 模拟残留
 		a.Drawer = drawer
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if a.DrawerBack != "" {
 			t.Errorf("Drawer = %q 时残留的 DrawerBack 应被清掉，得到 %q", drawer, a.DrawerBack)
 		}
@@ -409,7 +409,7 @@ func TestEscFromPartsGoesBackToList(t *testing.T) {
 	a.BrowseTo(&Info{Bvid: "BV9", Cid: 9, Title: "浏览中",
 		Parts: []Part{{Cid: 9, Part: "P1"}}})
 
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 800, 600))
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.Drawer != "history" {

@@ -42,6 +42,7 @@ package view
 
 import (
 	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/danmaku"
@@ -56,61 +57,92 @@ const videoSettingsBlockH float32 = videoTimeLineH + videoStep + videoChoiceH
 // 面板宽度在窗口内夹取：320 宽的小窗口里是 300，位置由框架按 anchor 摆平
 // （放不下时左右挪进窗口，不裁切）。高度按 videoSettingsMaxH 封顶，超出
 // 的内容交给内部的 ui.Scroll。
-func (v *VideoChrome) settingsPanel(c *ui.Context, t Theme, anchor ui.Element) {
+func (v *VideoChrome) settingsPanel(t Theme, anchor ui.Element) {
+	c := ui.Current()
 	if !v.showSettings || !anchor.Valid() {
 		return
 	}
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	panelW := minF(videoPanelW, maxFloat32(w-2*videoPanelEdge, 200))
-	ui.PopoverBase(c, anchor, &v.showSettings, func(panel ui.Element) {
-		panel.Width(panelW).MaxHeight(videoSettingsMaxH(h)).
-			Margin(videoPanelGap, 0, 0, 0).
-			Padding(videoPanelPadY, videoPanelPadX).
-			Radius(videoPanelRadius).Gap(videoPanelGap).
+	vsb := app10().boolBridge("video-settings", &v.showSettings)
+	ui.PopoverBase(anchor, vsb.sync(&v.showSettings), func(panel ui.Element) {
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		panel.Style(style.Width(panelW), style.MaxHeight(videoSettingsMaxH(h)), style.Margin(videoPanelGap, 0, 0, 0), style.Padding(videoPanelPadY, videoPanelPadX), style.Radius(videoPanelRadius), style.Gap(videoPanelGap)).
 			// 材质与主窗设置下拉 / 合作 UP 主面板同一块玻璃：只模糊，再自铺
 			// 一层面板底（深色外观是 #18263a .94，浅色是 Theme.Glass），最后
 			// 铺静态洗光。视频画面明暗不可控，所以底比普通弹层更实一档。
-			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).
-			Border(1, t.GlassBorder).
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				paintGlassPanelFill(p, r, videoPanelRadius, t.surface(t.Glass, "#18263a", 0.94))
-				paintBakedSheen(p, r, videoPanelRadius, t.glassSheen())
-			}).
-			InsetShadow(0, 1, 1, 0, t.Highlight).
-			InsetShadow(0, -1, 1, 0, ui.Hex("#0f172a").Alpha(0.06)).
-			Shadow(0, 18, 44, 0, ui.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.42, 0.10)))
+			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).Style(style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.06), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 44, Spread: 0, Color: style.Hex("#0f172a").Alpha(pick[float32](t.Dark, 0.42, 0.10))})).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintGlassPanelFill(p, r, videoPanelRadius, t.surface(t.Glass, "#18263a", 0.94))
+			paintBakedSheen(p, r, videoPanelRadius, t.glassSheen())
+		})
+		panel.OnScroll(func(ev ui.ScrollEvent) bool {
+			if ev.DY != 0 {
+				off := v.settingsOff + ev.DY
+				vh := v.settingsViewH
+				if vh <= 0 {
+					vh = videoSettingsScrollH(h)
+				}
+				if max := v.settingsContentH - vh; off > max {
+					off = max
+				}
+				if off < 0 {
+					off = 0
+				}
+				v.settingsOff = off
+			}
+			return true
+		})
 		panel.Children(func() {
 			// 固定头部：标题 + 关闭键。滚动区在它下面，滚不到它。
-			ui.Row(c).FillWidth().Height(videoSettingsHeadH).AlignItems(ui.Center).Gap(videoGap).
+			ui.Row().Style(style.Width(style.Fill), style.Height(videoSettingsHeadH), style.Align(style.Center), style.Gap(videoGap)).
 				Children(func() {
-					ui.Text(c, "视频设置").FontSize(videoFontTitle).FontWeight(videoTitleWeight).
-						TextColor(t.Ink).Grow(1).SingleLine().Ellipsis("…")
-					b := videoKeyTitle(c, t, "video-settings-close", "关闭设置", "关闭设置",
+					// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("视频设置").Style(style.FontSize(videoFontTitle), style.FontWeight(style.Weight(videoTitleWeight)), style.TextColor(t.Ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
+					b := videoKeyTitle(t, "video-settings-close", "关闭设置", "关闭设置",
 						iconClose, false)
-					if b.Clicked() {
+					// TODO(mygo 1.0): this handler changes v.showSettings, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					b.OnClick(func() {
 						v.showSettings = false
-					}
+					})
 				})
 			// 头部与内容之间一条 1px 低对比 hairline（与两条栏同一档）。
-			ui.Box(c).FillWidth().Height(1).Shrink(0).Background(videoHairline(t))
-			ui.Scroll(c).FillWidth().MaxHeight(videoSettingsScrollH(h)).Children(func() {
-				v.settingsBody(c, t)
+			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(videoHairline(t)))
+			// TODO(mygo 1.0): .MaxHeight(videoSettingsScrollH(h)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// 内滚由 app 自己做（同主窗设置菜单）：1.0 的滚轮 glide 在帧首
+			// 对上一帧的容器滚动，重建后的容器还没布局、滚动被钳成 0。
+			ui.Box().Style(style.Width(style.Fill), style.MaxHeight(videoSettingsScrollH(h)), style.Overflow(style.Clip)).Draw(func(p *ui.Painter, r ui.Rect) {
+				v.settingsViewH = r.H
+			}).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Y(-v.settingsOff)).Draw(func(p *ui.Painter, r ui.Rect) {
+					v.settingsContentH = r.H
+				}).Children(func() {
+					v.settingsBody(t)
+				})
 			})
 		})
 	})
 }
 
 // settingsBody 是面板的滚动内容。
-func (v *VideoChrome) settingsBody(c *ui.Context, t Theme) {
+func (v *VideoChrome) settingsBody(t Theme) {
 	set := v.settings()
-	ui.Column(c).FillWidth().Children(func() {
+	ui.Column().Style(style.Width(style.Fill)).Children(func() {
 		// ---------------------------------------------------------- 弹幕
-		videoSettingsGroup(c, t, "弹幕", true)
-		videoSettingsToggle(c, t, "video-settings-danmaku", "弹幕总开关",
+		videoSettingsGroup(t, "弹幕", true)
+		videoSettingsToggle(t, "video-settings-danmaku", "弹幕总开关",
 			pick(v.Danmaku, "弹幕 · 已开", "弹幕 · 已关"), v.Danmaku, v.toggleDanmaku)
 
 		s := v.DanmakuSettings
-		settingsChoices(c, t, "video-opacity", "不透明度", []settingsChoice{
+		settingsChoices(t, "video-opacity", "不透明度", []settingsChoice{
 			{Key: "opacity-30", Label: "30%", On: abs(s.Opacity-0.3) < 0.01,
 				Pick: func() { s.Opacity = 0.3; v.applyDanmakuSettings(s) }},
 			{Key: "opacity-50", Label: "50%", On: abs(s.Opacity-0.5) < 0.01,
@@ -120,7 +152,7 @@ func (v *VideoChrome) settingsBody(c *ui.Context, t Theme) {
 			{Key: "opacity-100", Label: "100%", On: abs(s.Opacity-1) < 0.01,
 				Pick: func() { s.Opacity = 1; v.applyDanmakuSettings(s) }},
 		})
-		settingsChoices(c, t, "video-size", "字号", []settingsChoice{
+		settingsChoices(t, "video-size", "字号", []settingsChoice{
 			{Key: "size-small", Label: "小", On: s.Size == 0,
 				Pick: func() { s.Size = 0; v.applyDanmakuSettings(s) }},
 			{Key: "size-medium", Label: "中", On: s.Size == 1,
@@ -128,13 +160,13 @@ func (v *VideoChrome) settingsBody(c *ui.Context, t Theme) {
 			{Key: "size-large", Label: "大", On: s.Size == 2,
 				Pick: func() { s.Size = 2; v.applyDanmakuSettings(s) }},
 		})
-		settingsChoices(c, t, "video-area", "显示区域", []settingsChoice{
+		settingsChoices(t, "video-area", "显示区域", []settingsChoice{
 			{Key: "area-full", Label: "铺满整屏", On: s.Area > 0.75,
 				Pick: func() { s.Area = 1; v.applyDanmakuSettings(s) }},
 			{Key: "area-half", Label: "上方 1/2", On: s.Area <= 0.75,
 				Pick: func() { s.Area = 0.5; v.applyDanmakuSettings(s) }},
 		})
-		settingsChoices(c, t, "video-max", "同屏上限", []settingsChoice{
+		settingsChoices(t, "video-max", "同屏上限", []settingsChoice{
 			{Key: "max-30", Label: "30", On: s.Max == danmaku.MaxOnScreen(0),
 				Pick: func() { s.Max = danmaku.MaxOnScreen(0); v.applyDanmakuSettings(s) }},
 			{Key: "max-60", Label: "60", On: s.Max == danmaku.MaxOnScreen(1),
@@ -142,12 +174,18 @@ func (v *VideoChrome) settingsBody(c *ui.Context, t Theme) {
 			{Key: "max-100", Label: "100", On: s.Max == danmaku.MaxOnScreen(2),
 				Pick: func() { s.Max = danmaku.MaxOnScreen(2); v.applyDanmakuSettings(s) }},
 		})
-		videoSettingsNote(c, t, "同屏上限也是性能护栏：超出后新弹幕丢弃，不重排已有弹幕。")
+		videoSettingsNote(t, "同屏上限也是性能护栏：超出后新弹幕丢弃，不重排已有弹幕。")
 
 		// ---------------------------------------------------------- 播放
+		// 清晰度：可选档位由主窗按 playurl 实际返回的轨道下发（见
+		// videoquality.go）；换源、失败回退与落盘都在主窗。
+		videoSettingsGroup(t, "播放", false)
+		if len(v.Qualities) > 0 {
+			videoSettingsQualities(t, v)
+			videoSettingsNote(t, "清晰度以 B 站按账号权限下发的轨道为准（未登录 / 非大会员的档位不会列出）；切换后从当前位置继续播放。")
+		}
 		// 这两项是**共享设置**：与主窗播放栏同一个 PlayerSettings 指针，
 		// 任一侧改动另一侧立刻看见（主窗的监听负责落盘与音频引擎）。
-		videoSettingsGroup(c, t, "播放", false)
 		speeds := make([]settingsChoice, 0, len(speedOptions))
 		for _, opt := range speedOptions {
 			opt := opt
@@ -157,16 +195,16 @@ func (v *VideoChrome) settingsBody(c *ui.Context, t Theme) {
 				Pick: func() { set.SetSpeed(opt) },
 			})
 		}
-		settingsChoices(c, t, "video-speed", "倍速", speeds)
-		videoSettingsToggle(c, t, "video-settings-sponsor", "广告跳过", sponsorTip(),
+		settingsChoices(t, "video-speed", "倍速", speeds)
+		videoSettingsToggle(t, "video-settings-sponsor", "广告跳过", sponsorTip(),
 			set.Sponsor, func() { set.SetSponsor(!set.Sponsor) })
 
 		// ------------------------------------------------------ 播放引擎
-		videoSettingsGroup(c, t, "播放引擎", false)
-		videoSettingsToggle(c, t, "video-settings-native", "原生视频播放",
+		videoSettingsGroup(t, "播放引擎", false)
+		videoSettingsToggle(t, "video-settings-native", "原生视频播放",
 			pick(v.NativeVideo, "原生视频播放 · 开（WebView 兜底仍在）", "原生视频播放 · 关（走 WebView）"),
 			v.NativeVideo, v.toggleNativeVideo)
-		videoSettingsNote(c, t,
+		videoSettingsNote(t,
 			"本机不支持原生解码（缺媒体框架 / 格式不支持）时，起播会先询问你是否改用 WebView 播放，不会自己切。")
 	})
 }
@@ -174,42 +212,33 @@ func (v *VideoChrome) settingsBody(c *ui.Context, t Theme) {
 // videoSettingsGroup 是一组的分隔线 + 分组标题。第一组不打线（面板头部
 // 下面已经有一条 hairline），其余每组前面一条 1px 低对比线 —— 分组之间靠
 // 线，不靠留白。
-func videoSettingsGroup(c *ui.Context, t Theme, label string, first bool) {
+func videoSettingsGroup(t Theme, label string, first bool) {
 	if !first {
-		ui.Box(c).FillWidth().Height(1).Shrink(0).
-			Margin(videoPanelGap, 0, videoPanelGap, 0).
-			Background(videoHairline(t))
+		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Margin(videoPanelGap, 0, videoPanelGap, 0), style.Background(videoHairline(t)))
 	}
-	ui.Text(c, label).FontSize(videoFontMeta).FontWeight(videoTitleWeight).
-		TextColor(t.text(settingsItemInk.Alpha(0.62))).
-		Margin(0, 0, videoStep, 0)
+	// TODO(mygo 1.0): .TextColor(t.text(settingsItemInk.Alpha(0.62))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(label).Style(style.FontSize(videoFontMeta), style.FontWeight(style.Weight(videoTitleWeight)), style.TextColor(t.text(settingsItemInk.Alpha(0.62))), style.Margin(0, 0, videoStep, 0))
 }
 
 // videoSettingsToggle 是一行开关：左侧标签，右侧与主窗设置菜单同一个轨道
 // （incognitoTrack，开启转青）。整行可点，点完整行翻转，面板不收起。
 //
 // 行高统一 videoSettingsRowH（36），开关收在行尾（右缘与面板内容右缘对齐）。
-func videoSettingsToggle(c *ui.Context, t Theme, key, label, tip string, on bool, toggle func()) {
-	row := ui.ButtonBase(c.Key(key)).FillWidth().Height(videoSettingsRowH).
-		Padding(0).Justify(ui.Start).Radius(videoKeyRadius).
+func videoSettingsToggle(t Theme, key, label, tip string, on bool, toggle func()) {
+	row := ui.ButtonBase().Key(key).Style(style.Width(style.Fill), style.Height(videoSettingsRowH), style.Padding(0), style.Justify(style.Start), style.Radius(videoKeyRadius)).
 		Label("视频设置：" + label).Tooltip(tip).
 		Role(ui.RoleSwitch).Checked(on)
-	switch {
-	case row.Pressed():
-		row.Background(t.Ink.Alpha(0.08))
-	case row.Hovered():
-		row.Background(t.Ink.Alpha(0.04))
-	}
+	row.Style(style.Hover(style.Background(t.Ink.Alpha(0.04))), style.Pressed(style.Background(t.Ink.Alpha(0.08))))
 	row.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(videoGap).Children(func() {
-			ui.Text(c, label).FontSize(videoFontBody).TextColor(t.text(settingsItemInk)).
-				Grow(1).SingleLine().Ellipsis("…")
-			incognitoTrack(c, on)
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(videoGap)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.text(settingsItemInk)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(style.FontSize(videoFontBody), style.TextColor(t.text(settingsItemInk)), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
+			incognitoTrack(on)
 		})
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		toggle()
-	}
+	})
 }
 
 // settingsChoice 是档位行里的一颗按钮。
@@ -226,45 +255,45 @@ type settingsChoice struct {
 //
 // 按钮等分整行宽度（Grow(1).Basis(0)），所以最后一颗的右缘正好落在面板内容
 // 右缘：与开关行的轨道右缘对齐（「开关与选择器在行尾对齐」）。
-func settingsChoices(c *ui.Context, t Theme, key, title string, choices []settingsChoice) {
+func settingsChoices(t Theme, key, title string, choices []settingsChoice) {
 	ink := t.text(settingsItemInk)
-	ui.Column(c).FillWidth().Height(videoSettingsBlockH).Gap(videoStep).Children(func() {
-		ui.Text(c, title).FontSize(videoFontMeta).TextColor(t.text(settingsItemInk.Alpha(0.78))).
-			Height(videoTimeLineH)
-		ui.Row(c).FillWidth().Grow(1).Gap(videoStep).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(videoSettingsBlockH), style.Gap(videoStep)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(t.text(settingsItemInk.Alpha(0.78))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(title).Style(style.FontSize(videoFontMeta), style.TextColor(t.text(settingsItemInk.Alpha(0.78))), style.Height(videoTimeLineH))
+		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.Gap(videoStep)).Children(func() {
 			for _, ch := range choices {
-				ch := ch
-				b := ui.ButtonBase(c.Key(key + "-" + ch.Key)).
-					Grow(1).Basis(0).Height(videoChoiceH).Radius(videoKeyRadius).Center().
-					Label("视频设置：" + title + " " + ch.Label).
-					Tooltip(title + "：" + ch.Label).
-					Role(ui.RoleToggleButton).Checked(ch.On)
-				switch {
-				case ch.On && b.Hovered():
-					b.Background(t.Blue.Alpha(0.22))
-				case ch.On:
-					b.Background(t.Blue.Alpha(0.14))
-				case b.Pressed():
-					b.Background(t.Ink.Alpha(0.10))
-				case b.Hovered():
-					b.Background(t.Ink.Alpha(0.06))
-				}
-				b.Children(func() {
-					ui.Text(c, ch.Label).FontSize(videoFontMeta).TextColor(pick(ch.On, t.Blue, ink))
-				})
-				if b.Clicked() {
-					ch.Pick()
-				}
+				settingsChoiceButton(t, ink, key, title, ch, "videosettings.go")
 			}
 		})
 	})
 }
 
+// settingsChoiceButton 是一颗档位按钮（单行 settingsChoices 与多行网格
+// settingsChoiceGrid 共用，样式只有这一份）。
+func settingsChoiceButton(t Theme, ink style.Color, key, title string, ch settingsChoice, src string) {
+	b := ui.ButtonBase().Key(key+"-"+ch.Key).
+		Style(style.Grow(1), style.Basis(0), style.Height(videoChoiceH), style.Radius(videoKeyRadius), style.Align(style.Center), style.Justify(style.Center)).
+		Label("视频设置：" + title + " " + ch.Label).
+		Tooltip(title + "：" + ch.Label).
+		Role(ui.RoleToggleButton).Checked(ch.On)
+	if ch.On {
+		b.Style(style.Background(t.Blue.Alpha(0.14)), style.Hover(style.Background(t.Blue.Alpha(0.22))))
+	} else {
+		b.Style(style.Hover(style.Background(t.Ink.Alpha(0.06))), style.Pressed(style.Background(t.Ink.Alpha(0.10))))
+	}
+	b.Children(func() {
+		// TODO(mygo 1.0): .TextColor(pick(ch.On, t.Blue, ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(ch.Label).Style(style.FontSize(videoFontMeta), style.TextColor(pick(ch.On, t.Blue, ink)))
+	})
+	b.OnClick(func() {
+		ch.Pick()
+	})
+}
+
 // videoSettingsNote 是面板里的一行小字说明（次要信息 11）。
-func videoSettingsNote(c *ui.Context, t Theme, text string) {
-	ui.Text(c, text).FontSize(videoFontMeta).MaxLines(3).
-		TextColor(t.text(settingsItemInk.Alpha(0.60))).
-		Margin(videoStep, 0, videoStep, 0)
+func videoSettingsNote(t Theme, text string) {
+	// TODO(mygo 1.0): .TextColor(t.text(settingsItemInk.Alpha(0.60))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(text).Style(style.FontSize(videoFontMeta), style.MaxLines(3), style.TextColor(t.text(settingsItemInk.Alpha(0.60))), style.Margin(videoStep, 0, videoStep, 0))
 }
 
 // ---------------------------------------------------------------- 动作

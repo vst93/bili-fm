@@ -28,7 +28,7 @@ func TestStartAudioSourcePrefersDASH(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("dash-aac-lc", &dashCalls),
 		urlSource("combined-mp4", &combinedCalls),
-		func(url string) error { played = append(played, url); return nil },
+		func(url string, _ audioURLRefresh) error { played = append(played, url); return nil },
 		nil)
 	if res.Err != nil || res.URL != "dash-aac-lc" {
 		t.Fatalf("结果 = %+v，想 DASH 地址成功", res)
@@ -48,7 +48,7 @@ func TestStartAudioSourceMissingDASHUsesMP4(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("", &dashCalls),
 		urlSource("combined-mp4", &combinedCalls),
-		func(url string) error { played = append(played, url); return nil },
+		func(url string, _ audioURLRefresh) error { played = append(played, url); return nil },
 		nil)
 	if res.Err != nil || res.URL != "combined-mp4" {
 		t.Fatalf("结果 = %+v，想回退合流成功", res)
@@ -68,7 +68,7 @@ func TestStartAudioSourceFailingDASHFallsBackOnce(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("dash-aac-lc", &dashCalls),
 		urlSource("combined-mp4", &combinedCalls),
-		func(url string) error {
+		func(url string, _ audioURLRefresh) error {
 			played = append(played, url)
 			if url == "dash-aac-lc" {
 				return dashErr
@@ -94,7 +94,7 @@ func TestStartAudioSourceBothFailReturnsLastPlayError(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("dash-aac-lc", &dashCalls),
 		urlSource("combined-mp4", &combinedCalls),
-		func(url string) error {
+		func(url string, _ audioURLRefresh) error {
 			if url == "dash-aac-lc" {
 				return dashErr
 			}
@@ -115,7 +115,7 @@ func TestStartAudioSourceDASHPlayErrorSurvivesEmptyCombined(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("dash-aac-lc", &dashCalls),
 		urlSource("", &combinedCalls),
-		func(string) error { return dashErr },
+		func(string, audioURLRefresh) error { return dashErr },
 		nil)
 	if !errors.Is(res.Err, dashErr) {
 		t.Fatalf("错误 = %v，想保留 DASH 的实际错误而不是编一条空地址错误", res.Err)
@@ -127,7 +127,7 @@ func TestStartAudioSourceNoSourcesIsLocalSentinel(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("", &dashCalls),
 		urlSource("", &combinedCalls),
-		func(string) error {
+		func(string, audioURLRefresh) error {
 			t.Fatal("两条地址都为空时不该调用 Play")
 			return nil
 		},
@@ -145,7 +145,7 @@ func TestStartAudioSourceStaleBeforeLookupMakesNoRequests(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		urlSource("dash-aac-lc", &dashCalls),
 		urlSource("combined-mp4", &combinedCalls),
-		func(string) error { playCalls++; return nil },
+		func(string, audioURLRefresh) error { playCalls++; return nil },
 		func() bool { return true })
 	if !errors.Is(res.Err, media.ErrSuperseded) {
 		t.Fatalf("错误 = %v，想 ErrSuperseded", res.Err)
@@ -166,7 +166,7 @@ func TestStartAudioSourceStaleAfterDASHLookupSkipsPlayAndFallback(t *testing.T) 
 			return bilibili.PlayURLInfo{URL: "dash-aac-lc"}
 		},
 		urlSource("combined-mp4", &combinedCalls),
-		func(string) error { playCalls++; return nil },
+		func(string, audioURLRefresh) error { playCalls++; return nil },
 		func() bool { return looked })
 	if !errors.Is(res.Err, media.ErrSuperseded) {
 		t.Fatalf("错误 = %v，想 ErrSuperseded", res.Err)
@@ -182,7 +182,7 @@ func TestStartAudioSourceStaleAfterDASHPlayFailureSkipsFallback(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		func(int, int) bilibili.PlayURLInfo { return bilibili.PlayURLInfo{URL: "dash-aac-lc"} },
 		urlSource("combined-mp4", &combinedCalls),
-		func(string) error {
+		func(string, audioURLRefresh) error {
 			playCalls++
 			failed = true
 			return errors.New("dash play failed")
@@ -201,7 +201,7 @@ func TestStartAudioSourceSupersededPlayDoesNotFallback(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		func(int, int) bilibili.PlayURLInfo { return bilibili.PlayURLInfo{URL: "dash-aac-lc"} },
 		urlSource("combined-mp4", &combinedCalls),
-		func(string) error {
+		func(string, audioURLRefresh) error {
 			playCalls++
 			return media.ErrSuperseded
 		},
@@ -223,7 +223,7 @@ func TestStartAudioSourceSameURLNotRetried(t *testing.T) {
 			combinedCalls++
 			return bilibili.PlayURLInfo{URL: "same-url"}
 		},
-		func(string) error {
+		func(string, audioURLRefresh) error {
 			playCalls++
 			return sameErr
 		},
@@ -242,12 +242,104 @@ func TestStartAudioSourceStaleAfterSuccessfulPlayIsSuperseded(t *testing.T) {
 	res := startAudioSource(117624373577490, 43646192976,
 		func(int, int) bilibili.PlayURLInfo { return bilibili.PlayURLInfo{URL: "dash-aac-lc"} },
 		urlSource("combined-mp4", &combinedCalls),
-		func(string) error { played = true; return nil },
+		func(string, audioURLRefresh) error { played = true; return nil },
 		func() bool { return played })
 	if !errors.Is(res.Err, media.ErrSuperseded) {
 		t.Fatalf("错误 = %v，想成功 Play 后 stale 也返回 ErrSuperseded", res.Err)
 	}
 	if combinedCalls != 0 {
 		t.Fatalf("成功 Play 后 stale 仍取合流：%d 次", combinedCalls)
+	}
+}
+
+// TestStartAudioSourcePassesRefresh 钉住地址刷新回调接线：播放器拿到的
+// refresh 会用同一条音轨查询重新取地址（而不是复用手里的旧 URL），且查找
+// 前后受 stale 保护——这就是暂停/挂起后签名 URL 过期时原地续读的入口。
+func TestStartAudioSourcePassesRefresh(t *testing.T) {
+	var calls int
+	dash := func(aid, cid int) bilibili.PlayURLInfo {
+		calls++
+		if calls == 1 {
+			return bilibili.PlayURLInfo{URL: "old-dash"}
+		}
+		return bilibili.PlayURLInfo{URL: "new-dash"}
+	}
+	combined := func(int, int) bilibili.PlayURLInfo { return bilibili.PlayURLInfo{URL: "combined"} }
+	var got audioURLRefresh
+	res := startAudioSource(117624373577490, 43646192976,
+		dash, combined,
+		func(url string, refresh audioURLRefresh) error {
+			if url != "old-dash" {
+				t.Errorf("首次播放地址 = %q，想 old-dash", url)
+			}
+			got = refresh
+			return nil
+		}, nil)
+	if res.Err != nil || res.URL != "old-dash" {
+		t.Fatalf("起播结果 = %+v", res)
+	}
+	if got == nil {
+		t.Fatal("Play 没有拿到地址刷新回调")
+	}
+	next, err := got()
+	if err != nil || next != "new-dash" {
+		t.Fatalf("刷新结果 = %q, %v；想 new-dash", next, err)
+	}
+	if calls != 2 {
+		t.Fatalf("刷新应重新查 DASH 地址（总 2 次），实际 %d", calls)
+	}
+
+	// 刷新时已 stale：不能让旧曲目的刷新再发请求。
+	stale := false
+	res = startAudioSource(117624373577490, 43646192976,
+		func(int, int) bilibili.PlayURLInfo { return bilibili.PlayURLInfo{URL: "old"} },
+		func(int, int) bilibili.PlayURLInfo { return bilibili.PlayURLInfo{} },
+		func(_ string, refresh audioURLRefresh) error {
+			got = refresh
+			stale = true
+			return nil
+		}, func() bool { return stale })
+	// 这次 res 因 Play 后 stale 变成 ErrSuperseded；刷新回调应拒绝调用。
+	if got == nil {
+		t.Fatal("第二次起播没有拿到刷新回调")
+	}
+	if !errors.Is(res.Err, media.ErrSuperseded) {
+		t.Errorf("Play 后 stale 应返回 ErrSuperseded，得到 %v", res.Err)
+	}
+	if _, err := got(); !errors.Is(err, media.ErrSuperseded) {
+		t.Errorf("stale 后刷新应返回 ErrSuperseded，得到 %v", err)
+	}
+}
+
+// TestStartAudioSourceCombinedRefresh 同样钉住回退合流地址后的刷新来源：
+// 合流 URL 过期时不能误去刷 DASH（当前播放的是合流流）。
+func TestStartAudioSourceCombinedRefresh(t *testing.T) {
+	dashCalls, combinedCalls := 0, 0
+	var got audioURLRefresh
+	res := startAudioSource(1, 2,
+		func(int, int) bilibili.PlayURLInfo { dashCalls++; return bilibili.PlayURLInfo{} },
+		func(int, int) bilibili.PlayURLInfo {
+			combinedCalls++
+			if combinedCalls == 1 {
+				return bilibili.PlayURLInfo{URL: "old-combined"}
+			}
+			return bilibili.PlayURLInfo{URL: "new-combined"}
+		},
+		func(url string, refresh audioURLRefresh) error {
+			if url != "old-combined" {
+				t.Errorf("值得播 = %q", url)
+			}
+			got = refresh
+			return nil
+		}, nil)
+	if res.Err != nil {
+		t.Fatal(res.Err)
+	}
+	next, err := got()
+	if err != nil || next != "new-combined" {
+		t.Fatalf("合流刷新 = %q, %v", next, err)
+	}
+	if dashCalls != 1 || combinedCalls != 2 {
+		t.Fatalf("刷新来源不对：dash=%d combined=%d，想 1/2（只重查合流）", dashCalls, combinedCalls)
 	}
 }

@@ -24,7 +24,7 @@ func TestIconComponentSizes(t *testing.T) {
 	// 内容操作行只在「有曲目」时存在：真空态（Info 与 Track 都为空）现在
 	// 不画这一排占位按钮（见 videoInfo / emptyInfo）。
 	a.Track = &Track{Bvid: "BV1", Title: "标题"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 
 	// 内容操作行（.video-content-actions）：34×34。
 	for _, label := range []string{"浏览器打开", "视频播放", "弹幕、评论、章节与字幕", "点赞", "投币(2个)", "取消收藏"} {
@@ -59,29 +59,30 @@ func TestIconComponentSizes(t *testing.T) {
 }
 
 // TestPlayerBarButtonSizes 单独渲染播放栏（避免与主区的「播放/暂停」圆盘重名），
-// 钉住播放键 42×42、其余工具键 32×32（原版 #player 的 grid 列）。
+// 钉住播放键 42×42、下一集 32×32、设置键（音量等）统一 34×32（2026-12-23 起
+// 与倍速 / 均衡 / 恰饭同宽）。
 func TestPlayerBarButtonSizes(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Cid: 1, Title: "t"}
-	tst := ui.NewTester(func(c *ui.Context) { a.playerBar(c) }, 800, 200)
+	tst := perFrameTester(func() { a.playerBar() }, 800, 200)
 
 	cases := []struct {
 		label string
-		want  float32
+		w, h  float32
 	}{
-		{"播放", 42},
-		{"下一个视频", 32},
-		{"音量", 32},
+		{"播放", 42, 42},
+		{"下一个视频", 32, 32},
+		{"音量", 34, 32},
 	}
 	for _, c := range cases {
 		r, ok := tst.Find(c.label)
 		if !ok {
 			t.Fatalf("播放栏找不到 %q", c.label)
 		}
-		if r.W != c.want || r.H != c.want {
+		if r.W != c.w || r.H != c.h {
 			t.Errorf("播放栏 %q = %.0f×%.0f, want %.0f×%.0f",
-				c.label, r.W, r.H, c.want, c.want)
+				c.label, r.W, r.H, c.w, c.h)
 		}
 	}
 }

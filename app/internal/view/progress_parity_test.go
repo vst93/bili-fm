@@ -53,8 +53,8 @@ func TestProgressUsesThumbScaleAnimationAndDisabledOpacity(t *testing.T) {
 	progressEnd := strings.Index(src[progressStart:], "\nfunc ")
 	progressBody := src[progressStart : progressStart+progressEnd]
 
-	if !strings.Contains(progressBody, "AnimateTo") {
-		t.Error("progress 函数中缺少 AnimateTo 调用（滑块 scale 过渡）")
+	if !strings.Contains(progressBody, "elPoseAnim") {
+		t.Error("progress 函数中缺少 elPoseAnim 调用（滑块 scale 过渡）")
 	}
 	if !strings.Contains(progressBody, "thumbScale") {
 		t.Error("progress 函数中缺少 thumbScale 动画状态更新")
@@ -63,11 +63,7 @@ func TestProgressUsesThumbScaleAnimationAndDisabledOpacity(t *testing.T) {
 		t.Error("progress 函数中缺少禁用态 opacity 设置")
 	}
 
-	miniBodySrc, err := os.ReadFile("playerbar.go")
-	if err != nil {
-		t.Fatalf("读取 playerbar.go 失败: %v", err)
-	}
-	src = string(miniBodySrc)
+	src = viewSource(t, "playerbar.go")
 	miniStart := strings.Index(src, "func (a *App) miniProgress(")
 	if miniStart < 0 {
 		t.Fatal("找不到 miniProgress 函数")
@@ -75,8 +71,8 @@ func TestProgressUsesThumbScaleAnimationAndDisabledOpacity(t *testing.T) {
 	miniEnd := strings.Index(src[miniStart:], "\nfunc ")
 	miniBody := src[miniStart : miniStart+miniEnd]
 
-	if !strings.Contains(miniBody, "AnimateTo") {
-		t.Error("miniProgress 函数中缺少 AnimateTo 调用（滑块 scale 过渡）")
+	if !strings.Contains(miniBody, "elPoseAnim") {
+		t.Error("miniProgress 函数中缺少 elPoseAnim 调用（滑块 scale 过渡）")
 	}
 	if !strings.Contains(miniBody, "thumbScale") {
 		t.Error("miniProgress 函数中缺少 thumbScale 动画状态更新")
@@ -101,11 +97,7 @@ func TestRangePaintHasThumbScaleField(t *testing.T) {
 }
 
 func TestTimelinePassesThumbScale(t *testing.T) {
-	body, err := os.ReadFile("playerbar.go")
-	if err != nil {
-		t.Fatalf("读取 playerbar.go 失败: %v", err)
-	}
-	src := string(body)
+	src := viewSource(t, "playerbar.go")
 	idx := strings.Index(src, "func paintTimeline(")
 	if idx < 0 {
 		t.Fatal("找不到 paintTimeline 函数")

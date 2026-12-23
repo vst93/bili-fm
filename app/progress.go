@@ -239,7 +239,7 @@ func (c *controller) flushProgress(pos float64) {
 // finishProgress 在一条视频**自然播完**时补一次「已看完」上报。
 //
 // 原版 <audio> 的 onEnded 会调 `reportCloudProgress(-1, true)`
-//（main:src/components/player.tsx:1171）：B 站用 progress = -1 表示已看完，
+// （main:src/components/player.tsx:1171）：B 站用 progress = -1 表示已看完，
 // 只有发了这一笔，服务端的观看记录才会把这集标成「看完」而不是「停在最后
 // 几秒」。原生版此前只在**视频弹窗**那条路径上报 -1，主窗音频引擎播完只走
 // handleEnded 续播下一集 —— 于是每条视频都停在最后一点，历史记录里全是

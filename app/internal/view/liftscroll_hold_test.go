@@ -120,19 +120,18 @@ type passRec struct {
 	lift int64
 }
 
-// feedTester 起一个无头窗口跑真实 App.Shell，并逐 pass 记录锁定状态与
-// lift 重建次数（渲染 pass 与构建 pass 在本视图里一一对应）。
-func feedTester(t *testing.T, a *App) (*ui.Tester, *[]passRec) {
+// feedTester 起一个无头窗口跑真实 App.Shell。锁定状态与 lift 重建次数由
+// 测试在**每帧之后**直接读 —— 不在 body 里记录：帧内多记一句会改变构建
+// 时序（见 PROGRESS round-57，悬停计数会从 18 变 0）。
+func feedTester(t *testing.T, a *App) *ui.Tester {
 	t.Helper()
-	var recs []passRec
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := perFrameTester(func() {
 		a.liftChannels.Store(0)
-		a.Shell(c)
-		recs = append(recs, passRec{held: a.scrollHoldHeld, lift: a.liftChannels.Load()})
+		a.Shell()
 	}, 800, 600)
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	return tt, &recs
+	return tt
 }
 
 func feedApp(cards int) *App {
@@ -151,27 +150,31 @@ func feedApp(cards int) *App {
 	return a
 }
 
-// scrollBurst 把指针停在网格里并滚几次，返回滚动周期的逐 pass 记录。
+// scrollBurst 把指针停在网格里并滚几次，返回滚动周期内每帧的观测量
+// （帧后读，不在 body 里记录）。
 func scrollBurst(t *testing.T, a *App) []passRec {
 	t.Helper()
-	tt, recs := feedTester(t, a)
+	tt := feedTester(t, a)
 	// 用无头测试的虚拟时钟驱动落定窗口，避免依赖真实时间。
 	oldNow := scrollHoldNow
-	scrollHoldNow = tt.Now
+	clk := newTesterClock()
+	scrollHoldNow = clk.Now
 	defer func() { scrollHoldNow = oldNow }()
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
-	// 只统计滚动周期内的 pass。
-	*recs = (*recs)[:0]
+	var recs []passRec
 	for i := 0; i < 4; i++ {
-		tt.Scroll(400, 300, 0, 120)
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
+		tt.Frame()
+		recs = append(recs, passRec{held: a.scrollHoldHeld, lift: a.liftChannels.Load()})
 	}
 	// 滚完再走过落定窗口：恢复帧应把悬停上浮画回来。
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	return *recs
+	recs = append(recs, passRec{held: a.scrollHoldHeld, lift: a.liftChannels.Load()})
+	return recs
 }
 
 // TestScrollHoldLocksLiftWhileScrolling 端到端（无头）：指针停在网格里，

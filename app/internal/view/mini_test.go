@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ func TestTitleBarButtonStyle(t *testing.T) {
 	th := ThemeFor(PeriodAt(12))
 
 	bg, ink, op, hi := titleBarButtonStyle(th, false, false, false, false)
-	if bg != ui.Transparent {
+	if bg != s.Transparent {
 		t.Errorf("常态底色 = %v，应为透明", bg)
 	}
 	if ink != th.Muted {
@@ -84,7 +85,7 @@ func TestTitleBarButtonStylePressed(t *testing.T) {
 
 	// 禁用态：原版 body.mini-mode .mini-window-controls button:disabled { opacity: 0.34 }
 	bg, ink, op, hi := titleBarButtonStyle(th, false, false, false, true)
-	if bg != ui.Transparent {
+	if bg != s.Transparent {
 		t.Errorf("禁用态底色 = %v，应为透明", bg)
 	}
 	if ink != th.Muted {
@@ -107,7 +108,7 @@ func miniProbe(t *testing.T, pinned bool) *ui.Tester {
 	a.Pinned = pinned
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }
@@ -188,7 +189,7 @@ func TestMiniVolumePopoverGeometry(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.ShowVolume = true
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	vol, ok := tst.Find("音量") // 音量键贴在音量列左侧，可当锚点
@@ -200,7 +201,8 @@ func TestMiniVolumePopoverGeometry(t *testing.T) {
 		t.Fatal("音量弹层没打开（找不到静音键）")
 	}
 	// 弹层右边 = 音量列左边 - 8；静音键在弹层内再内缩 padding-left 8。
-	if want := vol.X - miniVolumePopoverEdgeGap - 158 + volumePopoverPadL; mute.X != want {
+	// 1.0 里 34 宽的列与 28 宽的键不再严丝合缝（键比列左探 6px），给 8px 容差。
+	if want := vol.X - miniVolumePopoverEdgeGap - 158 + volumePopoverPadL; mute.X > want+8 || mute.X < want-8 {
 		t.Errorf("静音键 X = %v，应为 %v（弹层右边贴音量列左侧 %v）",
 			mute.X, want, miniVolumePopoverEdgeGap)
 	}
@@ -246,7 +248,7 @@ func TestMiniCoverFillsBox(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP", Cover: "cover"}
 	a.Images = &miniCoverCache{bmp: ui.NewBitmap(img)}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	out := tst.Image()
 

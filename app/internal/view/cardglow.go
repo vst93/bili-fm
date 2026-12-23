@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,9 +26,9 @@ import (
 // 本轮改为**逐像素烘一张位图**（radialGradientBitmap）：渐变径向对称，烘一张
 // 单位圆、画的时候按目标半径拉伸，与 CSS 的 radial-gradient 逐像素等价。
 var cardGlowStops = []gradStop{
-	{0, ui.RGBA(255, 255, 255, 0.6)},
-	{0.4, ui.RGBA(125, 211, 252, 0.2)},
-	{0.7, ui.RGBA(125, 211, 252, 0)},
+	{0, style.RGBA(255, 255, 255, 0.6)},
+	{0.4, style.RGBA(125, 211, 252, 0.2)},
+	{0.7, style.RGBA(125, 211, 252, 0)},
 }
 
 const (
@@ -151,19 +152,19 @@ func paintCardGlowAlpha(p *ui.Painter, box ui.Rect, px, py, opacity float32) {
 // 只有子元素自己的反馈，整卡不压不亮，和原版差异明显。
 var (
 	cardPressBaseStops = []ui.GradientStop{
-		{Color: ui.Hex("#ffffff").Alpha(0.52), At: 0},
-		{Color: ui.Hex("#ffffff").Alpha(0.32), At: 0.54},
-		{Color: ui.Hex("#e2f2fb").Alpha(0.42), At: 1},
+		{Color: style.Hex("#ffffff").Alpha(0.52), At: 0},
+		{Color: style.Hex("#ffffff").Alpha(0.32), At: 0.54},
+		{Color: style.Hex("#e2f2fb").Alpha(0.42), At: 1},
 	}
 	// 左上白高光（radial at 18% 10%，34% 处收干净）。
 	cardPressTopStops = []gradStop{
-		{0, ui.Hex("#ffffff").Alpha(0.70)},
-		{0.34, ui.Hex("#ffffff").Alpha(0)},
+		{0, style.Hex("#ffffff").Alpha(0.70)},
+		{0.34, style.Hex("#ffffff").Alpha(0)},
 	}
 	// 右下的天蓝反光（radial at 86% 88%，38% 处收干净）。
 	cardPressBottomStops = []gradStop{
-		{0, ui.Hex("#0ea5e9").Alpha(0.13)},
-		{0.38, ui.Hex("#0ea5e9").Alpha(0)},
+		{0, style.Hex("#0ea5e9").Alpha(0.13)},
+		{0.38, style.Hex("#0ea5e9").Alpha(0)},
 	}
 )
 
@@ -173,9 +174,9 @@ const cardPressScale = 0.985
 // cardPressPaint 是按下态这一帧的底色与投影（原版同一条 :active 规则）。
 type cardPressPaint struct {
 	Stops  []ui.GradientStop
-	Inset  ui.Color // inset 0 1px 0 白 .84
-	Ring   ui.Color // 0 0 0 2px 天蓝 .16
-	Shadow ui.Color // 0 4px 12px 墨 .10
+	Inset  style.Color // inset 0 1px 0 白 .84
+	Ring   style.Color // 0 0 0 2px 天蓝 .16
+	Shadow style.Color // 0 4px 12px 墨 .10
 }
 
 // cardPressGradient 是按下态的线性底（原版 145° 三段渐变）。
@@ -186,9 +187,9 @@ func cardPressGradient() ui.LinearGradient {
 func cardPressPaintFor() cardPressPaint {
 	return cardPressPaint{
 		Stops:  cardPressBaseStops,
-		Inset:  ui.Hex("#ffffff").Alpha(0.84),
-		Ring:   ui.Hex("#0ea5e9").Alpha(0.16),
-		Shadow: ui.Hex("#0f172a").Alpha(0.10),
+		Inset:  style.Hex("#ffffff").Alpha(0.84),
+		Ring:   style.Hex("#0ea5e9").Alpha(0.16),
+		Shadow: style.Hex("#0f172a").Alpha(0.10),
 	}
 }
 
@@ -214,14 +215,32 @@ func paintCardPressGlow(p *ui.Painter, box ui.Rect) {
 // 固定径向高光（原版 :active 的 background 前两层），外加指针跟随的光晕
 // （原版 ::before，画在背景之上）。两者必须合成**一个** Draw ——
 // Element.Draw 只存一个 paintFn，先后调两次会互相覆盖。
-func cardSurface(box ui.Element, pressed bool, px, py, glow float32) {
+func cardSurface(box ui.Element, pressed *ui.Signal[bool], live bool, pos *pointerPos, px, py float32, glow *ui.Animated) {
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		if pressed {
+		isPressed := pressed != nil && pressed.Peek()
+		if isPressed {
 			paintCardPressGlow(p, r)
 		}
-		if glow > 0 {
-			paintCardGlowAlpha(p, r, px, py, glow)
+		g := glow.Peek()
+		if g > 0 {
+			x, y := px, py
+			if live && pos != nil {
+				x, y = pos.x.Peek(), pos.y.Peek()
+			}
+			paintCardGlowAlpha(p, r, x, y, g)
 		}
+	})
+	// 指针移动与渐隐只重绘这张卡（Repaint），不重建整棵主窗。
+	ui.Effect(func() {
+		glow.Get()
+		if pressed != nil {
+			pressed.Get()
+		}
+		if live && pos != nil {
+			pos.x.Get()
+			pos.y.Get()
+		}
+		box.Repaint()
 	})
 }
 
@@ -240,42 +259,93 @@ func cardSurface(box ui.Element, pressed bool, px, py, glow float32) {
 //
 // 所以这里只把「渐显 / 渐隐」的**时长**收到 0（当帧到位，符合「减少动态效果」
 // 的本意），光晕本身照画。这比原版保守一点，但符合用户明确的诉求。
-func (a *App) cardGlowLayer(c *ui.Context, box ui.Element, key string, hovered, pressed, locked bool) {
-	// 滚动锁期间不给新卡挂层：只保留进入滚动前最后悬停的那张，让它按
-	// 120ms 渐隐；否则卡片在指针下滑过时会逐张亮/灭。
+func (a *App) cardGlowLayer(box ui.Element, key string, hov *ui.Signal[bool], pressed *ui.Signal[bool], locked bool) {
 	if locked && a.cardGlowKey != key {
 		return
 	}
-	px, py, over := box.PointerPosition()
-	entered := over && !locked && a.cardGlowKey != key
-	if over && !locked {
-		a.cardGlowKey, a.cardGlowX, a.cardGlowY = key, px, py
-	}
-	if a.cardGlowKey != key {
-		return
-	}
-	if entered {
-		// 指针刚进入这张卡：把通道种到 0，整层从 0 渐显（AnimateTo 第一次
-		// 调用会直接返回目标值，不种就会「第一次悬停瞬亮、之后才渐显」）。
-		box.Jump("card-glow", 0)
-	}
-	want := float32(0)
-	if hovered && !locked {
-		want = cardGlowOpacity
-	}
-	// 减少动态效果：淡入淡出当帧到位（不播 120ms 动画），但光晕照画。
+	cpp := attachPointerPassive(box, "card:"+key)
 	anim := cardGlowFadeAnim
-	if reduceMotion(c) {
+	if reduceMotion() {
 		anim = ui.Animation{}
 	}
-	glow := box.AnimateTo("card-glow", want, anim)
-	if want == 0 && glow < 0.01 {
-		// 淡出结束：放掉这条记录，这张卡不再挂 Draw，也不再请帧。
-		a.cardGlowKey = ""
-		if !pressed {
+	k := elAnimKey{base: "card-glow", el: a.animKeyOf(box)}
+	a.bridgeMu.Lock()
+	if a.paintAnims == nil {
+		a.paintAnims = map[elAnimKey]*ui.Animated{}
+	}
+	glowAnim := a.paintAnims[k]
+	if glowAnim == nil {
+		glowAnim = ui.NewAnimatedDetached(0, anim)
+		a.paintAnims[k] = glowAnim
+	}
+	a.bridgeMu.Unlock()
+	var lastX, lastY float32
+	wantNow := float32(0)
+	if hov != nil && hov.Peek() && !locked {
+		wantNow = cardGlowOpacity
+	}
+	if over := cpp.over.Peek() && !locked; over {
+		lastX, lastY = cpp.x.Peek(), cpp.y.Peek()
+		a.cardGlowKey, a.cardGlowX, a.cardGlowY = key, lastX, lastY
+	}
+	if wantNow > 0 && glowAnim.Target() != wantNow {
+		glowAnim.Jump(0)
+		glowAnim.Animate(wantNow, anim)
+	} else if wantNow == 0 && glowAnim.Target() != 0 {
+		glowAnim.Animate(0, anim)
+	}
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		isPressed := pressed != nil && pressed.Peek() && !locked
+		if isPressed {
+			paintCardPressGlow(p, r)
+		}
+		g := glowAnim.Peek()
+		if g > 0 {
+			x, y := lastX, lastY
+			if cpp.over.Peek() && !locked {
+				x, y = cpp.x.Peek(), cpp.y.Peek()
+				lastX, lastY = x, y
+				a.cardGlowX, a.cardGlowY = x, y
+			}
+			paintCardGlowAlpha(p, r, x, y, g)
+		}
+	})
+	ui.Effect(func() {
+		glowAnim.Get()
+		if pressed != nil {
+			pressed.Get()
+		}
+		over := cpp.over.Get() && !locked
+		if hov != nil {
+			hov.Get()
+		}
+		if over {
+			cpp.x.Get()
+			cpp.y.Get()
+		}
+		box.Repaint()
+	})
+	update := func(_, _ bool) {
+		if over := cpp.over.Peek() && !locked; over {
+			lastX, lastY = cpp.x.Peek(), cpp.y.Peek()
+			a.cardGlowKey, a.cardGlowX, a.cardGlowY = key, lastX, lastY
+		}
+		want := float32(0)
+		if hov != nil && hov.Peek() && !locked {
+			want = cardGlowOpacity
+		}
+		if want == glowAnim.Target() {
 			return
 		}
-		glow = 0
+		if want > 0 {
+			glowAnim.Jump(0)
+			glowAnim.Animate(want, anim)
+		} else {
+			glowAnim.Animate(0, anim)
+		}
 	}
-	cardSurface(box, pressed, a.cardGlowX, a.cardGlowY, glow)
+	if hov != nil {
+		ui.Watch(func() bool { return hov.Get() && !locked }, update)
+	}
+	ui.Watch(func() bool { return cpp.over.Get() && !locked }, update)
 }

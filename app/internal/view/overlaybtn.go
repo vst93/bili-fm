@@ -1,6 +1,6 @@
 package view
 
-import "github.com/egoist/mygo/ui"
+import s "github.com/egoist/mygo/style"
 
 // 封面叠加小键：列表卡片在封面上压的一颗小键。原版只有两处，而且样式来源
 // 完全不同，不能混用一套取值：
@@ -34,16 +34,16 @@ const (
 //
 // 原版只给了基态一个类、没有 :hover 兄弟规则；这里悬停时在同色系里略加深，
 // 给一点按压反馈（不引入原版 HeroUI variant 的灰底）。
-func partAddFill(hovered bool) ui.Color {
+func partAddFill(hovered bool) s.Color {
 	if hovered {
-		return ui.Hex("#000000").Alpha(0.42)
+		return s.Hex("#000000").Alpha(0.42)
 	}
-	return ui.Hex("#000000").Alpha(0.30)
+	return s.Hex("#000000").Alpha(0.30)
 }
 
 // partAddInk 是添加键图标色：已在播放列表里是绿勾（#4ade80），否则白加号。
-func partAddInk(inList bool) ui.Color {
-	return pick(inList, ui.Hex("#4ade80"), ui.Hex("#ffffff"))
+func partAddInk(inList bool) s.Color {
+	return pick(inList, s.Hex("#4ade80"), s.Hex("#ffffff"))
 }
 
 // ------------------------------------------------------- 稍后再看「移除」键
@@ -61,17 +61,17 @@ const (
 
 // wlRemoveFill 是移除键的底色（原版 .watchlater-remove-btn / :hover）：
 // 常态 rgba(15,23,42,.62)，悬停 .76。
-func wlRemoveFill(hovered bool) ui.Color {
-	return ui.Hex("#0f172a").Alpha(pick(hovered, float32(0.76), float32(0.62)))
+func wlRemoveFill(hovered bool) s.Color {
+	return s.Hex("#0f172a").Alpha(pick(hovered, float32(0.76), float32(0.62)))
 }
 
 // wlRemoveInk 是移除键图标色（原版常态 #f8fafc、:hover #fff）。
-func wlRemoveInk(hovered bool) ui.Color {
-	return pick(hovered, ui.Hex("#ffffff"), ui.Hex("#f8fafc"))
+func wlRemoveInk(hovered bool) s.Color {
+	return pick(hovered, s.Hex("#ffffff"), s.Hex("#f8fafc"))
 }
 
 // wlRemoveBorder 是移除键的 1px 白 .48 描边（原版 .watchlater-remove-btn）。
-func wlRemoveBorder() ui.Color { return ui.Hex("#ffffff").Alpha(0.48) }
+func wlRemoveBorder() s.Color { return s.Hex("#ffffff").Alpha(0.48) }
 
 // wlRemoveScale 是移除键的悬停缩放（原版 :hover transform: scale(1.04)）。
 func wlRemoveScale(hovered bool) float32 {

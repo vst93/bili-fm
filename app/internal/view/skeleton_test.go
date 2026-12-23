@@ -3,9 +3,9 @@ package view
 import (
 	"bytes"
 	"image"
-	"os"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -151,14 +151,11 @@ func TestSkeletonTriggerScope(t *testing.T) {
 // 骨架屏（写了纯函数没接上等于没写），并确认骨架容器标了装饰态（原版
 // .list-skeleton-grid 的 aria-hidden="true"，mygo 用等价的 RoleNone）。
 func TestSkeletonTriggerWiredInSource(t *testing.T) {
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	flat := bytes.Join(bytes.Fields(src), []byte(" "))
 	for _, want := range [][]byte{
-		[]byte("if skeletonFor(a.Drawer) { a.skeletonGrid(c) }"),
-		[]byte("ui.Column(c).Gap(8).Role(ui.RoleNone)"),
+		[]byte("if skeletonFor(a.Drawer) { a.skeletonGrid() }"),
+		[]byte("ui.Column().Style(style.Gap(8)).Role(ui.RoleNone)"),
 	} {
 		if !bytes.Contains(flat, want) {
 			t.Errorf("drawer.go 里找不到 %q", want)
@@ -174,9 +171,10 @@ func listBodyProbe(drawer string) *ui.Tester {
 	l := a.ListFor(drawer)
 	l.Loading, l.Cards = true, nil
 	a.Drawer = drawer
-	return ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Fill().Padding(0, 24).Children(func() { a.listBody(c) })
+	return perFrameTester(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 24)).Children(func() { a.listBody() })
 	}, 900, 700)
 }
 

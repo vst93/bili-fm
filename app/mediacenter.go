@@ -91,7 +91,7 @@ func (c *controller) setMediaLoop(loop string) {
 		}
 	}
 	_ = c.kv.SetString("playlistPlayMode", a.PlayMode)
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // setMediaShuffle 把系统媒体中心发来的 Shuffle 应用到播放模式。
@@ -103,7 +103,7 @@ func (c *controller) setMediaShuffle(on bool) {
 		a.PlayMode = view.PlayModeSequence
 	}
 	_ = c.kv.SetString("playlistPlayMode", a.PlayMode)
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // clamp01 把音量夹到 0..1。
@@ -122,7 +122,7 @@ func (c *controller) mediaOnMain(fn func()) {
 	if c.app.Win == nil {
 		return
 	}
-	c.app.Win.Update(fn)
+	c.app.Update(fn)
 }
 
 // syncMediaTrack 把当前曲目、播放状态、可导航性推给系统媒体中心。

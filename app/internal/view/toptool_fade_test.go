@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,13 +40,13 @@ func TestTopToolColorFadeWired(t *testing.T) {
 		}
 	}
 
-	bgA, bgB := ui.Hex("#3b82f6"), ui.Hex("#f8fafc")
+	bgA, bgB := s.Hex("#3b82f6"), s.Hex("#f8fafc")
 	opA, opB := float32(0.3), float32(1)
 	curBg, curOp := bgA, opA
-	var bgSamples []ui.Color
+	var bgSamples []s.Color
 	var opSamples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := perFrameTester(func() {
+		b := ui.Box()
 		bgSamples = append(bgSamples, topToolBgColor(b, curBg))
 		opSamples = append(opSamples, topToolFadeValue(b, curOp))
 	}, 60, 60)
@@ -90,7 +91,7 @@ func topToolSubject(t *testing.T, hover bool) (*image.RGBA, ui.Rect) {
 		t.Fatal("找不到「动态」入口键")
 	}
 	if hover {
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -105,7 +106,7 @@ func TestTopToolFadeWired(t *testing.T) {
 	// 底色 —— 悬停态。
 	on, rect := topToolSubject(t, true)
 	savedBg := topToolBgTo
-	topToolBgTo = func(b ui.Element, target ui.Color) ui.Element { return b }
+	topToolBgTo = func(b ui.Element, target s.Color) ui.Element { return b }
 	off, _ := topToolSubject(t, true)
 	topToolBgTo = savedBg
 	diff, total := diffInRect(on, off, rect)
@@ -145,11 +146,11 @@ func TestTopToolInkFadeWired(t *testing.T) {
 		}
 	}
 
-	inkA, inkB := ui.Hex("#64748b"), ui.Hex("#0284c7")
+	inkA, inkB := s.Hex("#64748b"), s.Hex("#0284c7")
 	cur := inkA
-	var samples []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	var samples []s.Color
+	tt := perFrameTester(func() {
+		b := ui.Box()
 		samples = append(samples, topToolInkColor(b, cur))
 	}, 60, 60)
 	tt.Frame()
@@ -179,15 +180,15 @@ func TestTopToolInkFadeWired(t *testing.T) {
 // 把 topToolInk 换成只记录目标色、仍写 TextColor 的桩，悬停入口键后应记录到目标
 // 色 #0284c7 —— 反证这条过渡真的接在按钮图标上，而不只是孤立的 helper。
 func TestTopToolInkWired(t *testing.T) {
-	saved := topToolInk
+	saved := topToolInkUpdate
 	var seenBlue bool
-	topToolInk = func(b ui.Element, target ui.Color) ui.Element {
-		if target == ui.Hex("#0284c7") {
+	topToolInkUpdate = func(ap *App, b ui.Element, target s.Color) {
+		if target == s.Hex("#0284c7") {
 			seenBlue = true
 		}
-		return b.TextColor(target)
+		saved(ap, b, target)
 	}
-	defer func() { topToolInk = saved }()
+	defer func() { topToolInkUpdate = saved }()
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
@@ -196,7 +197,7 @@ func TestTopToolInkWired(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到「动态」入口键")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if !seenBlue {
 		t.Errorf("悬停入口键后没见过目标色 #0284c7 —— topToolInk 没接在图标上？")
@@ -210,12 +211,12 @@ func TestTopToolInkWired(t *testing.T) {
 func TestTopToolPoseFor(t *testing.T) {
 	for _, tc := range []struct {
 		pressed, hovered bool
-		want             ui.Pose
+		want             s.Transform
 	}{
-		{false, false, ui.Pose{}},
-		{false, true, ui.Pose{Y: -1}},
-		{true, false, ui.Pose{Scale: 0.92}},
-		{true, true, ui.Pose{Scale: 0.92}},
+		{false, false, s.Transform{}},
+		{false, true, s.Transform{Y: -1}},
+		{true, false, s.Transform{Scale: 0.92}},
+		{true, true, s.Transform{Scale: 0.92}},
 	} {
 		if got := topToolPoseFor(tc.pressed, tc.hovered); got != tc.want {
 			t.Errorf("topToolPoseFor(%v,%v) = %+v, want %+v", tc.pressed, tc.hovered, got, tc.want)

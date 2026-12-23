@@ -3,9 +3,9 @@ package view
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/vst93/bili-fm/app/internal/imagecache"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // 这些测试钉住「每个调用点按展示尺寸传对下采样宽度」——对齐 Tauri 原版
@@ -24,7 +24,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		a.Images = rec
 		a.ListFor("feed").Cards = []Card{{Bvid: "BV1", Title: "标题", Cover: "card.png"}}
 		a.Drawer = "feed"
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("card.png", imagecache.WidthCard) {
 			t.Fatalf("卡片封面应以 %d 宽度请求，实际 %v", imagecache.WidthCard, rec.widths)
 		}
@@ -36,7 +36,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		a.Images = rec
 		a.Info = newPartsInfo(2, "cover")
 		a.Drawer = DrawerParts
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("cover/part0.png", imagecache.WidthCard) {
 			t.Fatalf("选集封面应以 %d 宽度请求，实际 %v", imagecache.WidthCard, rec.widths)
 		}
@@ -46,9 +46,9 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		a := NewApp(func() {})
 		rec := newRecordingCache()
 		a.Images = rec
-		a.Playlist = []PlayItem{{ID: "1", FirstFrame: "pl.png", Part: "P1", Title: "T"}}
+		testDefaultPlaylist(a).Items = []PlayItem{{ID: "1", FirstFrame: "pl.png", Part: "P1", Title: "T"}}
 		a.Drawer = DrawerPlaylist
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("pl.png", imagecache.WidthPlaylist) {
 			t.Fatalf("播放列表缩略图应以 %d 宽度请求，实际 %v", imagecache.WidthPlaylist, rec.widths)
 		}
@@ -59,7 +59,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		rec := newRecordingCache()
 		a.Images = rec
 		a.Face = "face.png"
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("face.png", imagecache.WidthAvatar) {
 			t.Fatalf("用户头像应以 %d 宽度请求，实际 %v", imagecache.WidthAvatar, rec.widths)
 		}
@@ -70,7 +70,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		rec := newRecordingCache()
 		a.Images = rec
 		a.Info = &Info{Bvid: "BV1", OwnerFace: "owner.png"}
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("owner.png", imagecache.WidthAvatar) {
 			t.Fatalf("UP 主头像应以 %d 宽度请求，实际 %v", imagecache.WidthAvatar, rec.widths)
 		}
@@ -83,7 +83,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		a.Comments = []Comment{{User: "u", Avatar: "avatar.png", Content: "c", Time: "刚刚"}}
 		a.Drawer = DrawerDanmaku
 		a.DanmakuTab = TabReply
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("avatar.png", imagecache.WidthAvatar) {
 			t.Fatalf("评论头像应以 %d 宽度请求，实际 %v", imagecache.WidthAvatar, rec.widths)
 		}
@@ -94,7 +94,7 @@ func TestCoverWidthsPerCallSite(t *testing.T) {
 		rec := newRecordingCache()
 		a.Images = rec
 		a.Track = &Track{Bvid: "BV1", FirstFrame: "player.png"}
-		ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600).Frame()
+		ui.NewTester(func() { a.Shell() }, 800, 600).Frame()
 		if !rec.sawWidth("player.png", imagecache.WidthPlayer) {
 			t.Fatalf("播放器封面应以 %d 宽度请求，实际 %v", imagecache.WidthPlayer, rec.widths)
 		}

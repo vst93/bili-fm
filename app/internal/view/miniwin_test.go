@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -114,7 +115,7 @@ func TestTitleBarBtnHighlightSpecs(t *testing.T) {
 	if len(pin.Inset) != 1 || len(pin.Outer) != 0 {
 		t.Fatalf("置顶未悬停应为 1 层内影 / 0 层外影，得到 %d / %d", len(pin.Inset), len(pin.Outer))
 	}
-	if want := (shadowSpec{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)}); pin.Inset[0] != want {
+	if want := (shadowSpec{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.90)}); pin.Inset[0] != want {
 		t.Errorf("置顶未悬停内影 = %+v, want %+v", pin.Inset[0], want)
 	}
 

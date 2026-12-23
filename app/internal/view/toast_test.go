@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,7 +31,7 @@ func TestToastAccent(t *testing.T) {
 		if icon != tc.icon {
 			t.Errorf("toastAccent(%q) 图标 = %p，应为 %p", tc.typ, icon, tc.icon)
 		}
-		if want := ui.Hex(tc.ink); ink != want {
+		if want := s.Hex(tc.ink); ink != want {
 			t.Errorf("toastAccent(%q) 颜色 = %v，应为 %v", tc.typ, ink, want)
 		}
 	}
@@ -49,11 +50,11 @@ func TestToastFillStops(t *testing.T) {
 		{"info", "#0ea5e9"},
 	}
 	for _, tc := range cases {
-		from, to := toastFillStops(ui.Hex(tc.want))
-		if from != ui.Hex("#ffffff").Alpha(0.5) {
+		from, to := toastFillStops(s.Hex(tc.want))
+		if from != s.Hex("#ffffff").Alpha(0.5) {
 			t.Errorf("toastFillStops(%s) 起点 = %v，应为白 .5", tc.in, from)
 		}
-		if want := ui.Hex(tc.want).Alpha(0.08); to != want {
+		if want := s.Hex(tc.want).Alpha(0.08); to != want {
 			t.Errorf("toastFillStops(%s) 终点 = %v，应为 %v", tc.in, to, want)
 		}
 	}
@@ -67,19 +68,14 @@ func TestToastTransition(t *testing.T) {
 		t.Errorf("toastEnterDuration = %v，应为 300ms（原版 duration-300）", toastEnterDuration)
 	}
 	tr := toastTransition()
-	if tr.Duration != toastEnterDuration {
-		t.Errorf("时长 = %v，应为 %v", tr.Duration, toastEnterDuration)
+	if tr.Animation.Duration != toastEnterDuration {
+		t.Errorf("时长 = %v，应为 %v", tr.Animation.Duration, toastEnterDuration)
 	}
-	for name, m := range map[string]*ui.Motion{"Enter": tr.Enter, "Exit": tr.Exit} {
-		if m == nil {
-			t.Fatalf("%s 为空", name)
-		}
-		if m.Y != -8 {
-			t.Errorf("%s 的 Y = %v，应为 -8（上方 8px 的 -translate-y-2）", name, m.Y)
-		}
-		if m.Opacity != 0 {
-			t.Errorf("%s 的不透明度 = %v，应为 0（从/到透明）", name, m.Opacity)
-		}
+	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
+	// 1.0：入场/出场起点是 s.Enter(s.Opacity(0), s.Y(-8)) / s.Exit(…) 属性
+	//（见 toastViewport），过渡体只负责动画哪些属性。
+	if !tr.Opacity || !tr.Position {
+		t.Errorf("过渡体应动画 Opacity 与 Position（上方 8px 淡入/淡出），得到 %+v", *tr)
 	}
 }
 
@@ -115,7 +111,7 @@ func toastProbe(t *testing.T, typ, msg string) (*ui.Tester, ui.Rect) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame() // viewport 先建出来，toast 才算「在已存在的父级里出现」（Enter 生效）
 	a.NotifyType(typ, msg)
 	tst.Frame()
@@ -129,15 +125,19 @@ func toastProbe(t *testing.T, typ, msg string) (*ui.Tester, ui.Rect) {
 }
 
 // TestToastPlacement 钉住 toast 的位置：右上角（原版 fixed top-4 right-4 +
-// viewport p-4），文案右缘离窗口右边 16 + 内边距 16 = 32。
+// viewport p-4）。
+//
+// 1.0 的 Find 按无障碍名找元素，而 toast 的根以标题命名（读屏读它），所以这里
+// 量到的是**根**矩形：其右缘离窗口右边 = 视口 padding 16，上缘 = 16。文案自身
+// 再内缩根的内边距（16），总和仍是原版的 32。
 func TestToastPlacement(t *testing.T) {
 	_, r := toastProbe(t, "success", "投币成功")
-	t.Logf("toast 文案 rect = %+v", r)
-	if right := 1000 - (r.X + r.W); right < 20 || right > 40 {
-		t.Errorf("文案右缘距窗口右边 %v，应在 20..40（16 视口 + 16 内边距）", right)
+	t.Logf("toast 根 rect = %+v", r)
+	if right := 1000 - (r.X + r.W); right < 12 || right > 24 {
+		t.Errorf("toast 右缘距窗口右边 %v，应约 16（视口 padding）", right)
 	}
-	if r.Y < 8 || r.Y > 40 {
-		t.Errorf("文案上缘 y = %v，应贴着窗口顶部（视口 16 + 内边距 8）", r.Y)
+	if r.Y < 8 || r.Y > 24 {
+		t.Errorf("toast 上缘 y = %v，应贴着窗口顶部（视口 padding 16）", r.Y)
 	}
 }
 
@@ -156,7 +156,9 @@ func TestToastTypeIconPixels(t *testing.T) {
 	}
 	for _, tc := range cases {
 		tst, r := toastProbe(t, tc.typ, "操作完成")
-		x0, x1 := int(r.X)-30, int(r.X)-6
+		// r 是 toast 根（1.0 的 Find 按无障碍名，根以标题命名）：图标在根内
+		// 左内边距之后、文案之前的一块。
+		x0, x1 := int(r.X)+toastPadX, int(r.X)+toastPadX+24
 		y0, y1 := int(r.Y), int(r.Y)+int(r.H)
 		got := countDominant(tst.Image(), x0, y0, x1, y1, tc.dom)
 		wrong := countDominant(tst.Image(), x0, y0, x1, y1, tc.other)
@@ -207,7 +209,7 @@ func TestToastFadesIn(t *testing.T) {
 	build := func() (*ui.Tester, ui.Rect) {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 		tst.Frame() // viewport 先建出来，toast 才算「在已存在的父级里出现」（Enter 生效）
 		a.NotifyType("error", "登录失败")
 		tst.Frame() // 入场首帧
@@ -247,10 +249,12 @@ func TestToastFadesIn(t *testing.T) {
 	}
 
 	// 反证：去掉 Enter 后，同一位置首帧就完全显形。
-	toastTransition = func() ui.ElementTransition {
-		return ui.ElementTransition{Duration: toastEnterDuration,
-			Exit: &ui.Motion{Y: -8, Opacity: 0}}
-	}
+	// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
+	origEnter := toastEnterAttr
+	origStart := toastEnterStart
+	toastEnterAttr = func() s.Attr { return s.Enter() }
+	toastEnterStart = func() (float32, float32) { return 1, 0 }
+	defer func() { toastEnterAttr, toastEnterStart = origEnter, origStart }()
 	tst2, r2 := build()
 	bx0, by0, bx1, by1 := box(r2)
 	if solid := countDark(tst2.Image(), bx0, by0, bx1, by1); solid <= 2 {
@@ -282,10 +286,9 @@ func avgLuma(img *image.RGBA, x0, y0, x1, y1 int) float64 {
 // LinearGradient（退回匀色玻璃）后两侧亮度会拉平，本测试按预期变红。
 func TestToastGradientPixels(t *testing.T) {
 	tst, r := toastProbe(t, "error", "投币失败")
-	// toast 整体：文案左缘往左 8(间距) + 20(图标) + 16(内边距) = 44，
-	// 右缘往右 16(内边距)，上缘往上 8、下缘往下 8。
-	tx0, ty0 := int(r.X)-44, int(r.Y)-8
-	tx1, ty1 := int(r.X)+int(r.W)+16, int(r.Y)+int(r.H)+8
+	// 1.0 的 Find 找到的就是 toast 玻璃块本身。
+	tx0, ty0 := int(r.X), int(r.Y)
+	tx1, ty1 := int(r.X)+int(r.W), int(r.Y)+int(r.H)
 	// 避开玻璃的 1px 白边（rim），四角各取 6×6 内缩 3px。
 	tl := avgLuma(tst.Image(), tx0+3, ty0+3, tx0+9, ty0+9)
 	br := avgLuma(tst.Image(), tx1-9, ty1-9, tx1-3, ty1-3)
@@ -295,11 +298,9 @@ func TestToastGradientPixels(t *testing.T) {
 	}
 }
 
-// toastPanelRect 由文案矩形反推 .toast-glass 整块：左 16(内边距) + 20(图标) +
-// 8(间距) = 44，上下各 8，右 16。
-func toastPanelRect(r ui.Rect) ui.Rect {
-	return ui.Rect{X: r.X - 44, Y: r.Y - 8, W: r.W + 60, H: r.H + 16}
-}
+// toastPanelRect 返回 .toast-glass 整块：1.0 的 Find 按无障碍名找到的正是
+// toast 根（玻璃块本身，含内边距），所以直接用它。
+func toastPanelRect(r ui.Rect) ui.Rect { return r }
 
 // TestToastSheen 钉住 `.toast-glass::after`（globals.css:5345）的
 // `--glass-sheen-static` 洗光：
@@ -314,36 +315,46 @@ func toastPanelRect(r ui.Rect) ui.Rect {
 // 反证：删掉最后一层 Absolute 洗光，`playerSheenPaint` 在 toast 矩形上一次都
 // 不会被调到（结构断言红），左上角差也归零（像素断言红）。
 func TestToastSheen(t *testing.T) {
-	a := NewApp(func() {})
-	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
-	tst.Frame()
-	a.NotifyType("info", "已复制链接")
-	tst.Frame()
-	tst.Advance(400 * time.Millisecond)
-	tst.Frame()
-	r, ok := tst.Find("已复制链接")
-	if !ok {
-		t.Fatalf("找不到 toast 文案：%v", tst.Texts())
-	}
-	panel := toastPanelRect(r)
-
-	// 结构：换桩记录每一次洗光绘制的（矩形、圆角）。
 	type sheenCall struct {
 		r      ui.Rect
 		radius float32
 	}
-	var calls []sheenCall
-	saved := playerSheenPaint
-	playerSheenPaint = func(p *ui.Painter, rr ui.Rect, radius float32, _ *ui.Bitmap) {
-		calls = append(calls, sheenCall{rr, radius})
+	orig := playerSheenPaint
+	t.Cleanup(func() { playerSheenPaint = orig })
+
+	// render 每次用一套全新 App + Tester 渲染同一条 toast，并返回画面、toast
+	// 面板矩形与这段时间里洗光绘制的调用：保留式视图的现有 toast 元素不会
+	// 为「换桩」无端重画，所以开/关洗光各从干净的渲染取图。
+	render := func(stub func(*ui.Painter, ui.Rect, float32, *ui.Bitmap), record bool) ([]uint8, ui.Rect, []sheenCall) {
+		playerSheenPaint = stub
+		var calls []sheenCall
+		if record {
+			playerSheenPaint = func(p *ui.Painter, rr ui.Rect, radius float32, b *ui.Bitmap) {
+				calls = append(calls, sheenCall{rr, radius})
+			}
+		}
+		a := NewApp(func() {})
+		a.Theme = ThemeFor(PeriodAt(12))
+		tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
+		tst.Frame()
+		a.NotifyType("info", "已复制链接")
+		tst.Frame()
+		tst.Advance(400 * time.Millisecond)
+		tst.Frame()
+		r, ok := tst.Find("已复制链接")
+		if !ok {
+			t.Fatalf("找不到 toast 文案：%v", tst.Texts())
+		}
+		return append([]uint8(nil), tst.Image().Pix...), toastPanelRect(r), calls
 	}
-	tst.Frame()
-	playerSheenPaint = saved
+
+	// 结构：记录桩下渲染，必须有一次洗光正好落在 toast 整块、圆角 13 上。
+	_, panel, calls := render(playerSheenPaint, true)
 	hit := false
 	for _, c := range calls {
+		// Absolute 子层（inset 0）盖的是内边距盒：比玻璃外框小两侧各 1px 边框。
 		if c.radius == toastRadius &&
-			math.Abs(float64(c.r.W-panel.W)) < 1 && math.Abs(float64(c.r.H-panel.H)) < 1 {
+			math.Abs(float64(c.r.W-(panel.W-2))) < 1.5 && math.Abs(float64(c.r.H-(panel.H-2))) < 1.5 {
 			hit = true
 		}
 	}
@@ -352,14 +363,11 @@ func TestToastSheen(t *testing.T) {
 			panel, len(calls), calls)
 	}
 
-	// 像素：开/关洗光的逐像素差。先按真实绘制再跑一帧（上一帧是记录桩，
-	// 画面里没有洗光）。
-	tst.Frame()
-	on := tst.Image()
-	playerSheenPaint = func(*ui.Painter, ui.Rect, float32, *ui.Bitmap) {}
-	tst.Frame()
-	off := tst.Image()
-	playerSheenPaint = saved
+	// 像素：真实洗光 vs 空桩的逐像素差。
+	onPix, _, _ := render(orig, false)
+	offPix, _, _ := render(func(*ui.Painter, ui.Rect, float32, *ui.Bitmap) {}, false)
+	on := &image.RGBA{Pix: onPix, Stride: 1000 * 4, Rect: image.Rect(0, 0, 1000, 700)}
+	off := &image.RGBA{Pix: offPix, Stride: 1000 * 4, Rect: image.Rect(0, 0, 1000, 700)}
 	// 左上采样取「径向热点所在、且避开图标（x 偏移 16..36、y 25..45）」的横带：
 	// x 偏移 20..50、y 偏移 2..7。圆角 13 让 x 偏移 3..13 那一角落在圆角外，
 	// 采到的是背景，不能用来量洗光。
@@ -430,7 +438,7 @@ func TestToastBlurOnlyMaterial(t *testing.T) {
 	if strings.Contains(flat, "glass.Glass{}") {
 		t.Error("toast 仍用了 glass.Glass{}（Regular 材质会提亮，原版的背景已被内联渐变顶掉）")
 	}
-	if !strings.Contains(flat, `Border(1,a.Theme.GlassBorder)`) {
+	if !strings.Contains(flat, "s.BorderWidth(1),s.BorderColor(a.Theme.GlassBorder)") {
 		t.Error("toast 没有 1px 白 .55 边框（.toast-glass 的 --glass-border）")
 	}
 }
@@ -462,7 +470,7 @@ func TestDarkToastTextReadable(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(21))
 	a.SetAppearance("dark", 0)
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	a.NotifyType("info", "已复制链接到剪贴板")
 	tst.Frame()

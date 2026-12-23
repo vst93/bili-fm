@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,38 +50,38 @@ func TestGroupDanmakuEmpty(t *testing.T) {
 
 func TestDanmakuInk(t *testing.T) {
 	// color=0 → 原版 (0).toString(16).padStart(6,"0") = "#000000"。
-	if got := danmakuInk(0, false); got != ui.Hex("#000000") {
+	if got := danmakuInk(0, false); got != s.Hex("#000000") {
 		t.Errorf("danmakuInk(0) = %v, want #000000", got)
 	}
-	if got := danmakuInk(-1, false); got != ui.Hex("#000000") {
+	if got := danmakuInk(-1, false); got != s.Hex("#000000") {
 		t.Errorf("danmakuInk(-1) = %v, want #000000", got)
 	}
 	// 深色底上无颜色 = 默认弹幕，必须用白字，否则黑字读不清。
-	if got := danmakuInk(0, true); got != ui.Hex("#ffffff") {
+	if got := danmakuInk(0, true); got != s.Hex("#ffffff") {
 		t.Errorf("danmakuInk(0, true) = %v, want #ffffff", got)
 	}
 	// 白色太亮 → 浅色模式深灰对比色。
-	if got := danmakuInk(0xffffff, false); got != ui.Hex("#1a1a1a") {
+	if got := danmakuInk(0xffffff, false); got != s.Hex("#1a1a1a") {
 		t.Errorf("danmakuInk(白, false) = %v", got)
 	}
 	// 深色模式：亮色弹幕直接用白字。
-	if got := danmakuInk(0xffffff, true); got != ui.Hex("#ffffff") {
+	if got := danmakuInk(0xffffff, true); got != s.Hex("#ffffff") {
 		t.Errorf("danmakuInk(白, true) = %v, want #ffffff", got)
 	}
 	// 亮度 160.1（#a0a0a1）在 160–170 之间 → 浅色模式 #333333。
-	if got := danmakuInk(0xa0a0a1, false); got != ui.Hex("#333333") {
+	if got := danmakuInk(0xa0a0a1, false); got != s.Hex("#333333") {
 		t.Errorf("danmakuInk(#a0a0a1, false) = %v, want #333333", got)
 	}
 	// 亮度 192（#c0c0c0）在 180–200 → 深色模式 #e0e0e0。
-	if got := danmakuInk(0xc0c0c0, true); got != ui.Hex("#e0e0e0") {
+	if got := danmakuInk(0xc0c0c0, true); got != s.Hex("#e0e0e0") {
 		t.Errorf("danmakuInk(#c0c0c0, true) = %v, want #e0e0e0", got)
 	}
 	// 亮度 175（#b0b0b0 → 176*0.854 ≈ 175）在 160–200 但 ≥170 → 保留原色。
-	if got := danmakuInk(0xb0b0b0, false); got != ui.RGB(0xb0, 0xb0, 0xb0) {
+	if got := danmakuInk(0xb0b0b0, false); got != s.RGB(0xb0, 0xb0, 0xb0) {
 		t.Errorf("danmakuInk(#b0b0b0) = %v, want 原色", got)
 	}
 	// 中等亮度（红 #ff0000 → 亮度 76）应保留原色。
-	if got := danmakuInk(0xff0000, false); got != ui.RGB(255, 0, 0) {
+	if got := danmakuInk(0xff0000, false); got != s.RGB(255, 0, 0) {
 		t.Errorf("danmakuInk(红) = %v", got)
 	}
 }
@@ -159,7 +160,7 @@ func TestDanmakuListVirtualized(t *testing.T) {
 	a.Danmaku = dms
 	a.Drawer = DrawerDanmaku
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 
 	if !tst.HasText("弹幕编号0") {
@@ -177,10 +178,10 @@ func TestDanmakuChipPaint(t *testing.T) {
 	hover := danmakuChipPaint(false, true, false)
 	cur := danmakuChipPaint(true, false, false)
 
-	if base.BG != ui.Hex("#ffffff").Alpha(0.48) {
+	if base.BG != s.Hex("#ffffff").Alpha(0.48) {
 		t.Errorf("基础底色 = %v, want 白 .48", base.BG)
 	}
-	if hover.BG != ui.Hex("#ffffff").Alpha(0.58) {
+	if hover.BG != s.Hex("#ffffff").Alpha(0.58) {
 		t.Errorf("悬停底色 = %v, want 白 .58", hover.BG)
 	}
 	if hover.BG.A <= base.BG.A {
@@ -189,10 +190,10 @@ func TestDanmakuChipPaint(t *testing.T) {
 	if hover.Border.A <= base.Border.A {
 		t.Errorf("悬停描边应比基础更亮：base=%d hover=%d", base.Border.A, hover.Border.A)
 	}
-	if cur.BG != ui.Hex("#f0f9ff").Alpha(0.76) {
+	if cur.BG != s.Hex("#f0f9ff").Alpha(0.76) {
 		t.Errorf("当前组底色 = %v, want #f0f9ff .76", cur.BG)
 	}
-	if cur.Border != ui.Hex("#0ea5e9").Alpha(0.48) {
+	if cur.Border != s.Hex("#0ea5e9").Alpha(0.48) {
 		t.Errorf("当前组描边 = %v, want #0ea5e9 .48", cur.Border)
 	}
 	// 当前组优先于悬停（原版 .is-current 规则排在 :hover 之后）。
@@ -208,10 +209,10 @@ func TestDanmakuChipPaint(t *testing.T) {
 // Linux 下与其它平台完全一样。
 func TestDanmakuChipPaintLinux(t *testing.T) {
 	base := danmakuChipPaint(false, false, true)
-	if base.BG != ui.Hex("#ffffff").Alpha(0.90) {
+	if base.BG != s.Hex("#ffffff").Alpha(0.90) {
 		t.Errorf("Linux 基础底色 = %v, want 白 .9", base.BG)
 	}
-	if base.Border != ui.Hex("#94a3b8").Alpha(0.28) {
+	if base.Border != s.Hex("#94a3b8").Alpha(0.28) {
 		t.Errorf("Linux 基础描边 = %v, want slate-400 .28", base.Border)
 	}
 	if base.Inset.A != 0 || base.Shadow.A != 0 || base.ShadowBlur != 0 {
@@ -219,7 +220,7 @@ func TestDanmakuChipPaintLinux(t *testing.T) {
 	}
 
 	hover := danmakuChipPaint(false, true, true)
-	if hover.BG != ui.Hex("#ffffff").Alpha(0.58) || hover.Border != ui.Hex("#ffffff").Alpha(0.68) {
+	if hover.BG != s.Hex("#ffffff").Alpha(0.58) || hover.Border != s.Hex("#ffffff").Alpha(0.68) {
 		t.Errorf("Linux 悬停态底/边应盖回白 .58 / 白 .68：%+v", hover)
 	}
 	if hover.Inset.A != 0 || hover.Shadow.A != 0 || hover.ShadowBlur != 0 {
@@ -237,25 +238,25 @@ func TestDanmakuChipPaintLinux(t *testing.T) {
 // 蓝线被 Linux 规则按特异度盖掉（(0,2,1) > (0,2,0)），所以悬停 == 基础。
 func TestDanmakuSepColorsLinux(t *testing.T) {
 	base, hover, cur := danmakuSepColors(true)
-	if base != ui.Hex("#64748b").Alpha(0.18) {
+	if base != s.Hex("#64748b").Alpha(0.18) {
 		t.Errorf("Linux 基础分隔线 = %v, want #64748b .18", base)
 	}
 	if hover != base {
 		t.Errorf("Linux 悬停分隔线 = %v, want == 基础 %v（原版特异度盖掉）", hover, base)
 	}
-	if cur != ui.Hex("#0284c7").Alpha(0.34) {
+	if cur != s.Hex("#0284c7").Alpha(0.34) {
 		t.Errorf("Linux 当前组分隔线 = %v, want #0284c7 .34", cur)
 	}
 
 	// 非 Linux：基础 .14、悬停 sky-500 .24、当前组 studio-blue .30。
 	nb, nh, nc := danmakuSepColors(false)
-	if nb != ui.Hex("#64748b").Alpha(0.14) {
+	if nb != s.Hex("#64748b").Alpha(0.14) {
 		t.Errorf("非 Linux 基础分隔线 = %v, want .14", nb)
 	}
-	if nh != ui.Hex("#0ea5e9").Alpha(0.24) {
+	if nh != s.Hex("#0ea5e9").Alpha(0.24) {
 		t.Errorf("非 Linux 悬停分隔线 = %v, want sky-500 .24", nh)
 	}
-	if nc != ui.Hex("#0284c7").Alpha(0.30) {
+	if nc != s.Hex("#0284c7").Alpha(0.30) {
 		t.Errorf("非 Linux 当前组分隔线 = %v, want .30", nc)
 	}
 }
@@ -297,7 +298,7 @@ func TestDanmakuChipLinuxOpaqueWired(t *testing.T) {
 		a.Danmaku = []Danmaku{{Time: 0, Text: "平台配色测试"}}
 		a.Pos = -1 // 不标当前组：当前组胶囊不受 Linux 覆写影响
 		a.Drawer = DrawerDanmaku
-		tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720))
+		tst := settleTester(ui.NewTester(func() { a.Shell() }, 900, 720))
 		r, ok := tst.Find("平台配色测试")
 		if !ok {
 			t.Fatal("渲染帧里找不到弹幕文字")
@@ -453,7 +454,7 @@ func TestDanmakuTimeLabelCapsuleFitContent(t *testing.T) {
 	a.Drawer = DrawerDanmaku
 	a.Pos = 30
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 900, 720))
 
 	r, ok := tst.Find("00:30")
 	if !ok {
@@ -494,7 +495,7 @@ func TestDanmakuCurrentHighlightWired(t *testing.T) {
 	a.DanmakuAutoScroll = false // 关键：关掉跟随
 	a.Pos = 30
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 900, 720))
 
 	r, ok := tst.Find("00:30")
 	if !ok {
@@ -521,7 +522,7 @@ func TestDanmakuAutoScrollKeptOnClose(t *testing.T) {
 	a.DanmakuAutoScroll = false
 	a.Pos = 30
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 900, 720)
 	tst.Frame()
 	a.Drawer = ""
 	tst.Frame()
@@ -547,7 +548,7 @@ func TestRepliesListVirtualized(t *testing.T) {
 	a.Drawer = DrawerDanmaku
 	a.DanmakuTab = TabReply
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 
 	if !tst.HasText("评论编号0") {
@@ -585,8 +586,8 @@ func TestRepliesListAnchorOnWindowSlide(t *testing.T) {
 	a.Drawer = DrawerDanmaku
 	a.DanmakuTab = TabReply
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
-	tst.Scroll(490, 400, 0, 4000)
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 4000)
 	tst.Frame()
 
 	first, _ := a.repliesList.Visible()
@@ -641,13 +642,13 @@ func TestRepliesListKeyIdentity(t *testing.T) {
 	a.Drawer = DrawerDanmaku
 	a.DanmakuTab = TabReply
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 
-	if a.repliesList.Key == nil {
+	if a.repliesList.key == nil {
 		t.Fatal("评论虚拟列表应设置行键（丢头不跳位依赖它）")
 	}
-	if got, want := a.repliesList.Key(1), (commentKey{user: "乙", sendTime: 50, content: "第二条"}); got != want {
+	if got, want := a.repliesList.key(1), (commentKey{user: "乙", sendTime: 50, content: "第二条"}); got != want {
 		t.Fatalf("第 2 行的键 = %#v, want %#v", got, want)
 	}
 }
@@ -668,8 +669,8 @@ func TestDanmakuListResetsOnDataChange(t *testing.T) {
 	a.DanmakuTab = TabDanmaku
 	a.DanmakuAutoScroll = false // 关掉跟随，免得它把列表滚回当前组
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
-	tst.Scroll(490, 400, 0, 4000)
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 4000)
 	tst.Frame()
 
 	if _, last := a.danmakuList.Visible(); last <= 0 {
@@ -721,7 +722,7 @@ func TestDanmakuTextHasNoBackground(t *testing.T) {
 	if !strings.Contains(flat, `danmakuTextFont`) {
 		t.Error("弹幕文字没有用 danmakuTextFont（13px/650）")
 	}
-	if !strings.Contains(flat, `danmakuText(c,e.Text,danmakuListInk(e.Color,a.Theme.Mode=="dark"))`) {
+	if !strings.Contains(flat, `danmakuText(e.Text,danmakuListInk(e.Color,a.Theme.Mode=="dark"))`) {
 		t.Error("danmakuGroupRow 没有按应用外观选弹幕墨色")
 	}
 	// 用户 2026-10-18 晚间 ⑤ 的教训仍在：不能拿只描述播放栏的 Theme.Dark
@@ -729,17 +730,17 @@ func TestDanmakuTextHasNoBackground(t *testing.T) {
 	if strings.Contains(flat, `danmakuInk(e.Color,t.Dark)`) {
 		t.Error("弹幕列表的墨色跟了播放栏的 Theme.Dark（浅色玻璃上会出白字白底）")
 	}
-	if got := danmakuListInk(0xffffff, false); got != ui.Hex("#1a1a1a") {
+	if got := danmakuListInk(0xffffff, false); got != s.Hex("#1a1a1a") {
 		t.Errorf("danmakuListInk(默认白弹幕, 浅色) = %v, want #1a1a1a", got)
 	}
-	if got := danmakuListInk(0, false); got != ui.Hex("#000000") {
+	if got := danmakuListInk(0, false); got != s.Hex("#000000") {
 		t.Errorf("danmakuListInk(无颜色, 浅色) = %v, want #000000", got)
 	}
 	// 深色抽屉：默认白弹幕保持白、无颜色也转白，不能是黑字。
-	if got := danmakuListInk(0xffffff, true); got != ui.Hex("#ffffff") {
+	if got := danmakuListInk(0xffffff, true); got != s.Hex("#ffffff") {
 		t.Errorf("danmakuListInk(默认白弹幕, 深色) = %v, want #ffffff", got)
 	}
-	if got := danmakuListInk(0, true); got != ui.Hex("#ffffff") {
+	if got := danmakuListInk(0, true); got != s.Hex("#ffffff") {
 		t.Errorf("danmakuListInk(无颜色, 深色) = %v, want #ffffff", got)
 	}
 }
@@ -755,7 +756,7 @@ func TestDanmakuRepeatCountNotFogged(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Danmaku = []Danmaku{{Time: 0, Text: "测试弹幕文字"}, {Time: 0.5, Text: "测试弹幕文字"}}
 	a.Drawer = DrawerDanmaku
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 900, 720))
 
 	if _, ok := tst.Find("测试弹幕文字"); !ok {
 		t.Fatal("渲染帧里找不到弹幕文字")
@@ -788,7 +789,7 @@ func TestDanmakuRepeatCountHeight(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Danmaku = []Danmaku{{Time: 0, Text: "测试弹幕文字"}, {Time: 0.5, Text: "测试弹幕文字"}}
 	a.Drawer = DrawerDanmaku
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 900, 720))
 
 	rr, ok := tst.Find("×2")
 	if !ok {
@@ -835,7 +836,7 @@ func TestDanmakuTimeTotalLineHeight(t *testing.T) {
 		DanmakuAutoScroll: false,
 	}
 	a.Theme = ThemeFor(PeriodAt(12))
-	tt := ui.NewTester(func(c *ui.Context) { a.danmakuBody(c) }, 500, 400)
+	tt := perFrameTester(func() { a.danmakuBody() }, 500, 400)
 	tt.Frame()
 	r, ok := tt.Find("2 条")
 	if !ok {
@@ -873,7 +874,7 @@ func danmakuOverflowApp() *App {
 //     `overflow-y:auto`。
 func TestDanmakuMessageListInnerScroll(t *testing.T) {
 	a := danmakuOverflowApp()
-	tt := ui.NewTester(func(c *ui.Context) { a.danmakuBody(c) }, 500, 400)
+	tt := perFrameTester(func() { a.danmakuBody() }, 500, 400)
 	tt.Frame()
 
 	second, ok := tt.Find("第二组")
@@ -893,7 +894,7 @@ func TestDanmakuMessageListInnerScroll(t *testing.T) {
 		t.Fatal("找不到探针弹幕 024")
 	}
 	beforeProbe, beforeSecond := probe.Y, second.Y
-	tt.Scroll(probe.X+probe.W/2, probe.Y+probe.H/2, 0, 80)
+	tt.Scroll(ui.Point{X: probe.X + probe.W/2, Y: probe.Y + probe.H/2}, 0, 80)
 
 	afterProbe, ok := tt.Find("弹幕024")
 	if !ok {
@@ -964,11 +965,13 @@ func danmakuFollowProbe(t *testing.T, mode string, on bool) *ui.Tester {
 		a.SetAppearance(mode, 0)
 	}
 	a.DanmakuAutoScroll = on
-	return settleTester(ui.NewTester(func(c *ui.Context) {
+	return settleTester(perFrameTester(func() {
+		bridgeApp = a
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		c.Root().Background(ui.RGB(96, 96, 96))
-		ui.Box(c).Absolute().Left(24).Top(24).Size(48, 48).Children(func() {
-			a.danmakuFollowButton(c)
+		c.Root().Style(s.Background(s.RGB(96, 96, 96)))
+		ui.Box().Style(s.Position(s.Absolute), s.Left(24), s.Top(24), s.Width(48), s.Height(48)).Children(func() {
+			a.danmakuFollowButton()
 		})
 	}, 120, 100))
 }
@@ -1017,10 +1020,10 @@ func TestDanmakuFollowButtonActiveGlow(t *testing.T) {
 				t.Errorf("%s：开启 / 关闭的描边没拉开：开 %d，关 %d", mode, onBorder, offBorder)
 			}
 			// 选中语义：toggle 按钮的 Checked 跟着 a.DanmakuAutoScroll。
-			if info, ok := onTst.Access("暂停跟随"); !ok || !info.Checked {
+			if info, ok := onTst.AccessNamed("暂停跟随"); !ok || !info.Checked {
 				t.Errorf("%s：开启态读不到 Checked：%+v ok=%v", mode, info, ok)
 			}
-			if info, ok := offTst.Access("开始跟随"); !ok || info.Checked {
+			if info, ok := offTst.AccessNamed("开始跟随"); !ok || info.Checked {
 				t.Errorf("%s：关闭态不该 Checked：%+v ok=%v", mode, info, ok)
 			}
 			// 两态在键面内有可见差异（不是只换图标墨色）。
@@ -1050,7 +1053,7 @@ func TestRepliesEmptyStateShowsLoading(t *testing.T) {
 	a.Drawer = DrawerDanmaku
 	a.DanmakuTab = TabReply
 	a.RepliesLoading = true
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 	if !tst.HasText("评论加载中…") || tst.HasText("暂无评论") {
 		t.Error("首屏加载中应显示加载提示，不能冒充空结果")
@@ -1081,7 +1084,7 @@ func TestDanmakuAutoScrollCentered(t *testing.T) {
 	a.DanmakuTab = TabDanmaku
 	a.DanmakuAutoScroll = true
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	// 当前组应在视口中央附近，而不是被怼到视口下缘
 	r, ok := tst.Find("弹幕40")
@@ -1108,7 +1111,7 @@ func TestShortCommentsAutoLoadAndRetry(t *testing.T) {
 		calls++
 		a.RepliesLoading, a.RepliesLoadErr = true, false
 	}
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if calls != 1 {
 		t.Fatalf("首屏不满应自动续页一次，calls=%d", calls)
 	}

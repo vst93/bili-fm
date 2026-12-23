@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 
@@ -35,7 +36,7 @@ func TestThreeTimesAudioHandoff(t *testing.T) {
 	defer n.chromeDetach()
 	player.SetMuted(true).SetRate(settings.Speed)
 	player.Seek(time.Second)
-	tester := ui.NewTester(n.view, 320, 200)
+	tester := ui.NewTester(n.viewAll, 320, 200)
 	deadline := time.Now().Add(time.Minute)
 	for !player.Ready() || player.Position() < 1300*time.Millisecond {
 		tester.Frame()
@@ -141,7 +142,7 @@ func TestProgressiveRateChangeKeepsFrames(t *testing.T) {
 	defer player.Close()
 	player.SetMuted(true)
 	player.SetRate(2)
-	tester := ui.NewTester(func(ctx *ui.Context) { ui.Video(ctx, player).Size(96, 64) }, 96, 64)
+	tester := ui.NewTester(func() { ui.Video(player).Style(s.Width(96), s.Height(64)) }, 96, 64)
 	deadline := time.Now().Add(15 * time.Second)
 	for !player.Ready() || player.Position() < 300*time.Millisecond {
 		tester.Frame()
@@ -207,7 +208,7 @@ func TestSpeedChangeDoesNotBlockUI(t *testing.T) {
 	}
 	defer player.Close()
 	player.SetMuted(true)
-	tester := ui.NewTester(func(ctx *ui.Context) { ui.Video(ctx, player).Size(96, 64) }, 96, 64)
+	tester := ui.NewTester(func() { ui.Video(player).Style(s.Width(96), s.Height(64)) }, 96, 64)
 	deadline := time.Now().Add(15 * time.Second)
 	for !player.Ready() || player.Position() < 300*time.Millisecond {
 		tester.Frame()

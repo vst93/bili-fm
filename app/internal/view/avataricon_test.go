@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,10 +21,11 @@ func TestUserButtonPersonIcon(t *testing.T) {
 	a.LoggedIn = false
 	a.Face = ""
 	a.UName = ""
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := perFrameTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		c.Root().Background(ui.Hex("#ffffff"))
-		a.userButton(c)
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		a.userButton()
 	}, 60, 60)
 	tt.Frame()
 	r, ok := tt.Find("登录账号")

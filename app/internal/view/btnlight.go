@@ -5,6 +5,7 @@ import (
 	"math"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -69,34 +70,34 @@ func (l btnLight) alphaAt(x, y, w, h float32) float32 {
 var (
 	// .nav-icon-btn（常态）/ .app-title-bar button（悬停）: 白 .38 → .12 → .02 → 0
 	btnLightNav = newBtnLight(0.30, 0.08, 0.80, 1.10,
-		gradStop{0, ui.Hex("#ffffff").Alpha(0.38)},
-		gradStop{0.30, ui.Hex("#ffffff").Alpha(0.12)},
-		gradStop{0.58, ui.Hex("#ffffff").Alpha(0.02)},
-		gradStop{0.72, ui.Hex("#ffffff").Alpha(0)},
+		gradStop{0, s.Hex("#ffffff").Alpha(0.38)},
+		gradStop{0.30, s.Hex("#ffffff").Alpha(0.12)},
+		gradStop{0.58, s.Hex("#ffffff").Alpha(0.02)},
+		gradStop{0.72, s.Hex("#ffffff").Alpha(0)},
 	)
 	// .top-tool-btn / .search-submit-btn（常态）: 白 .36 → .10 → 0
 	btnLightTool = newBtnLight(0.30, 0.08, 0.80, 1.10,
-		gradStop{0, ui.Hex("#ffffff").Alpha(0.36)},
-		gradStop{0.30, ui.Hex("#ffffff").Alpha(0.10)},
-		gradStop{0.72, ui.Hex("#ffffff").Alpha(0)},
+		gradStop{0, s.Hex("#ffffff").Alpha(0.36)},
+		gradStop{0.30, s.Hex("#ffffff").Alpha(0.10)},
+		gradStop{0.72, s.Hex("#ffffff").Alpha(0)},
 	)
 	// .nav-icon-btn（深色）：白 .38 的左上径向光在深色底上会显成一块灰白污渍，
 	// 收成低强度冷色反射（与 --player-sheen 深色那层同色系）。
 	btnLightNavDark = newBtnLight(0.30, 0.08, 0.80, 1.10,
-		gradStop{0, ui.Hex("#a9d9f4").Alpha(0.09)},
-		gradStop{0.30, ui.Hex("#a9d9f4").Alpha(0.03)},
-		gradStop{0.72, ui.Hex("#a9d9f4").Alpha(0)},
+		gradStop{0, s.Hex("#a9d9f4").Alpha(0.09)},
+		gradStop{0.30, s.Hex("#a9d9f4").Alpha(0.03)},
+		gradStop{0.72, s.Hex("#a9d9f4").Alpha(0)},
 	)
 	// .app-title-bar button.app-title-bar-close（悬停，暖红）: 白 .30 → 0
 	btnLightClose = newBtnLight(0.30, 0.08, 0.80, 1.10,
-		gradStop{0, ui.Hex("#ffffff").Alpha(0.30)},
-		gradStop{0.72, ui.Hex("#ffffff").Alpha(0)},
+		gradStop{0, s.Hex("#ffffff").Alpha(0.30)},
+		gradStop{0.72, s.Hex("#ffffff").Alpha(0)},
 	)
 	// 以上各族的 :active（居中）: 白 .16 → .04(38%) → 0(65%)
 	btnLightPress = newBtnLight(0.50, 0.50, 0.50, 0.60,
-		gradStop{0, ui.Hex("#ffffff").Alpha(0.16)},
-		gradStop{0.38, ui.Hex("#ffffff").Alpha(0.04)},
-		gradStop{0.65, ui.Hex("#ffffff").Alpha(0)},
+		gradStop{0, s.Hex("#ffffff").Alpha(0.16)},
+		gradStop{0.38, s.Hex("#ffffff").Alpha(0.04)},
+		gradStop{0.65, s.Hex("#ffffff").Alpha(0)},
 	)
 )
 

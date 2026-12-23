@@ -27,8 +27,8 @@ func TestAccountInvalidationDropsBrowsingKeepsPlayback(t *testing.T) {
 		l.Page = 5
 		l.HasMore = true
 		l.Dropped = true
-		l.GridScroll.Y = 320
-		l.Scroll.Y = 160
+		l.GridScroll.ScrollTo(0, 320)
+		l.Scroll.ScrollTo(0, 160)
 		oldCtx[key], oldGen[key] = l.Context, l.Gen
 	}
 
@@ -45,14 +45,15 @@ func TestAccountInvalidationDropsBrowsingKeepsPlayback(t *testing.T) {
 	genBefore := a.BrowseGeneration
 
 	// 播放列表与播放状态不属于浏览列表，换账号必须原样保留。
-	a.Playlist = []view.PlayItem{{ID: "p1", Bvid: "BVP"}}
-	a.SeriesPlaylist = []view.PlayItem{{ID: "s1", Bvid: "BVS"}}
-	a.PlayingPlaylist = view.ListUser
+	a.Playlists = []view.Playlist{
+		{ID: view.DefaultPlaylistID, Name: "默认列表", Items: []view.PlayItem{{ID: "p1", Bvid: "BVP"}}},
+		{ID: "pl-2", Name: "通勤", Items: []view.PlayItem{{ID: "s1", Bvid: "BVS"}}},
+	}
+	a.PlayingPlaylist = view.DefaultPlaylistID
 	a.Track = &view.Track{Bvid: "BVplaying", Title: "正在播"}
 	a.Queue = []view.Track{{Bvid: "BVplaying"}}
 	a.Index = 0
-	wantPlaylist := append([]view.PlayItem(nil), a.Playlist...)
-	wantSeries := append([]view.PlayItem(nil), a.SeriesPlaylist...)
+	wantLists := append([]view.Playlist(nil), a.Playlists...)
 	wantTrack := *a.Track
 
 	c.invalidateBrowsingForAccount()
@@ -66,7 +67,7 @@ func TestAccountInvalidationDropsBrowsingKeepsPlayback(t *testing.T) {
 	for _, key := range keys {
 		l := a.ListFor(key)
 		if l.Cards != nil || l.Context != "" || l.Initialized || l.Loading || l.Page != 0 ||
-			l.HasMore || l.Dropped || l.LoadErr || l.GridScroll.Y != 0 || l.Scroll.Y != 0 {
+			l.HasMore || l.Dropped || l.LoadErr || l.GridScroll.Y() != 0 || l.Scroll.Y() != 0 {
 			t.Errorf("%s 没被清干净：%+v", key, l)
 		}
 		if l.Gen <= oldGen[key] {
@@ -92,13 +93,10 @@ func TestAccountInvalidationDropsBrowsingKeepsPlayback(t *testing.T) {
 			a.UpFollowPending, a.UpFollowed, a.UpFans)
 	}
 
-	if !reflect.DeepEqual(a.Playlist, wantPlaylist) {
-		t.Errorf("换账号动了播放列表：%+v", a.Playlist)
+	if !reflect.DeepEqual(a.Playlists, wantLists) {
+		t.Errorf("换账号动了播放列表：%+v", a.Playlists)
 	}
-	if !reflect.DeepEqual(a.SeriesPlaylist, wantSeries) {
-		t.Errorf("换账号动了合集播放列表：%+v", a.SeriesPlaylist)
-	}
-	if a.Track == nil || *a.Track != wantTrack || a.PlayingPlaylist != view.ListUser || a.Index != 0 {
+	if a.Track == nil || *a.Track != wantTrack || a.PlayingPlaylist != view.DefaultPlaylistID || a.Index != 0 {
 		t.Errorf("换账号动了播放状态：track=%+v playlist=%q index=%d", a.Track, a.PlayingPlaylist, a.Index)
 	}
 }

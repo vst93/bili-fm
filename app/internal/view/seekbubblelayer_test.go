@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -56,7 +57,7 @@ func seekBubblePopoverOverlap(t *testing.T) (*App, *ui.Tester, float32, float32)
 func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
 	a, tst, x, y := seekBubblePopoverOverlap(t)
 
-	tst.Move(x, y)
+	tst.MoveTo(ui.Point{X: x, Y: y})
 	tst.Frame()
 	if a.seekBubbleLabel != "" {
 		t.Errorf("指针在音量弹层上时时间胶囊被点亮（label=%q）：弹层交互穿透到了进度条",
@@ -67,7 +68,7 @@ func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
 	// 上面的断言不是「点在进度条外」的假通过）。
 	a.ShowVolume = false
 	tst.Frame()
-	tst.Move(x, y) // 指针没动也要重推一帧命中链
+	tst.MoveTo(ui.Point{X: x, Y: y}) // 指针没动也要重推一帧命中链
 	tst.Frame()
 	if a.seekBubbleLabel == "" {
 		t.Error("关掉弹层后同一个点仍不点亮时间胶囊：点位根本不在进度条上，测试前提有误")
@@ -79,11 +80,16 @@ func TestSeekBubbleIgnoresPopoverHover(t *testing.T) {
 // Hovered() 走。这里是源码链断言（命中链是框架内部状态，无头测试里靠行为
 // 断言已由 TestSeekBubbleIgnoresPopoverHover 覆盖）。
 func TestSeekBubbleHoverUsesHitChain(t *testing.T) {
-	flat := flatten(t, "playerbar.go")
-	if !strings.Contains(flat, "over:=s.Hovered()") {
-		t.Error("seekBubble 的 over 没有改读命中链（s.Hovered()）")
+	// 1.0 写法：悬停判定走滑杆桥的 hover 信号（由命中链 OnHover 写入）；气泡的
+	// 绘制在 playerbar_shared.go 的 seekBubbleState.draw 里（主窗与视频窗共用）。
+	flat := flatten(t, "playerbar_shared.go")
+	if !strings.Contains(flat, `b.Bubble.draw(s,sb.px,sb.hover,b.Dur,0)`) {
+		t.Error("seekBubble 的悬停没有接滑杆桥的 hover 信号")
 	}
-	if strings.Contains(flat, "px,_,over:=s.PointerPosition()") {
+	if !strings.Contains(flat, `hover.Get()&&dur>0`) {
+		t.Error("seekBubble 的显隐没有跟随 hover 信号")
+	}
+	if strings.Contains(flat, "s.PointerPosition()") {
 		t.Error("seekBubble 仍在用 PointerPosition 的矩形包含判定悬停")
 	}
 }
@@ -102,7 +108,7 @@ func TestPlayerBarTopBorderUnderChildren(t *testing.T) {
 	if !a.Theme.HighContrast {
 		t.Fatal("高对比偏好没有生效（Shell 里 Theme 被时段基态重置？）")
 	}
-	if a.Theme.PlayerBorder == ui.Hex("#ffffff").Alpha(0.72) {
+	if a.Theme.PlayerBorder == s.Hex("#ffffff").Alpha(0.72) {
 		t.Fatal("高对比下 PlayerBorder 仍是浅色白 .72，测不出差异")
 	}
 	bar, ok := tst.Find("播放进度")
@@ -110,7 +116,7 @@ func TestPlayerBarTopBorderUnderChildren(t *testing.T) {
 		t.Fatal("播放栏里找不到进度条")
 	}
 	// 悬停进度条中段，生成时间胶囊。
-	tst.Move(bar.X+bar.W*0.5, bar.Y+bar.H/2)
+	tst.MoveTo(ui.Point{X: bar.X + bar.W*0.5, Y: bar.Y + bar.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	if a.seekBubbleLabel == "" {

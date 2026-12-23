@@ -1,12 +1,14 @@
 package view
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"math"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,10 +54,10 @@ func TestDrawerCardCursorIsDefault(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到卡片标题")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
-	if got := tt.Cursor(); got != ui.CursorDefault {
-		t.Errorf("抽屉卡片悬停光标 = %v, want 默认箭头（%v）", got, ui.CursorDefault)
+	if got := tt.Cursor(); got != s.CursorDefault {
+		t.Errorf("抽屉卡片悬停光标 = %v, want 默认箭头（%v）", got, s.CursorDefault)
 	}
 }
 
@@ -63,17 +65,17 @@ func TestDrawerCardCursorIsDefault(t *testing.T) {
 func TestPlaylistRowCursorIsDefault(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Playlist = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}}
+	testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}}
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
 	r, ok := tt.Find("P0")
 	if !ok {
 		t.Fatal("找不到播放列表分集名")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
-	if got := tt.Cursor(); got != ui.CursorDefault {
-		t.Errorf("播放列表行悬停光标 = %v, want 默认箭头（%v）", got, ui.CursorDefault)
+	if got := tt.Cursor(); got != s.CursorDefault {
+		t.Errorf("播放列表行悬停光标 = %v, want 默认箭头（%v）", got, s.CursorDefault)
 	}
 }
 
@@ -107,10 +109,11 @@ func TestCoverPlaceholderDrawnWhileLoading(t *testing.T) {
 				Lazy:   true, // 只读缓存：拿不到真图 → 走占位图分支
 				Fields: [cardFieldsMax]cardField{{Kind: fieldAuthor, Text: "UP主"}}, NFields: 1,
 			}
-			img := ui.Render(func(c *ui.Context) {
-				c.Root().Background(ui.RGB(90, 90, 90))
-				ui.Box(c).Absolute().Left(20).Top(20).Size(220, 170).Children(func() {
-					a.renderCard(c, spec)
+			img := ui.Render(func() {
+				c := ui.Current()
+				c.Root().Style(s.Background(s.RGB(90, 90, 90)))
+				ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(220), s.Height(170)).Children(func() {
+					a.renderCard(spec)
 				})
 			}, 300, 260, 1)
 
@@ -165,9 +168,9 @@ func TestPlaylistTabWidthTracksCount(t *testing.T) {
 	width := func(n int) float32 {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		a.Playlist = make([]PlayItem, n)
-		for i := range a.Playlist {
-			a.Playlist[i] = PlayItem{ID: fmt.Sprintf("x%d", i), Part: "P", Title: "T"}
+		testDefaultPlaylist(a).Items = make([]PlayItem, n)
+		for i := range testDefaultPlaylist(a).Items {
+			testDefaultPlaylist(a).Items[i] = PlayItem{ID: fmt.Sprintf("x%d", i), Part: "P", Title: "T"}
 		}
 		a.Drawer = DrawerPlaylist
 		tt := shellTester(t, a)
@@ -187,9 +190,9 @@ func TestPlaylistTabWidthTracksCount(t *testing.T) {
 	}
 }
 
-// tabLabelForTest 拼出播放列表抽屉「我的列表」tab 的文案（与 playlistTabs 一致）。
+// tabLabelForTest 拼出播放列表抽屉当前列表切换器的文案（与 playlistHeader 一致）。
 func tabLabelForTest(n int) string {
-	return fmt.Sprintf("我的列表(%d)", n)
+	return fmt.Sprintf("默认列表(%d)", n)
 }
 
 // TestPlaylistRowsVirtualized 钉住播放列表记录行也走虚拟化 ui.List：上百条
@@ -201,7 +204,7 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 	a := NewApp(func() {})
 	a.Images = newRecordingCache()
 	for i := 0; i < 200; i++ {
-		a.Playlist = append(a.Playlist, PlayItem{
+		testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items, PlayItem{
 			ID:    fmt.Sprintf("p%d", i),
 			Bvid:  fmt.Sprintf("BV%d", i),
 			Part:  fmt.Sprintf("记录%d", i),
@@ -210,9 +213,9 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 		})
 	}
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
+	a.PlaylistTab = DefaultPlaylistID
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("记录0") {
 		t.Fatal("首屏应构建第一条记录行")
 	}
@@ -232,7 +235,7 @@ func TestPlaylistRowsVirtualized(t *testing.T) {
 		t.Fatalf("首屏预取了 %d 张缩略图（屏外记录也被请求，懒加载失效）", requested)
 	}
 
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	if !tst.HasText("记录199") {
 		t.Fatal("滚到底应构建末尾记录行")
@@ -249,7 +252,7 @@ func TestPlaylistCoverPrefetchVisibleOnly(t *testing.T) {
 	cs := newCoverServer(t)
 	a := NewApp(func() {})
 	for i := 0; i < 120; i++ {
-		a.Playlist = append(a.Playlist, PlayItem{
+		testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items, PlayItem{
 			ID:   fmt.Sprintf("p%d", i),
 			Bvid: fmt.Sprintf("BV%d", i),
 			Part: fmt.Sprintf("记录%d", i),
@@ -257,9 +260,9 @@ func TestPlaylistCoverPrefetchVisibleOnly(t *testing.T) {
 		})
 	}
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
+	a.PlaylistTab = DefaultPlaylistID
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tst.Frame()
@@ -312,7 +315,7 @@ func TestDrawerCardHoverTransition(t *testing.T) {
 	}
 
 	rest := blueness()
-	tst.Move(box.X+box.W/2, box.Y+box.H/2)
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
 	enter := blueness() // 移入当帧（elapsed = 0）
 	tst.Advance(200 * time.Millisecond)
 	hover := blueness()
@@ -325,7 +328,7 @@ func TestDrawerCardHoverTransition(t *testing.T) {
 		t.Errorf("移入当帧描边就跳到了 %.1f（常态 %.1f）—— 没有过渡", enter, rest)
 	}
 	// 回落同样走过渡：移出当帧不能立刻褪成常态。
-	tst.Move(box.X-80, box.Y+box.H/2)
+	tst.MoveTo(ui.Point{X: box.X - 80, Y: box.Y + box.H/2})
 	leave := blueness()
 	tst.Advance(300 * time.Millisecond)
 	back := blueness()
@@ -373,16 +376,23 @@ func TestCardHoverIntentHysteresis(t *testing.T) {
 // 0 和 -3 之间来回，动画会一直请求新帧，Advance 结束后 FramePending 仍为真。
 func TestCardHoverBottomEdgeSettles(t *testing.T) {
 	tst, box := cardGlowProbe(t)
-	tst.Move(box.X+box.W/2, box.Y+box.H-1)
-	tst.Advance(200 * time.Millisecond)
-	if tst.FramePending() {
+	// 迁移到 1.0 的每帧重建桥后，帧循环一直续帧（立即模式语义），
+	// FrameRequested 不再能区分「动画没停」——改以画面是否还在变作判据。
+	settles := func() bool {
+		tst.Advance(200 * time.Millisecond)
+		before := tst.Image()
+		tst.Advance(100 * time.Millisecond)
+		after := tst.Image()
+		return bytes.Equal(before.Pix, after.Pix)
+	}
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H - 1})
+	if !settles() {
 		t.Fatal("指针停在卡片底边时悬停动画没有落定（上浮后脱离命中区，反复抽动）")
 	}
 
 	// 真正移开（超过余量）后必须能回落并落定，不能因为迟滞卡在悬停态。
-	tst.Move(box.X+box.W/2, box.Y+box.H+cardHoverSlop+8)
-	tst.Advance(300 * time.Millisecond)
-	if tst.FramePending() {
+	tst.MoveTo(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H + cardHoverSlop + 8})
+	if !settles() {
 		t.Fatal("指针离开卡片后悬停动画没有落定")
 	}
 }

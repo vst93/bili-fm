@@ -19,6 +19,23 @@ import "github.com/egoist/mygo/ui"
 // 另外唱片自转的**目标角**每帧都在变（AnimatePose 在 ReduceMotion 下会瞬移到
 // 目标，于是变成一秒一跳），原版是 `.record-disc { animation: none }`，所以
 // 也得在目标角上单独处理（见 discTargetAngle / App.resetDisc）。
-func reduceMotion(c *ui.Context) bool {
-	return c.Preferences().ReduceMotion
+func reduceMotion() bool {
+	f := reduceMotionFrame
+	if f == 0 {
+		return ui.Current().Preferences().ReduceMotion
+	}
+	if f != reduceMotionCachedFrame {
+		reduceMotionCachedFrame = f
+		// 每帧一次的快照读：偏好变化由 Shell 的 Watch 写进 rt.prefs / 岛 key，
+		// 这里不需要也不应该订阅（否则构建体里读信号会报 untracked read）。
+		reduceMotionCached = ui.Untrack(func() bool {
+			return ui.Current().Preferences().ReduceMotion
+		})
+	}
+	return reduceMotionCached
 }
+
+var (
+	reduceMotionCachedFrame uint64
+	reduceMotionCached      bool
+)

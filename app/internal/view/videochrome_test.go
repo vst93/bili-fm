@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -108,7 +109,7 @@ func videoChromeProbe(t *testing.T, w, h int) (*VideoChrome, *videoStubPlayer, *
 		Pl:    pl,
 		Win:   win,
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, w, h)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, float32(w), float32(h))
 	tt.Frame()
 	return ch, pl, win, tt
 }
@@ -136,7 +137,7 @@ func TestVideoChromeAutoHide(t *testing.T) {
 		t.Errorf("静止 3.5s 后控件条仍可见（alpha=%v）", ch.idle.alpha)
 	}
 	// 移动指针：立刻开始浮出，并在 140ms 内到 1。
-	tt.Move(200, 200)
+	tt.MoveTo(ui.Point{X: 200, Y: 200})
 	tt.Frame()
 	if ch.idle.alpha <= 0 {
 		t.Fatalf("移动指针后控件条没有浮出（alpha=%v）", ch.idle.alpha)
@@ -166,7 +167,7 @@ func TestVideoChromeAutoHideFullScreen(t *testing.T) {
 	if ch.idle.alpha != 0 {
 		t.Errorf("全屏下静止 4s 控件条没收起（alpha=%v）", ch.idle.alpha)
 	}
-	tt.Move(400, 300)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	tt.Frame()
 	if ch.idle.alpha <= 0 {
 		t.Error("全屏下移动指针控件条没有浮出")
@@ -179,7 +180,7 @@ func TestVideoChromeHoldOnBarHover(t *testing.T) {
 	ch, _, _, tt := videoChromeProbe(t, 640, 360)
 	w, h := float32(640), float32(360)
 	// 控件条中心（离底 10 + 44/2）。
-	tt.Move(w/2, h-videoInset-videoChromeBarH/2)
+	tt.MoveTo(ui.Point{X: w / 2, Y: h - videoInset - videoChromeBarH/2})
 	tt.Frame()
 	if !ch.barHover {
 		t.Fatalf("指针在控件条上，barHover 应为真（alpha=%v）", ch.idle.alpha)
@@ -199,7 +200,7 @@ func TestVideoChromeHiddenIgnoresInput(t *testing.T) {
 		t.Fatalf("控件条没收起（alpha=%v）", ch.idle.alpha)
 	}
 	before := pl.pauses
-	tt.ClickAt(320, 180) // 画面正中
+	tt.ClickAt(ui.Point{X: 320, Y: 180}) // 画面正中
 	tt.Advance(videoDoubleClick)
 	if pl.pauses == before {
 		t.Error("控件条收起后点画面没有触发播放/暂停")
@@ -213,7 +214,7 @@ func TestVideoChromeHiddenIgnoresInput(t *testing.T) {
 func TestVideoChromeClickArbitration(t *testing.T) {
 	ch, pl, win, tt := videoChromeProbe(t, 640, 360)
 	// 单击：动作延后到双击窗口结束才执行。
-	tt.ClickAt(320, 180)
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
 	if pl.pauses != 0 {
 		t.Fatalf("单击立刻切了播放（应等 %v 的双击窗口）", videoDoubleClick)
 	}
@@ -224,8 +225,8 @@ func TestVideoChromeClickArbitration(t *testing.T) {
 	// 双击：只切全屏，不再切播放。（两次双击之间要越过系统的双击间隔
 	// 500ms，否则第三、四下会被算成三连击 / 四连击，mygo 不再报 DoubleClicked。）
 	tt.Advance(600 * time.Millisecond)
-	tt.ClickAt(320, 180)
-	tt.ClickAt(320, 180)
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
 	tt.Advance(videoDoubleClick + 20*time.Millisecond)
 	if win.sets != 1 || !win.full {
 		t.Errorf("双击没有进入全屏（sets=%d full=%v）", win.sets, win.full)
@@ -235,8 +236,8 @@ func TestVideoChromeClickArbitration(t *testing.T) {
 	}
 	// 再双击：退出全屏。
 	tt.Advance(600 * time.Millisecond)
-	tt.ClickAt(320, 180)
-	tt.ClickAt(320, 180)
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
+	tt.ClickAt(ui.Point{X: 320, Y: 180})
 	tt.Advance(videoDoubleClick + 20*time.Millisecond)
 	if win.full {
 		t.Error("再双击没有退出全屏")
@@ -526,7 +527,7 @@ func TestVideoFullScreenKeepsPlayback(t *testing.T) {
 func TestVideoChromeWithoutWindow(t *testing.T) {
 	ch := &VideoChrome{Theme: ThemeFor(PeriodAt(12)), Title: "x",
 		Pl: &videoStubPlayer{playing: true, ready: true, dur: 10 * time.Second}}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 480, 270)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 480, 270)
 	tt.Frame()
 	tt.Key(0, ui.KeyF)
 	tt.Frame()
@@ -650,9 +651,9 @@ func TestVideoChromeContrast(t *testing.T) {
 		"dark":  ThemeFor(PeriodAt(12)).withAppearance("dark", 0),
 	}
 	for name, th := range themes {
-		for _, under := range []ui.Color{ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)} {
+		for _, under := range []style.Color{style.RGB(0, 0, 0), style.RGB(255, 255, 255)} {
 			panel := composite(th.Panel, under)
-			for label, c := range map[string]ui.Color{
+			for label, c := range map[string]style.Color{
 				"Ink":   th.Ink,
 				"Muted": th.Muted,
 				"Blue":  th.Blue,
@@ -679,7 +680,7 @@ func TestVideoChromePaintsChrome(t *testing.T) {
 		}
 		ch := &VideoChrome{Theme: th, Title: "标题", Pl: &videoStubPlayer{playing: true, ready: true,
 			dur: 100 * time.Second, pos: 30 * time.Second}}
-		tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 640, 360)
+		tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 		tt.Frame()
 		img := tt.Image()
 		nonBlack := func(x0, y0, x1, y1 int) int {
@@ -749,16 +750,16 @@ func TestVideoTimeText(t *testing.T) {
 // ---------------------------------------------------------------- 工具
 
 // composite 把半透明色叠在不透明底上。
-func composite(c, under ui.Color) ui.Color {
+func composite(c, under style.Color) style.Color {
 	a := float32(c.A) / 255
 	mix := func(fg, bg uint8) uint8 {
 		return uint8(float32(fg)*a + float32(bg)*(1-a) + 0.5)
 	}
-	return ui.RGB(mix(c.R, under.R), mix(c.G, under.G), mix(c.B, under.B))
+	return style.RGB(mix(c.R, under.R), mix(c.G, under.G), mix(c.B, under.B))
 }
 
 // relativeLuminance 是 WCAG 的相对亮度。
-func relativeLuminance(c ui.Color) float64 {
+func relativeLuminance(c style.Color) float64 {
 	lin := func(v uint8) float64 {
 		s := float64(v) / 255
 		if s <= 0.03928 {
@@ -770,7 +771,7 @@ func relativeLuminance(c ui.Color) float64 {
 }
 
 // contrastRatio 是 WCAG 的对比度。
-func contrastRatio(a, b ui.Color) float64 {
+func contrastRatio(a, b style.Color) float64 {
 	la, lb := relativeLuminance(a), relativeLuminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -781,16 +782,16 @@ func contrastRatio(a, b ui.Color) float64 {
 // ---------------------------------------------------------------- 主题跟随
 
 // sampleRGB 取一个像素（图像坐标 = DIP，Tester 默认 zoom 1）。
-func sampleRGB(img *image.RGBA, x, y int) ui.Color {
+func sampleRGB(img *image.RGBA, x, y int) style.Color {
 	if x < 0 || y < 0 || x >= img.Rect.Dx() || y >= img.Rect.Dy() {
-		return ui.Color{}
+		return style.Color{}
 	}
 	c := img.RGBAAt(x, y)
-	return ui.RGB(c.R, c.G, c.B)
+	return style.RGB(c.R, c.G, c.B)
 }
 
 // distRGB 是两色之间最大的单通道差（0..255）。
-func distRGB(a, b ui.Color) int {
+func distRGB(a, b style.Color) int {
 	d := func(x, y uint8) int {
 		if x > y {
 			return int(x - y)
@@ -802,8 +803,8 @@ func distRGB(a, b ui.Color) int {
 
 // nearestRGB 在一个盒子里找与 want 最接近的像素，返回那个像素与它的通道差。
 // 用来断言「这段文字真的用主题令牌画出来了」而不需要猜字形落在哪一列。
-func nearestRGB(img *image.RGBA, box ui.Rect, want ui.Color) (ui.Color, int) {
-	best, bestD := ui.Color{}, 1<<30
+func nearestRGB(img *image.RGBA, box ui.Rect, want style.Color) (style.Color, int) {
+	best, bestD := style.Color{}, 1<<30
 	x0, y0 := max(int(box.X), 0), max(int(box.Y), 0)
 	x1, y1 := min(int(box.X+box.W)+1, img.Rect.Dx()), min(int(box.Y+box.H)+1, img.Rect.Dy())
 	for y := y0; y < y1; y++ {
@@ -875,7 +876,7 @@ func TestVideoChromeFollowsThemeWhileOpen(t *testing.T) {
 	for _, ink := range []struct {
 		name string
 		box  ui.Rect
-		want ui.Color
+		want style.Color
 		img  *image.RGBA
 	}{
 		{"标题栏", title, light.Ink, imgLight},
@@ -912,7 +913,7 @@ func TestVideoChromeFollowsThemeWhileOpen(t *testing.T) {
 	}
 	for _, ink := range []struct {
 		name string
-		want ui.Color
+		want style.Color
 		img  *image.RGBA
 	}{
 		{"设置面板", light.text(settingsItemInk), panelLight},

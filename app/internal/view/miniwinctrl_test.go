@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,7 +29,7 @@ func miniPendingProbe(t *testing.T, pending bool) *ui.Tester {
 	a.WindowControlPending = pending
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }
@@ -40,17 +41,17 @@ func miniPendingProbe(t *testing.T, pending bool) *ui.Tester {
 // 不透明度**就是**原版那条 `opacity: 0.34`。这里换桩 titleBarBtnFade 把三值
 // 截下来逐项断言。
 func TestMiniControlDisabledStyleTarget(t *testing.T) {
-	orig := titleBarBtnFade
-	t.Cleanup(func() { titleBarBtnFade = orig })
+	orig := titleBarBtnFadeLive
+	t.Cleanup(func() { titleBarBtnFadeLive = orig })
 
 	type call struct {
-		bg, ink ui.Color
+		bg, ink s.Color
 		op      float32
 	}
 	var calls []call
-	titleBarBtnFade = func(b ui.Element, bg, ink ui.Color, opacity float32, reduce bool) (ui.Color, ui.Color, float32) {
+	titleBarBtnFadeLive = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (func() s.Color, func() s.Color, *ui.Animated) {
 		calls = append(calls, call{bg, ink, opacity})
-		return bg, ink, opacity
+		return func() s.Color { return bg }, func() s.Color { return ink }, ui.NewAnimatedDetached(opacity, ui.Animation{})
 	}
 
 	miniPendingProbe(t, true)
@@ -63,7 +64,7 @@ func TestMiniControlDisabledStyleTarget(t *testing.T) {
 	}
 	want := miniControlDisabledOpacity
 	for i, c := range calls {
-		if c.bg != ui.Transparent {
+		if c.bg != s.Transparent {
 			t.Errorf("第 %d 颗键禁用态底色 = %v，应为透明（没有悬停/按压高光）", i, c.bg)
 		}
 		if c.ink != ThemeFor(PeriodAt(12)).Muted {
@@ -88,7 +89,7 @@ func TestMiniControlPendingIgnoresClicks(t *testing.T) {
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Act.SetMini = func(bool) { mini++ }
 		a.Act.TogglePin = func() { pin++ }
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 
 		for _, label := range []string{"切换到窗口模式", "窗口置顶"} {
@@ -96,7 +97,7 @@ func TestMiniControlPendingIgnoresClicks(t *testing.T) {
 			if !ok {
 				t.Fatalf("找不到迷你窗控制键 %q", label)
 			}
-			tst.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tst.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tst.Frame()
 		}
 		if pending {
@@ -136,7 +137,7 @@ func miniHoverReaction(t *testing.T, pending bool) int {
 		a.WindowControlPending = pending
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		return tst
 	}
@@ -145,10 +146,10 @@ func miniHoverReaction(t *testing.T, pending bool) int {
 	if !ok {
 		t.Fatal("找不到置顶键")
 	}
-	avert.Move(miniWidth-2, 2) // 指针停在远处（标题栏右上角）
+	avert.MoveTo(ui.Point{X: miniWidth - 2, Y: 2}) // 指针停在远处（标题栏右上角）
 	settleTitleBarFade(avert)
 	over := build()
-	over.Move(r.X+r.W/2, r.Y+r.H/2) // 压在置顶键上
+	over.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}) // 压在置顶键上
 	settleTitleBarFade(over)
 	x, y := miniBtnPixels(avert, r), miniBtnPixels(over, r)
 	if len(x) != len(y) {
@@ -190,7 +191,7 @@ func TestMiniControlPendingDimsButton(t *testing.T) {
 		a.WindowControlPending = pending
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		r, ok := tst.Find("切换到窗口模式")
 		if !ok {
@@ -226,13 +227,13 @@ func TestMiniControlNoPressScaleWhenPending(t *testing.T) {
 	a.WindowControlPending = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	before, ok := tst.Find("窗口置顶")
 	if !ok {
 		t.Fatal("找不到置顶键")
 	}
-	tst.Press(before.X+before.W/2, before.Y+before.H/2)
+	tst.Press(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2}, 0)
 	time.Sleep(200 * time.Millisecond) // 按压缩放（160ms）若生效早该跑完
 	tst.Frame()
 	after, ok := tst.Find("窗口置顶")
@@ -242,7 +243,7 @@ func TestMiniControlNoPressScaleWhenPending(t *testing.T) {
 	if before != after {
 		t.Errorf("在途时按下键的矩形变了（%+v → %+v）——原版 :disabled 是 transform: none", before, after)
 	}
-	tst.Release(before.X+before.W/2, before.Y+before.H/2)
+	tst.Release(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
 }
 
 // TestMiniTitleBarWindowControls 钉住迷你模式标题栏里的自绘最小化 / 隐藏窗口键。
@@ -268,7 +269,7 @@ func TestMiniTitleBarWindowControls(t *testing.T) {
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		return a, tst
 	}
@@ -343,15 +344,15 @@ func TestMiniTitleBarControlTrayHugsButtons(t *testing.T) {
 		t.Fatalf("读 mini.go 失败：%v", err)
 	}
 	flat := strings.Join(strings.Fields(string(src)), "")
-	want := "bar:=ui.Row(c).FillWidth().Height(miniTitleBar).Shrink(0).Padding(0,miniTitleBarPadX).DragWindow().Justify(ui.End)"
+	want := "bar:=ui.Row().Style(s.Width(s.Fill),s.Height(miniTitleBar),s.NoShrink(true),s.Padding(0,miniTitleBarPadX),s.Justify(s.End)).DragWindow()"
 	if !strings.Contains(flat, want) {
 		t.Errorf("迷你标题栏没把控制托盘推到右端：找不到 %q", want)
 	}
-	row := "wc:=ui.Row(c).Shrink(0).Gap(tbWinCtrlGap).Padding(miniWinCtrlPadY,miniWinCtrlPadX).AlignItems(ui.Center)"
+	row := "wc:=ui.Row().Style(s.NoShrink(true),s.Gap(tbWinCtrlGap),s.Padding(miniWinCtrlPadY,miniWinCtrlPadX),s.Align(s.Center))"
 	if !strings.Contains(flat, row) {
 		t.Errorf("控制托盘不是按内容收宽（Shrink(0)）：找不到 %q", row)
 	}
-	if strings.Contains(flat, "ui.Row(c).Grow(1).Justify(ui.End).Gap(tbWinCtrlGap)") {
+	if strings.Contains(flat, "s.Grow(1),s.Justify(s.End),s.Gap(tbWinCtrlGap)") {
 		t.Error("控制托盘又写成 Grow(1)：背景会铺满整行")
 	}
 }

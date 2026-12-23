@@ -18,15 +18,16 @@ import (
 // 弹层从「右中、缩到 96%、全透明」淡入放大到常态。原生版此前没有这层，
 // 弹层是硬切出现的（原版倍速弹层确实没有这条，所以只给音量弹层）。
 
+// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 // popoverEnterOf 在一个真实 context 里取一次 volumePopoverEnter（免手搓 ui.Context）。
-func popoverEnterOf(t *testing.T, prefs *ui.Preferences) (ui.ElementTransition, bool) {
+func popoverEnterOf(t *testing.T, prefs *ui.Preferences) (*ui.Transition, bool) {
 	t.Helper()
 	var (
-		tr ui.ElementTransition
+		tr *ui.Transition
 		ok bool
 	)
-	tst := ui.NewTester(func(c *ui.Context) {
-		tr, ok = volumePopoverEnter(c)
+	tst := perFrameTester(func() {
+		tr, ok = volumePopoverEnter()
 	}, 100, 100)
 	if prefs != nil {
 		tst.SetPreferences(*prefs)
@@ -47,26 +48,22 @@ func TestVolumePopoverEnterTokens(t *testing.T) {
 	if !ok {
 		t.Fatal("常态下 volumePopoverEnter 应返回 ok=true")
 	}
-	if tr.Duration != volumePopoverEnterDuration {
-		t.Errorf("Duration = %v, want %v", tr.Duration, volumePopoverEnterDuration)
+	if tr.Animation.Duration != volumePopoverEnterDuration {
+		t.Errorf("Duration = %v, want %v", tr.Animation.Duration, volumePopoverEnterDuration)
 	}
-	if tr.Enter == nil {
-		t.Fatal("Enter 不应为 nil")
+	// 1.0：入场起点是 s.Enter(s.Scale(0.96), s.Opacity(0)) 属性，不挂在
+	// *ui.Transition 上；这里钉住过渡体本身动画了 Opacity 与 Pose。
+	if !tr.Opacity {
+		t.Error("Transition 未动画 Opacity（@starting-style 的 opacity: 0）")
 	}
-	if tr.Enter.Scale != 0.96 {
-		t.Errorf("Enter.Scale = %v, want 0.96（@starting-style 的 scale(.96)）", tr.Enter.Scale)
-	}
-	if tr.Enter.Opacity != 0 {
-		t.Errorf("Enter.Opacity = %v, want 0（@starting-style 的 opacity: 0）", tr.Enter.Opacity)
-	}
-	if tr.Enter.Collapse {
-		t.Error("Enter 不应 Collapse：原版只 scale，不塌缩兄弟")
+	if !tr.Pose {
+		t.Error("Transition 未动画 Pose（@starting-style 的 scale(.96)）")
 	}
 	// Easing 是函数，不可比较，按取值比对。
 	want := ui.CubicBezier(0.23, 1, 0.32, 1)
 	for _, x := range []float32{0.1, 0.25, 0.5, 0.75, 0.9} {
-		if d := math.Abs(float64(tr.Ease(x) - want(x))); d > 1e-6 {
-			t.Errorf("Ease(%.2f) = %v, want %v（cubic-bezier(.23,1,.32,1)）", x, tr.Ease(x), want(x))
+		if d := math.Abs(float64(tr.Animation.Ease(x) - want(x))); d > 1e-6 {
+			t.Errorf("Ease(%.2f) = %v, want %v（cubic-bezier(.23,1,.32,1)）", x, tr.Animation.Ease(x), want(x))
 		}
 	}
 }
@@ -105,7 +102,7 @@ func TestVolumePopoverEnterWired(t *testing.T) {
 		a.Pos = 100
 		a.SeekValue = 100
 		a.Volume = 0.5
-		return a, ui.NewTester(func(c *ui.Context) { a.playerBar(c) }, 500, 120)
+		return a, perFrameTester(func() { a.playerBar() }, 500, 120)
 	}
 	// 打开弹层后连续两帧的像素差。
 	openDiff := func(a *App, tst *ui.Tester) int {

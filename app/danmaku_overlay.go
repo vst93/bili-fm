@@ -64,7 +64,7 @@ func (c *controller) setDanmakuStyle(s danmaku.Settings) {
 		_ = c.kv.SetString(prefDanmakuMaxOnScreen, strconv.Itoa(s.Max))
 	}
 	if c.app.Win != nil {
-		c.app.Win.Update(func() {})
+		c.app.Update(func() {})
 	}
 }
 

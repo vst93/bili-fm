@@ -16,7 +16,7 @@ import (
 func TestHomeIdleEmptyState(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "1", Bvid: "BV1", Title: "第一首"},
 		{ID: "2", Bvid: "BV2", Title: "第二首"},
 	}
@@ -93,8 +93,8 @@ func TestPartPillHiddenWithoutPartTitle(t *testing.T) {
 		t.Error("没有分集标题时不该画「当前选集」胶囊")
 	}
 	inList := app()
-	inList.PlayingPlaylist = ListUser
-	inList.Playlist = []PlayItem{{ID: "1", Bvid: "BV1", Title: "标题"}}
+	inList.PlayingPlaylist = DefaultPlaylistID
+	testDefaultPlaylist(inList).Items = []PlayItem{{ID: "1", Bvid: "BV1", Title: "标题"}}
 	tt2 := shellTesterSize(t, inList, 800, 600)
 	if !tt2.HasText("播放列表") {
 		t.Error("从播放列表播入时应保留胶囊（来源是有效信息）")
@@ -112,9 +112,9 @@ func TestMiniIdleStatus(t *testing.T) {
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
 		for i := 0; i < items; i++ {
-			a.Playlist = append(a.Playlist, PlayItem{ID: string(rune('a' + i)), Bvid: "BV1", Title: "t"})
+			testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items, PlayItem{ID: string(rune('a' + i)), Bvid: "BV1", Title: "t"})
 		}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		return tst
 	}

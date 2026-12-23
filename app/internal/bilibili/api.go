@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -2495,29 +2496,66 @@ func (t DashTrack) Usable() bool {
 	return t.BaseURL != "" && t.SegmentBase.Initialization != "" && t.SegmentBase.IndexRange != ""
 }
 
-// GetDashAVByCid 取 DASH 的视频 + 音频轨道，供视频窗按分片播放。
+// VideoQuality 是视频窗「清晰度」里的一档：QN 是 B 站的清晰度 id
+// （16=360P、32=480P、64=720P、80=1080P、112=1080P+、120=4K……），Label
+// 是界面用的短标签。
+type VideoQuality struct {
+	QN    int    `json:"qn"`
+	Label string `json:"label"`
+}
+
+// DashAVInfo 是一次 DASH playurl 的结果：可选的清晰度档位（按账号权限下发）
+// + 选中的音画轨 + 时长。OK 为 false 时调用方退回合流，不要报错。
+type DashAVInfo struct {
+	Video    DashTrack
+	Audio    DashTrack
+	Duration float64
+	// Qualities 是本次响应里账号实际能拿到的 AVC 档位（按清晰度从高到低）。
+	// VideoCandidates 是原始视频轨列表（切清晰度时从这里按 qn 重选，
+	// 不需要重新请求接口）。
+	Qualities       []VideoQuality
+	VideoCandidates []DashTrack
+	Quality         int
+	OK              bool
+}
+
+// GetDashAVByCidQn 取 DASH 的视频 + 音频轨道与可选清晰度（视频窗按分片播放）。
 //
 // 视频只挑 **AVC（avc1.）**：HEVC / AV1 在三个平台的原生播放器上能不能播
 // 没有实测过，而视频窗要跨 Windows（Media Foundation）/ macOS（AVPlayer）/
-// Linux（GStreamer）三条完全不同的解码栈。360P（id=16）优先 —— 它正是现在
-// platform=html5 合流给出的清晰度，换轨不该顺手改变画质。
+// Linux（GStreamer）三条完全不同的解码栈。wantQN==0 时沿用旧默认（360P 优先，
+// 否则最小 AVC）；wantQN>0 时按请求档位选，拿不到就退到不高于它的最高档
+// （见 pickDashVideoTrackFor）。
+//
+// 清晰度权限：B 站按账号权限决定下发哪些轨道 —— 未登录通常只有 360P/480P，
+// 登录后到 1080P，1080P+ / 4K 要大会员。所以这里：
+//   - 请求带上登录 Cookie（SESSDATA）：不带的话登录用户也只拿得到游客档位；
+//   - 带 try_look=1：这是 B 站网页版让游客试看高清晰度的标准参数，最终仍由
+//     服务端按账号权限下发；
+//   - 可选档位只从**实际返回的** dash.video 推（见 videoQualities），不拿
+//     accept_quality / support_formats 当菜单 —— 那两项会把无权限的档位也
+//     列出来（实测未登录时它们仍列出 1080P+）。
 //
 // 音频沿用既有规则（只认 mp4a.40.2 的 AAC-LC，取码率最高）：与
 // pickDashAudioURL 同一个判据，这里只是同时把整条轨道交出去。
-//
-// ok 为 false 时调用方应当退回旧的合流地址，不要报错 —— 缺 DASH（老稿件 /
-// 接口降级）本来就是正常情况。
-func (bl *BL) GetDashAVByCid(aid int, cid int) (video, audio DashTrack, duration float64, ok bool) {
+func (bl *BL) GetDashAVByCidQn(aid int, cid int, wantQN int) (info DashAVInfo) {
 	if cid == 0 {
 		return
 	}
-	url := fmt.Sprintf("https://api.bilibili.com/x/player/playurl?avid=%d&cid=%d&qn=0&fnval=16&fourk=1&type=json", aid, cid)
+	if wantQN < 0 {
+		wantQN = 0
+	}
+	url := fmt.Sprintf("https://api.bilibili.com/x/player/playurl?avid=%d&cid=%d&qn=%d&fnval=4048&fourk=1&try_look=1&type=json", aid, cid, wantQN)
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36")
 	req.Header.Set("Host", "api.bilibili.com")
+	req.Header.Set("Referer", "https://www.bilibili.com/")
+	if cookie := bl.GetSESSDATA(); cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
 
 	resp, err := fetchImageClient.Do(req)
 	if err != nil {
@@ -2544,12 +2582,24 @@ func (bl *BL) GetDashAVByCid(aid int, cid int) (video, audio DashTrack, duration
 	if result.Code != 0 {
 		return
 	}
-	video = pickDashVideoTrack(result.Data.Dash.Video)
-	audio = pickDashAudioTrack(result.Data.Dash.Audio)
-	if !video.Usable() || !audio.Usable() {
-		return DashTrack{}, DashTrack{}, 0, false
+	info.Video = pickDashVideoTrackFor(result.Data.Dash.Video, wantQN)
+	info.Audio = pickDashAudioTrack(result.Data.Dash.Audio)
+	info.Duration = result.Data.Dash.Duration
+	info.Qualities = videoQualities(result.Data.Dash.Video)
+	info.VideoCandidates = result.Data.Dash.Video
+	info.Quality = info.Video.ID
+	if !info.Video.Usable() || !info.Audio.Usable() {
+		return DashAVInfo{}
 	}
-	return video, audio, result.Data.Dash.Duration, true
+	info.OK = true
+	return info
+}
+
+// GetDashAVByCid 是旧的兼容入口（wantQN=0，默认 360P 优先），供探针 /
+// 既有测试与兼容调用使用；新代码用 GetDashAVByCidQn。
+func (bl *BL) GetDashAVByCid(aid int, cid int) (video, audio DashTrack, duration float64, ok bool) {
+	info := bl.GetDashAVByCidQn(aid, cid, 0)
+	return info.Video, info.Audio, info.Duration, info.OK
 }
 
 // pickDashVideoTrack 从候选里挑一条 AVC 视频轨：360P（id=16）优先，否则取
@@ -2557,24 +2607,77 @@ func (bl *BL) GetDashAVByCid(aid int, cid int) (video, audio DashTrack, duration
 //
 // 纯函数，便于脱网钉住「不选 HEVC / AV1」这条判据。
 func pickDashVideoTrack(list []DashTrack) DashTrack {
-	var best DashTrack
-	found := false
+	return pickDashVideoTrackFor(list, 0)
+}
+
+// PickDashVideoTrack 是 pickDashVideoTrackFor 的导出入口：app 层把一次
+// playurl 的候选轨道缓存下来，切换清晰度时重选轨道而不再请求接口。
+func PickDashVideoTrack(list []DashTrack, wantQN int) DashTrack {
+	return pickDashVideoTrackFor(list, wantQN)
+}
+
+// VideoQualities 是 videoQualities 的导出入口（同上：从缓存的候选轨道重建
+// 可选档位列表）。
+func VideoQualities(list []DashTrack) []VideoQuality {
+	return videoQualities(list)
+}
+
+// pickDashVideoTrackFor 在候选里挑一条 AVC 视频轨：
+//   - wantQN==0：360P（id=16）优先，否则分辨率最小的 AVC（与旧行为一致）；
+//   - wantQN>0：id 精确匹配优先；当前账号 / 稿件没有这一档就退到不高于它
+//     的最高档（B 站无权限时只会降档下发）；再没有就取最低可用档。
+func pickDashVideoTrackFor(list []DashTrack, wantQN int) DashTrack {
+	if wantQN == 0 {
+		var best DashTrack
+		found := false
+		for _, v := range list {
+			if !strings.HasPrefix(v.Codecs, "avc1.") || !v.Usable() {
+				continue
+			}
+			if !found || betterVideo(v, best) {
+				best, found = v, true
+			}
+		}
+		return best
+	}
+	var (
+		exact     DashTrack
+		hasExact  bool
+		lower     DashTrack
+		hasLower  bool
+		lowest    DashTrack
+		hasLowest bool
+	)
 	for _, v := range list {
 		if !strings.HasPrefix(v.Codecs, "avc1.") || !v.Usable() {
 			continue
 		}
-		if !found {
-			best, found = v, true
-			continue
+		if v.ID == wantQN {
+			if !hasExact || v.Bandwidth > exact.Bandwidth {
+				exact, hasExact = v, true
+			}
 		}
-		if betterVideo(v, best) {
-			best = v
+		if v.ID < wantQN {
+			if !hasLower || v.ID > lower.ID || (v.ID == lower.ID && v.Bandwidth > lower.Bandwidth) {
+				lower, hasLower = v, true
+			}
+		}
+		if !hasLowest || v.ID < lowest.ID || (v.ID == lowest.ID && v.Bandwidth > lowest.Bandwidth) {
+			lowest, hasLowest = v, true
 		}
 	}
-	return best
+	switch {
+	case hasExact:
+		return exact
+	case hasLower:
+		return lower
+	case hasLowest:
+		return lowest
+	}
+	return DashTrack{}
 }
 
-// betterVideo 报告 a 是否比 b 更该被选。
+// betterVideo 报告 a 是否比 b 更该被选（wantQN==0 的默认规则）。
 func betterVideo(a, b DashTrack) bool {
 	// 360P 优先：与 platform=html5 合流给出的清晰度一致。
 	if (a.ID == 16) != (b.ID == 16) {
@@ -2585,6 +2688,91 @@ func betterVideo(a, b DashTrack) bool {
 		return pa < pb
 	}
 	return a.ID < b.ID
+}
+
+// videoQualities 从实际返回的视频轨里推出可选清晰度：只列真有可用 AVC 轨
+// 的档位，去重后按清晰度从高到低排。
+//
+// 为什么不用响应里的 accept_quality / support_formats 当菜单：那两项把
+// 当前账号无权限的档位也列出来（实测未登录仍列出 1080P+），会给出点了也
+// 播不了的选项；dash.video 里的轨道才是服务端按权限真正下发的。
+func videoQualities(list []DashTrack) []VideoQuality {
+	seen := map[int]bool{}
+	out := make([]VideoQuality, 0, 4)
+	for _, v := range list {
+		if !strings.HasPrefix(v.Codecs, "avc1.") || !v.Usable() || seen[v.ID] {
+			continue
+		}
+		seen[v.ID] = true
+		out = append(out, VideoQuality{QN: v.ID, Label: qualityLabel(v.ID, v.Height)})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		ri, rj := qnRank(out[i].QN), qnRank(out[j].QN)
+		if ri != rj {
+			return ri > rj
+		}
+		return out[i].QN > out[j].QN
+	})
+	return out
+}
+
+// qnRank 是清晰度排序用的档位（越大越高）。不认识的 qn 按数值排兜底。
+func qnRank(qn int) int {
+	switch qn {
+	case 6:
+		return 10
+	case 16:
+		return 16
+	case 32:
+		return 32
+	case 64:
+		return 64
+	case 74:
+		return 66
+	case 80:
+		return 80
+	case 112:
+		return 82
+	case 116:
+		return 84
+	case 120:
+		return 120
+	case 125:
+		return 122
+	case 126:
+		return 124
+	case 127:
+		return 127
+	}
+	// 不认识的 qn 排在已知档位之后（更可能是个别活动的特殊档），只做稳定兜底。
+	return 0
+}
+
+// videoQualityLabels 是 B 站标准 qn 的短标签（设置面板按钮用）。
+var videoQualityLabels = map[int]string{
+	6:   "240P",
+	16:  "360P",
+	32:  "480P",
+	64:  "720P",
+	74:  "720P60",
+	80:  "1080P",
+	112: "1080P+",
+	116: "1080P60",
+	120: "4K",
+	125: "HDR",
+	126: "杜比",
+	127: "8K",
+}
+
+// qualityLabel 返回清晰度标签；表里没有的按轨道高度兜底。
+func qualityLabel(qn, height int) string {
+	if l, ok := videoQualityLabels[qn]; ok {
+		return l
+	}
+	if height > 0 {
+		return fmt.Sprintf("%dP", height)
+	}
+	return fmt.Sprintf("Q%d", qn)
 }
 
 // pickDashAudioTrack 挑 AAC-LC 音轨（码率最高），判据与 pickDashAudioURL 一致。

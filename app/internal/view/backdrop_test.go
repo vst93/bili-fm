@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,10 +41,10 @@ var backdropCSSPct = map[string][]float32{
 func backdropWorstDiff(t *testing.T, p Period, angle float32, stops []gradStop) int {
 	t.Helper()
 	ref := Period{Name: p.Name, From: p.From, To: p.To, Angle: angle, Stops: stops}
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := perFrameTester(func() {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(p)
-		ui.Box(c).Fill().Children(func() { a.backdrop(c) })
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.backdrop() })
 	}, 1000, 700)
 	tst.Frame()
 	img := tst.Image()

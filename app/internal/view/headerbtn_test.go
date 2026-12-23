@@ -2,10 +2,10 @@ package view
 
 import (
 	"bytes"
-	"os"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,20 +25,20 @@ func partsHeaderProbe(t *testing.T) (*App, *ui.Tester) {
 	}}
 	a.Track = &Track{Bvid: "BV1", Cid: 11, Title: "标题"}
 	a.Drawer = DrawerParts
-	return a, settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700))
+	return a, settleTester(ui.NewTester(func() { a.Shell() }, 1000, 700))
 }
 
 // TestDrawerHeaderNoHoverLift 表头小键悬停**不上浮**：原版这条规则没有
 // `:hover { transform }`，此前借用的 pressPose 会带 1px 上浮。
 func TestDrawerHeaderNoHoverLift(t *testing.T) {
 	_, tst := partsHeaderProbe(t)
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Frame()
 	rest, ok := tst.Find("全部添加")
 	if !ok {
 		t.Fatal("找不到「全部添加」")
 	}
-	tst.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tst.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tst.Frame()
 	hover, ok := tst.Find("全部添加")
 	if !ok {
@@ -56,14 +56,14 @@ func TestDrawerHeaderPressScales(t *testing.T) {
 		t.Errorf("按压动画时长 = %v，应为原版 transform 0.1s", headerPressAnim.Duration)
 	}
 	_, tst := partsHeaderProbe(t)
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Frame()
 	rest, ok := tst.Find("全部添加")
 	if !ok {
 		t.Fatal("找不到「全部添加」")
 	}
 	cx, cy := rest.X+rest.W/2, rest.Y+rest.H/2
-	tst.Press(cx, cy)
+	tst.Press(ui.Point{X: cx, Y: cy}, 0)
 	tst.Advance(150 * time.Millisecond) // 推过 100ms 按压动画（v0.5.5 冻结时钟）
 	pressed, ok := tst.Find("全部添加")
 	if !ok {
@@ -72,7 +72,7 @@ func TestDrawerHeaderPressScales(t *testing.T) {
 	if !(pressed.W < rest.W-0.5) {
 		t.Errorf("按下应缩到 %.2f：宽 %v → %v", headerPressScale, rest.W, pressed.W)
 	}
-	tst.Release(cx, cy)
+	tst.Release(ui.Point{X: cx, Y: cy})
 	tst.Advance(150 * time.Millisecond)
 	released, ok := tst.Find("全部添加")
 	if !ok {
@@ -93,19 +93,16 @@ func TestPartsAddAllTooltip(t *testing.T) {
 	if partsAddAllTip != "将全部选集添加到播放列表" {
 		t.Errorf("partsAddAllTip = %q", partsAddAllTip)
 	}
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
-	if !bytes.Contains(src, []byte(".Tooltip(partsAddAllTip)")) {
-		t.Error("「全部添加」键没接上 partsAddAllTip")
+	src := []byte(viewSource(t, "drawer.go"))
+	if !bytes.Contains(src, []byte("将全部选集添加到《%s》")) || !bytes.Contains(src, []byte(".Tooltip(tip)")) {
+		t.Error("「全部添加」键没接上当前添加目标的动态 tooltip")
 	}
 }
 
 // TestPartsAddAllInk 钉住「全部添加」键的图标 / 文字色（原版 pageList.tsx
 // 的 AddOne fill="#666" + span 继承；此前误用抽屉表头通用的 #475569）。
 func TestPartsAddAllInk(t *testing.T) {
-	if partsAddAllInk != ui.Hex("#666666") {
+	if partsAddAllInk != s.Hex("#666666") {
 		t.Errorf("「全部添加」图标色 = %v，应为 #666666（原版 AddOne fill=#666）", partsAddAllInk)
 	}
 }

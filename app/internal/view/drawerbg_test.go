@@ -16,7 +16,7 @@ func drawerProbe(t *testing.T, key string) (*App, *ui.Tester) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = key
 	a.ListFor(key) // 空列表
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	return a, tst
 }
 
@@ -85,8 +85,12 @@ func TestDrawerPanelTranslucent(t *testing.T) {
 //     的亮白盖出一条明显更亮的竖线。
 func TestDrawerPanelTopBorderOnly(t *testing.T) {
 	flat := flatten(t, "drawer.go")
-	if !srcHas(flat, "BorderWidth(1,0,0,0).BorderColor(a.Theme.GlassBorder)") {
-		t.Error("抽屉面板没有改成「只上边」的布局边（BorderWidth(1,0,0,0)）")
+	// 1.0 的写法：属性都在 Style(style.…) 里，两个属性可以分开写。
+	if !srcHas(flat, "style.BorderWidth(1,0,0,0)") {
+		t.Error("抽屉面板没有改成「只上边」的布局边（style.BorderWidth(1,0,0,0)）")
+	}
+	if !srcHas(flat, "style.BorderColor(a.Theme.GlassBorder)") {
+		t.Error("抽屉面板的布局边没有用 GlassBorder")
 	}
 	// 面板不再用满四边的 Border(1)（那会吃掉左右各 1px）。只查面板那一处：
 	// 面板 Background 之后紧跟的写法。

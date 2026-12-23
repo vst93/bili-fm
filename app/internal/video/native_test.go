@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 
@@ -194,7 +195,7 @@ func TestNativePlaysRGB(t *testing.T) {
 	}
 	defer p.Close()
 	p.SetMuted(true)
-	tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p).Size(64, 48) }, 64, 48)
+	tt := ui.NewTester(func() { ui.Video(p).Style(style.Width(64), style.Height(48)) }, 64, 48)
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()
@@ -272,7 +273,7 @@ func TestNativePlaysRealBili(t *testing.T) {
 	}
 	defer p.Close()
 	p.SetMuted(true)
-	tt := ui.NewTester(func(c *ui.Context) { ui.Video(c, p).Fill().Fit(ui.Contain) }, 640, 360)
+	tt := ui.NewTester(func() { ui.Video(p).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)) }, 640, 360)
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		tt.Frame()
@@ -348,7 +349,7 @@ func TestNativeViewControls(t *testing.T) {
 	pl := &stubPlayer{playing: true, ready: true, dur: 100 * time.Second, pos: 30 * time.Second, rate: 1, vol: 1}
 	n := &nativeWindow{pl: pl, title: "测试稿件"}
 	// 900 宽是完整一档：两枚时间、均衡 / 跳过广告、内联音量滑块都在。
-	tt := ui.NewTester(n.view, 900, 400)
+	tt := ui.NewTester(n.viewAll, 900, 400)
 	tt.Frame()
 
 	for _, want := range []string{"暂停", "音量", "退出视频播放", "最小化", "1.0x", "弹幕", "全屏"} {
@@ -410,7 +411,7 @@ func TestNativeViewControls(t *testing.T) {
 func TestNativeViewSeek(t *testing.T) {
 	pl := &stubPlayer{playing: true, ready: true, dur: 200 * time.Second, pos: 10 * time.Second, rate: 1, vol: 1}
 	n := &nativeWindow{pl: pl, title: "x"}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	// 在进度条上按下（中点略偏右）再松手：SliderBase 的拖拽输入会改外壳的
 	// seek 值，Changed 时 seek 一次。
@@ -419,9 +420,9 @@ func TestNativeViewSeek(t *testing.T) {
 		t.Fatalf("找不到进度条（现有：%v）", tt.Texts())
 	}
 	x := rect.X + rect.W*0.6
-	tt.Press(x, rect.Y+rect.H/2)
+	tt.Press(ui.Point{X: x, Y: rect.Y + rect.H/2}, 0)
 	tt.Frame()
-	tt.Release(x, rect.Y+rect.H/2)
+	tt.Release(ui.Point{X: x, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	// 进度条是「松手才生效」，而且松手后要过确认窗口（press 抖一帧不能当
 	// 松手 —— 那会让视频在用户没放开时跳走）。确认窗口按真实时间算。
@@ -443,7 +444,7 @@ func TestNativeViewEndedReplaysFromZero(t *testing.T) {
 	n := &nativeWindow{pl: pl, title: "x"}
 	// 已经报过播完：重播必须把这个闩复位，否则重播到结尾不会再报一次。
 	n.endedFired = true
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if !tt.HasText("播放") {
 		t.Fatalf("结束时按钮文案应为「播放」，现有 %v", tt.Texts())
@@ -511,7 +512,7 @@ func TestNativeHeatFollowsMainWindow(t *testing.T) {
 		heat:     pts,
 		heatOn:   true,
 	}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	ch := n.chromeFor()
 	if ch == nil {
@@ -596,5 +597,40 @@ func TestNativeReportImmediateOnStateChange(t *testing.T) {
 	n.report()
 	if len(got) != 5 || got[4].Buffering || got[4].Paused || got[4].Ready != 1 {
 		t.Fatalf("恢复播放应立即回传，得到 %d 次：%+v", len(got), got)
+	}
+}
+
+// TestNativeViewReportOutsideOwnedScope 钉住状态回传不写信号在视频窗构建体
+// （owned 作用域）里：video 窗每帧末尾的 report 会回调主窗 ProgressTick →
+// 推进度信号，原先同步执行会被 mygo 报「writes a signal while a body runs」。
+// 现在 report 把 onState 挪到本帧 AfterFrame（handler 作用域）执行，状态仍在
+// 同一帧回到主窗。
+func TestNativeViewReportOutsideOwnedScope(t *testing.T) {
+	pl := &stubPlayer{playing: true, ready: true, dur: 60 * time.Second, pos: 5 * time.Second, rate: 1, vol: 1}
+	n := &nativeWindow{pl: pl, title: "x"}
+	sig := ui.NewSignal(0)
+	calls := 0
+	n.onState = func(st State) {
+		calls++
+		sig.Update(func(v int) int { return v + 1 })
+	}
+	tt := ui.NewTester(n.viewAll, 640, 360)
+	tt.Frame()
+	if calls == 0 {
+		t.Fatal("首帧状态没有回传")
+	}
+	if w := tt.OwnedWrites(); len(w) != 0 {
+		t.Fatalf("状态回传在 owned 作用域里写了信号：%v", w)
+	}
+	pl.playing = false
+	tt.Frame()
+	if calls < 2 {
+		t.Fatalf("暂停状态变化没有立刻回传（calls=%d）", calls)
+	}
+	if w := tt.OwnedWrites(); len(w) != 0 {
+		t.Fatalf("暂停回传在 owned 作用域里写了信号：%v", w)
+	}
+	if got := sig.Peek(); got != calls {
+		t.Fatalf("onState 写信号次数 = %d，回调了 %d 次", got, calls)
 	}
 }

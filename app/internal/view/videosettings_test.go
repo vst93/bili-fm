@@ -42,7 +42,7 @@ func videoSettingsProbe(t *testing.T, w, h int) (*VideoChrome, *videoStubPlayer,
 		DanmakuSettings: danmaku.DefaultSettings(),
 		NativeVideo:     true,
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, w, h)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, float32(w), float32(h))
 	tt.Frame()
 	return ch, pl, tt
 }
@@ -106,9 +106,14 @@ func TestVideoSettingsOpenClose(t *testing.T) {
 		t.Error("关面板不该动播放状态")
 	}
 
-	// 点面板外：开→关（点画面右侧，避开标题栏、控件条与面板本身）。
+	// 点面板外：开→关。面板 1.0 里会被层摆平在窗口内（贴着右缘），
+	// 直接用面板左缘左边的画面点。
 	openVideoSettings(t, tt)
-	tt.ClickAt(600, 300)
+	panel, ok := popupVisibleBounds(tt)
+	if !ok {
+		t.Fatal("设置面板没有出现")
+	}
+	tt.ClickAt(ui.Point{X: panel.X - 20, Y: panel.Y + panel.H/2})
 	tt.Frame()
 	if ch.showSettings {
 		t.Fatal("点面板外没有关掉面板")
@@ -350,7 +355,7 @@ func TestVideoSettingsKeepsChrome(t *testing.T) {
 	ch, _, tt := videoSettingsProbe(t, 900, 600)
 	openVideoSettings(t, tt)
 	// 面板按锚点摆平后靠右；左边这片只有画面。
-	tt.Move(4, 300)
+	tt.MoveTo(ui.Point{X: 4, Y: 300})
 	tt.Frame()
 	tt.Advance(5 * time.Second)
 	if ch.idle.alpha != 1 {
@@ -365,7 +370,7 @@ func TestVideoSettingsKeepsChrome(t *testing.T) {
 	// 第二段：面板直接打开（不经过点击 → 标题栏没有焦点），指针停在画面上。
 	ch2, _, tt2 := videoSettingsProbe(t, 900, 600)
 	ch2.showSettings = true
-	tt2.Move(4, 300)
+	tt2.MoveTo(ui.Point{X: 4, Y: 300})
 	tt2.Frame()
 	if ch2.barHover {
 		t.Fatalf("指针不在两条栏上却算作悬停（alpha=%v）", ch2.idle.alpha)
@@ -419,7 +424,7 @@ func TestVideoSettingsSmallWindow(t *testing.T) {
 	first := inside("视频设置：弹幕总开关")
 
 	// 内部滚动：滚轮往下，第一行跟着上移（面板本身不动）。
-	tt.Wheel(float32(w)/2, float32(h)/2+20, 0, 60)
+	tt.Wheel(ui.Point{X: float32(w) / 2, Y: float32(h)/2 + 20}, 0, 60, false, 0)
 	tt.Advance(300 * time.Millisecond)
 	if after, ok := tt.Find("视频设置：弹幕总开关"); ok && after.Y >= first.Y {
 		t.Errorf("滚轮没有滚动面板内容：%v → %v", first.Y, after.Y)

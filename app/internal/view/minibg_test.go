@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -134,40 +135,40 @@ func TestMiniBackgroundRendered(t *testing.T) {
 func TestMiniPlayStyle(t *testing.T) {
 	lt := ThemeFor(PeriodAt(12))
 	fill, border, ink := miniPlayStyle(lt, false, false)
-	if fill != ui.Hex("#bae6fd").Alpha(0.35) ||
-		border != ui.Hex("#0284c7").Alpha(0.20) || ink != ui.Hex("#0284c7") {
+	if fill != style.Hex("#bae6fd").Alpha(0.35) ||
+		border != style.Hex("#0284c7").Alpha(0.20) || ink != style.Hex("#0284c7") {
 		t.Errorf("常态 = %v / %v / %v", fill, border, ink)
 	}
 	// 悬停·暂停：主窗 `#player .player-play-button:hover:not(:disabled)` (1,3,0)。
 	fill, border, ink = miniPlayStyle(lt, false, true)
-	if fill != ui.Hex("#bae6fd").Alpha(0.50) ||
-		border != ui.Hex("#0284c7").Alpha(0.28) || ink != ui.Hex("#0284c7") {
+	if fill != style.Hex("#bae6fd").Alpha(0.50) ||
+		border != style.Hex("#0284c7").Alpha(0.28) || ink != style.Hex("#0284c7") {
 		t.Errorf("悬停·暂停 = %v / %v / %v", fill, border, ink)
 	}
 	// 悬停·播放中：`[data-playing]:hover:not(:disabled)` (1,4,0) 盖过上面那条。
 	fill, border, ink = miniPlayStyle(lt, true, true)
-	if fill != ui.Hex("#7dd3fc").Alpha(0.22) ||
-		border != ui.Hex("#0284c7").Alpha(0.40) || ink != ui.Hex("#0369a1") {
+	if fill != style.Hex("#7dd3fc").Alpha(0.22) ||
+		border != style.Hex("#0284c7").Alpha(0.40) || ink != style.Hex("#0369a1") {
 		t.Errorf("悬停·播放中 = %v / %v / %v", fill, border, ink)
 	}
 	// 播放中但不悬停：mini 基态 (1,2,1) 盖过主窗 [data-playing] (1,2,0)，
 	// 所以与暂停态同色（只有图标变）。
 	fill, border, ink = miniPlayStyle(lt, true, false)
-	if fill != ui.Hex("#bae6fd").Alpha(0.35) ||
-		border != ui.Hex("#0284c7").Alpha(0.20) || ink != ui.Hex("#0284c7") {
+	if fill != style.Hex("#bae6fd").Alpha(0.35) ||
+		border != style.Hex("#0284c7").Alpha(0.20) || ink != style.Hex("#0284c7") {
 		t.Errorf("播放中未悬停 = %v / %v / %v", fill, border, ink)
 	}
 	// 深色时段：主窗那条 `#player .player-play-button` 深色规则 (1,2,1) 源序在
 	// mini 基态之后，盖过它——mini 播放键换成深色面；悬停仍按浅色值。
 	dt := ThemeFor(PeriodAt(0))
 	fill, border, ink = miniPlayStyle(dt, false, false)
-	if fill != ui.Hex("#e0f2fe").Alpha(0.24) ||
-		border != ui.Hex("#e0f2fe").Alpha(0.48) || ink != ui.Hex("#0369a1") {
+	if fill != style.Hex("#e0f2fe").Alpha(0.24) ||
+		border != style.Hex("#e0f2fe").Alpha(0.48) || ink != style.Hex("#0369a1") {
 		t.Errorf("深色常态 = %v / %v / %v", fill, border, ink)
 	}
 	fill, border, ink = miniPlayStyle(dt, false, true)
-	if fill != ui.Hex("#bae6fd").Alpha(0.50) ||
-		border != ui.Hex("#0284c7").Alpha(0.28) || ink != ui.Hex("#0284c7") {
+	if fill != style.Hex("#bae6fd").Alpha(0.50) ||
+		border != style.Hex("#0284c7").Alpha(0.28) || ink != style.Hex("#0284c7") {
 		t.Errorf("深色悬停 = %v / %v / %v", fill, border, ink)
 	}
 }
@@ -192,39 +193,39 @@ func TestMiniPlayShadowBranches(t *testing.T) {
 	}
 	base := want{
 		in: []shadowSpec{
-			{0, 1, 2, 0, ui.Hex("#ffffff").Alpha(0.90)},
-			{0, -2, 4, 0, ui.Hex("#0284c7").Alpha(0.08)},
+			{0, 1, 2, 0, style.Hex("#ffffff").Alpha(0.90)},
+			{0, -2, 4, 0, style.Hex("#0284c7").Alpha(0.08)},
 		},
-		out: []shadowSpec{{0, 2, 6, 0, ui.Hex("#0284c7").Alpha(0.12)}},
+		out: []shadowSpec{{0, 2, 6, 0, style.Hex("#0284c7").Alpha(0.12)}},
 	}
 	hoverPause := want{
-		in:  []shadowSpec{{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)}},
-		out: []shadowSpec{{0, 6, 16, 0, ui.Hex("#0284c7").Alpha(0.18)}},
+		in:  []shadowSpec{{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.90)}},
+		out: []shadowSpec{{0, 6, 16, 0, style.Hex("#0284c7").Alpha(0.18)}},
 	}
 	hoverPlay := want{
 		in: []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.88)},
-			{0, -2, 5, 0, ui.Hex("#0284c7").Alpha(0.12)},
+			{0, 1, 1, 0, style.Hex("#ffffff").Alpha(0.88)},
+			{0, -2, 5, 0, style.Hex("#0284c7").Alpha(0.12)},
 		},
 		out: []shadowSpec{
-			{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.06)},
-			{0, 5, 14, 0, ui.Hex("#0284c7").Alpha(0.14)},
+			{0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.06)},
+			{0, 5, 14, 0, style.Hex("#0284c7").Alpha(0.14)},
 		},
 	}
 	darkBase := want{
 		in: []shadowSpec{
-			{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(playerPlayDarkInsetA)},
-			{0, -1, 1, 0, ui.Hex("#0284c7").Alpha(0.08)},
+			{0, 1, 1, 0, style.Hex("#ffffff").Alpha(playerPlayDarkInsetA)},
+			{0, -1, 1, 0, style.Hex("#0284c7").Alpha(0.08)},
 		},
-		out: []shadowSpec{{0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.10)}},
+		out: []shadowSpec{{0, 4, 12, 0, style.Hex("#0f172a").Alpha(0.10)}},
 	}
 	press := want{in: playerPressShadowSpecs(), out: nil}
 
 	for _, tc := range []struct {
-		name                     string
-		th                       Theme
+		name                      string
+		th                        Theme
 		playing, hovered, pressed bool
-		want                     want
+		want                      want
 	}{
 		{"浅色基态", lt, false, false, false, base},
 		{"浅色播放中未悬停", lt, true, false, false, base},
@@ -271,7 +272,7 @@ func miniProbePlaying(t *testing.T, playing bool) *ui.Tester {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Playing = playing
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }

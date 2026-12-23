@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 )
 
 func heapNow() (alloc, sys uint64) {
@@ -41,7 +42,7 @@ func TestMemComposition(t *testing.T) {
 	log("covers settled")
 	for i := 0; i < 6; i++ {
 		for j := 0; j < 10; j++ {
-			tst.Scroll(400, 300, 0, 120)
+			tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
 		}
 		waitCovers(t, a, tst)
 	}

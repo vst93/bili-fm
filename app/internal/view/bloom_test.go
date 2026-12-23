@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -162,7 +163,7 @@ func TestPeriodOverlayStops(t *testing.T) {
 func TestShellHasDirectionalLight(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(periodByName("noon"))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 	tst.Frame()
 	img := tst.Image()
 	tl := pxAt(t, img, 10, 40)
@@ -205,9 +206,10 @@ func TestLightFieldPeriodFade(t *testing.T) {
 	const w, h = 400, 300
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(periodByName("noon"))
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(ui.Hex("#808080")).Children(func() { a.lightField(c) })
-	}, w, h)
+	tst := perFrameTester(func() {
+		bridgeApp = a
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#808080"))).Children(func() { a.lightField() })
+	}, float32(w), float32(h))
 	tst.Frame()
 	x, y := 60, 60
 	oldPx := pxAt(t, tst.Image(), x, y)

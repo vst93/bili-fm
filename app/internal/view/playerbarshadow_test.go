@@ -3,7 +3,7 @@ package view
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // 本轮（播放栏向上投影随时段 / mini 变化）的无头测试。原版播放栏 box-shadow
@@ -73,8 +73,8 @@ func TestPlayerBarShadowWired(t *testing.T) {
 		_, tst := playerBarProbe(t, nil)
 		return barStripLuma(tst, 700-56-2, 20, 980)
 	}
-	mainNone := main(shadowSpec{0, -10, 28, 0, ui.Transparent})
-	mainBlack := main(shadowSpec{0, -10, 28, 24, ui.Hex("#000000")})
+	mainNone := main(shadowSpec{0, -10, 28, 0, style.Transparent})
+	mainBlack := main(shadowSpec{0, -10, 28, 24, style.Hex("#000000")})
 	if mainBlack >= mainNone {
 		t.Errorf("主窗换黑影后栏顶上方应变暗：无影=%v 黑影=%v", mainNone, mainBlack)
 	}
@@ -85,8 +85,8 @@ func TestPlayerBarShadowWired(t *testing.T) {
 		tst := miniProbe(t, false)
 		return barStripLuma(tst, miniHeight-miniPlayerH-2, 5, miniWidth-5)
 	}
-	miniNone := mini(shadowSpec{0, -10, 28, 0, ui.Transparent})
-	miniBlack := mini(shadowSpec{0, -10, 28, 24, ui.Hex("#000000")})
+	miniNone := mini(shadowSpec{0, -10, 28, 0, style.Transparent})
+	miniBlack := mini(shadowSpec{0, -10, 28, 24, style.Hex("#000000")})
 	if miniBlack >= miniNone {
 		t.Errorf("mini 换黑影后栏顶上方应变暗：无影=%v 黑影=%v", miniNone, miniBlack)
 	}

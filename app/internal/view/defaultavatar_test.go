@@ -157,7 +157,7 @@ func TestUserButtonSilhouetteWhenLoggedOut(t *testing.T) {
 }
 
 // TestUserButtonInitialWhenLoggedIn 钉住已登录但头像未就绪时仍画用户名首字
-//（剪影只属于未登录态）。
+// （剪影只属于未登录态）。
 func TestUserButtonInitialWhenLoggedIn(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
@@ -173,7 +173,7 @@ func TestUserButtonInitialWhenLoggedIn(t *testing.T) {
 }
 
 // TestCommentAvatarPlaceholder 钉住评论 / 回复头像为空或位图为 nil 时铺占位图
-//（原版 danmakuList getMemberInfo 无 face → /default-avatar.png → 404 →
+// （原版 danmakuList getMemberInfo 无 face → /default-avatar.png → 404 →
 // RetryImg 退 /cover.png），不再只铺 .bg-default-200 底色。
 func TestCommentAvatarPlaceholder(t *testing.T) {
 	old := placeholderCover
@@ -218,8 +218,8 @@ func TestPlaylistRowPlaceholderWhenNoThumb(t *testing.T) {
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.Images = newRecordingCache() // 永不返回位图
-	a.Playlist = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}} // FirstFrame / Pic 都空
+	a.Images = newRecordingCache()                                                // 永不返回位图
+	testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "P0", Title: "T0"}} // FirstFrame / Pic 都空
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
 	tt.Frame()

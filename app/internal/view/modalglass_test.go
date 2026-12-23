@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,17 +30,17 @@ func TestModalGlassParams(t *testing.T) {
 	if dialogGlassBlur != 24 {
 		t.Errorf("dialogGlassBlur = %v，应为 .liquid-dialog 的 blur(24px)", dialogGlassBlur)
 	}
-	if loginPanelFill != ui.Hex("#ffffff").Alpha(0.28) {
+	if loginPanelFill != s.Hex("#ffffff").Alpha(0.28) {
 		t.Errorf("loginPanelFill = %v，应为 .login-glass 的 rgba(255,255,255,.28)", loginPanelFill)
 	}
-	g := dialogPanelGradient(ui.Hex("#ef4444").Alpha(0.10))
+	g := dialogPanelGradient(s.Hex("#ef4444").Alpha(0.10))
 	if g.Angle != 145 {
 		t.Errorf("对话框渐变角度 = %v，应为 145deg", g.Angle)
 	}
 	want := []ui.GradientStop{
-		{Color: ui.Hex("#ffffff").Alpha(0.88), At: 0},
-		{Color: ui.Hex("#ffffff").Alpha(0.75), At: 0.55},
-		{Color: ui.Hex("#ef4444").Alpha(0.10), At: 1},
+		{Color: s.Hex("#ffffff").Alpha(0.88), At: 0},
+		{Color: s.Hex("#ffffff").Alpha(0.75), At: 0.55},
+		{Color: s.Hex("#ef4444").Alpha(0.10), At: 1},
 	}
 	if len(g.Stops) != len(want) {
 		t.Fatalf("对话框渐变 %d 个停靠点，应为 %d 个", len(g.Stops), len(want))
@@ -80,7 +81,7 @@ func TestLoginPanelFillPainted(t *testing.T) {
 	on, outside := loginPanelSample(t)
 	saved := loginPanelFill
 	defer func() { loginPanelFill = saved }()
-	loginPanelFill = ui.Transparent
+	loginPanelFill = s.Transparent
 	off, _ := loginPanelSample(t)
 
 	lift := on - off

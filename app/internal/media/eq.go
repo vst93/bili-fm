@@ -6,7 +6,7 @@ import (
 )
 
 // Compressor 是音量均衡器：**逐样本复刻 Web Audio 的 DynamicsCompressorNode**
-//（Chromium 的 `DynamicsCompressor`，third_party/blink/renderer/platform/audio/
+// （Chromium 的 `DynamicsCompressor`，third_party/blink/renderer/platform/audio/
 // dynamics_compressor.cc）。
 //
 // 为什么是它：原版 Tauri（main:src/components/player.tsx:562-570）就是
@@ -39,9 +39,9 @@ type Compressor struct {
 	// 曲线参数（dB / 比值），过渡中是插值后的当前值。
 	threshold, knee, ratio float64
 	// 过渡目标与起点。
-	tThreshold, tKnee, tRatio          float64
+	tThreshold, tKnee, tRatio             float64
 	startThreshold, startKnee, startRatio float64
-	transLeft, transTotal              int
+	transLeft, transTotal                 int
 
 	// 静态曲线（Blink 的 UpdateStaticCurveParameters / KAtSlope）。
 	curveDirty       bool
@@ -63,9 +63,9 @@ type Compressor struct {
 	delayWrite int
 
 	// 每块复用的帧数常量。
-	attackFrames      float64
-	releaseFrames     float64
-	satReleaseFrames  float64
+	attackFrames                                     float64
+	releaseFrames                                    float64
+	satReleaseFrames                                 float64
 	releaseA, releaseB, releaseC, releaseD, releaseE float64
 }
 
@@ -73,9 +73,9 @@ const (
 	// 原版 EQ_TRANSITION_SECONDS（main:src/components/player.tsx）。
 	eqTransitionSeconds = 0.06
 	// Blink 的前瞻时间与检测器释放时间（秒）。
-	eqPreDelaySeconds     = 0.006
-	eqSatReleaseSeconds   = 0.0025
-	eqMinAttackSeconds    = 0.001
+	eqPreDelaySeconds   = 0.006
+	eqSatReleaseSeconds = 0.0025
+	eqMinAttackSeconds  = 0.001
 	// Web Audio 的 DynamicsCompressor 默认参数（Blink InitializeParameters）。
 	eqDefaultThreshold = -24.0
 	eqDefaultKnee      = 30.0

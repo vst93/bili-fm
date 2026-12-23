@@ -584,21 +584,24 @@ func TestReorderPlaylistTracksCurrent(t *testing.T) {
 				t.Fatalf("store.Open: %v", err)
 			}
 			a := &view.App{
-				Playlist: []view.PlayItem{
-					{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"},
-				},
-				PlayingPlaylist: view.ListUser,
-				PlaylistTab:     view.ListUser,
-				Index:           tc.cur,
+				Playlists: []view.Playlist{{
+					ID: view.DefaultPlaylistID, Name: "默认列表",
+					Items: []view.PlayItem{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}},
+				}},
+				PlayingPlaylist:   view.DefaultPlaylistID,
+				PlaylistTab:       view.DefaultPlaylistID,
+				PlaylistAddTarget: view.DefaultPlaylistID,
+				Index:             tc.cur,
 			}
-			curID := a.Playlist[tc.cur].ID
+			list := a.Playlists[0].Items
+			curID := list[tc.cur].ID
 			c := &controller{app: a, kv: kv}
-			c.reorderPlaylist(view.ListUser, tc.from, tc.to)
+			c.reorderPlaylist(view.DefaultPlaylistID, tc.from, tc.to)
 			if a.Index != tc.want {
 				t.Fatalf("Index = %d，应为 %d", a.Index, tc.want)
 			}
-			if got := a.Playlist[a.Index].ID; got != curID {
-				t.Errorf("Index 指向 %q，应为正在播的 %q（列表 %v）", got, curID, ids(a.Playlist))
+			if got := a.Playlists[0].Items[a.Index].ID; got != curID {
+				t.Errorf("Index 指向 %q，应为正在播的 %q（列表 %v）", got, curID, ids(a.Playlists[0].Items))
 			}
 		})
 	}
@@ -612,20 +615,25 @@ func TestReorderPlaylistIgnoresIndexWhenNotPlayingFromUserList(t *testing.T) {
 		t.Fatalf("store.Open: %v", err)
 	}
 	a := &view.App{
-		Playlist:        []view.PlayItem{{ID: "a"}, {ID: "b"}, {ID: "c"}},
-		SeriesPlaylist:  []view.PlayItem{{ID: "s1"}, {ID: "s2"}},
-		PlayingPlaylist: view.ListSeries,
+		Playlists: []view.Playlist{
+			{ID: view.DefaultPlaylistID, Name: "默认列表", Items: []view.PlayItem{{ID: "a"}, {ID: "b"}, {ID: "c"}}},
+			{ID: "pl-2", Name: "通勤", Items: []view.PlayItem{{ID: "s1"}, {ID: "s2"}}},
+		},
+		PlayingPlaylist: "pl-2",
 		Index:           1,
 	}
 	c := &controller{app: a, kv: kv}
-	c.reorderPlaylist(view.ListUser, 0, 2)
+	c.reorderPlaylist(view.DefaultPlaylistID, 0, 2)
 	if a.Index != 1 {
-		t.Errorf("播合集时拖我的列表：Index = %d，应保持 1", a.Index)
+		t.Errorf("播另一个列表时拖默认列表：Index = %d，应保持 1", a.Index)
 	}
-	// 合集列表本身也不该被拖（原版 series 行 draggable=false）。
-	c.reorderPlaylist(view.ListSeries, 0, 1)
-	if ids(a.SeriesPlaylist)[0] != "s1" {
-		t.Errorf("合集列表被改动了：%v", ids(a.SeriesPlaylist))
+	// 所有列表都支持拖拽；被拖的是正在播放的列表时才跟随调整 Index。
+	c.reorderPlaylist("pl-2", 0, 1)
+	if got := ids(a.Playlists[1].Items); len(got) != 2 || got[1] != "s1" {
+		t.Errorf("第二个列表没按 (0 -> 1) 重排：%v", got)
+	}
+	if a.Index != 0 {
+		t.Errorf("拖正在播放的列表：Index = %d，应跟随到 0", a.Index)
 	}
 }
 
@@ -1108,16 +1116,16 @@ func TestAddToPlaylistUsesBrowseInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	a := &view.App{
-		Info:       &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中"},
-		BrowseInfo: &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中"},
-	}
+	a := view.NewApp(func() {})
+	a.Info = &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中"}
+	a.BrowseInfo = &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中"}
 	c := &controller{app: a, kv: kv}
 	c.addToPlaylist(view.Part{Cid: 42, Part: "P1"})
-	if len(a.Playlist) != 1 {
-		t.Fatalf("应加入 1 条记录，得到 %d", len(a.Playlist))
+	items := a.Playlists[0].Items
+	if len(items) != 1 {
+		t.Fatalf("应加入 1 条记录，得到 %d", len(items))
 	}
-	it := a.Playlist[0]
+	it := items[0]
 	if it.Bvid != "BVbrowsed" || it.Aid != 2 || it.Title != "浏览中" {
 		t.Errorf("记录应来自浏览中那条：%+v", it)
 	}
@@ -1129,18 +1137,18 @@ func TestAddAllToPlaylistUsesBrowseInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	a := &view.App{
-		Info: &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中", Parts: []view.Part{{Cid: 9}}},
-		BrowseInfo: &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中", Parts: []view.Part{
-			{Cid: 11, Part: "P1"}, {Cid: 12, Part: "P2"},
-		}},
-	}
+	a := view.NewApp(func() {})
+	a.Info = &view.Info{Bvid: "BVplaying", Aid: 1, Title: "播放中", Parts: []view.Part{{Cid: 9}}}
+	a.BrowseInfo = &view.Info{Bvid: "BVbrowsed", Aid: 2, Title: "浏览中", Parts: []view.Part{
+		{Cid: 11, Part: "P1"}, {Cid: 12, Part: "P2"},
+	}}
 	c := &controller{app: a, kv: kv}
 	c.addAllToPlaylist()
-	if len(a.Playlist) != 2 {
-		t.Fatalf("应加入 2 条记录，得到 %d", len(a.Playlist))
+	items := a.Playlists[0].Items
+	if len(items) != 2 {
+		t.Fatalf("应加入 2 条记录，得到 %d", len(items))
 	}
-	for _, it := range a.Playlist {
+	for _, it := range items {
 		if it.Bvid != "BVbrowsed" || it.Aid != 2 || it.Title != "浏览中" {
 			t.Errorf("记录应来自浏览中那条：%+v", it)
 		}
@@ -1334,10 +1342,21 @@ func TestAudioErrorReportingWired(t *testing.T) {
 		t.Fatalf("读 main.go 失败：%v", err)
 	}
 
-	// ① 运行中出错（wirePlayer 的 OnError 回调）：块内必须有分类文案的 toast。
+	// ① 运行中出错（wirePlayer 的 OnError 回调）：先交给恢复逻辑；最终失败
+	// 的提示（audioErrorMessage）在 playback_recovery.go 里，必须仍存在。
 	onErr := sourceBlock(t, src, "c.mp.OnError(func(err error) {")
-	if !strings.Contains(onErr, `NotifyType("error", audioErrorMessage(err))`) {
-		t.Errorf("OnError 块内没有 audioErrorMessage 的 toast（运行中出错会是静默的）：\n%s", onErr)
+	if !strings.Contains(onErr, "c.handleAudioPlaybackError(err)") {
+		t.Errorf("OnError 块内没有走 handleAudioPlaybackError（运行中出错没有恢复/提示）：\n%s", onErr)
+	}
+	rec, err := os.ReadFile("playback_recovery.go")
+	if err != nil {
+		t.Fatalf("读 playback_recovery.go 失败：%v", err)
+	}
+	if !strings.Contains(string(rec), `NotifyType("error", audioErrorMessage(`) {
+		t.Error("playback_recovery.go 里找不到最终失败的 audioErrorMessage 提示")
+	}
+	if !strings.Contains(string(rec), "PlayWithRefresh(") {
+		t.Error("playback_recovery.go 没接上带地址刷新的 PlayWithRefresh")
 	}
 
 	// ② 起播失败：同样走分类文案，而不是把 Go 的错误串直接贴给用户。
@@ -1373,8 +1392,8 @@ func TestAudioErrorReportingWired(t *testing.T) {
 	if !strings.Contains(current, "GetUrlByCid(") {
 		t.Error("startCurrent 没有保留合流 MP4 回退")
 	}
-	if !strings.Contains(current, "c.mp.Play(url, audioHeaders)") {
-		t.Error("startCurrent 的播放没有经过 Play 回调")
+	if !strings.Contains(current, "c.mp.PlayWithRefresh(url, audioHeaders, refresh)") {
+		t.Error("startCurrent 的播放没有经过带地址刷新的 Play 回调")
 	}
 	if !strings.Contains(current, "stale") {
 		t.Error("startCurrent 的音轨选择没有复查 stale")
@@ -2302,7 +2321,7 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 	}
 	for _, want := range []string{
 		// 门本身：可见时 Update（要一帧），不可见时 RunOnMain（不要帧）。
-		"ifvisible{a.Win.Update(fn)return}",
+		"ifvisible{a.Update(fn)return}",
 		"mygo.RunOnMain(fn)",
 	} {
 		if !strings.Contains(flat, want) {
@@ -2323,12 +2342,52 @@ func TestBackdropUpdatesGateOnHidden(t *testing.T) {
 	}
 	// 视图在**读 WindowHidden 的那一帧**就把它写进镜像（Shell 与迷你两条路）。
 	for _, file := range []string{"internal/view/shell.go", "internal/view/mini.go"} {
-		if src := flattenCode(t, file); !strings.Contains(src, "a.noteHidden(c.WindowHidden())") {
+		src := flattenCode(t, file)
+		if !strings.Contains(src, "a.noteHidden(c.WindowHidden().Peek())") && !strings.Contains(src, "a.noteHidden(c.WindowHidden().Get())") {
 			t.Errorf("%s 没有把 WindowHidden 写进原子镜像", file)
 		}
 	}
-	// 反证：进度回调内部不能再出现裸的 `c.app.Win.Update(func(){`（那是老写法）。
-	if strings.Contains(flat, "c.mp.OnProgress(func(pos,durfloat64){c.app.Win.Update(") {
+	// 反证：进度回调内部不能再出现裸的 `c.app.Update(func(){`（那是老写法）。
+	if strings.Contains(flat, "c.mp.OnProgress(func(pos,durfloat64){c.app.Update(") {
 		t.Error("音频进度回调仍在无条件请求重绘")
+	}
+}
+
+// TestBackfillTrackPart 钉住「顺着听」切到推荐内容时选集胶囊不消失：
+// 推荐条目只有 related 接口的字段（没有 Part），startCurrent 拿到详情后要
+// 用当前 cid 对应的分集标题补进队列条目，否则 partPillShown 判空把整行省略。
+func TestBackfillTrackPart(t *testing.T) {
+	info := &view.Info{Parts: []view.Part{
+		{Cid: 11, Part: "P1", FirstFrame: "f1"},
+		{Cid: 12, Part: "P2", FirstFrame: "f2"},
+	}}
+	tr := view.Track{Bvid: "BV1", Cid: 12}
+	backfillTrackPart(info, &tr, 12)
+	if tr.Part != "P2" || tr.FirstFrame != "f2" {
+		t.Fatalf("多 P 当前分集未回填：%+v", tr)
+	}
+	// 不在分集表里 / 无详情时不改。
+	other := view.Track{Bvid: "BV1", Cid: 99, Part: "原"}
+	backfillTrackPart(info, &other, 99)
+	if other.Part != "原" {
+		t.Fatalf("未知 cid 不该改 Part：%+v", other)
+	}
+	backfillTrackPart(nil, &other, 12)
+	if other.Part != "原" {
+		t.Fatalf("info 为 nil 不该改 Part：%+v", other)
+	}
+	// 单 P：只要接口给了分集标题也补上，与从选集抽屉起播（buildPartsQueue
+	// 本来就带 Part）保持一致；接口没给分集标题时仍然不改。
+	single := &view.Info{Parts: []view.Part{{Cid: 21, Part: "标题"}}}
+	one := view.Track{Bvid: "BV2", Cid: 21}
+	backfillTrackPart(single, &one, 21)
+	if one.Part != "标题" {
+		t.Fatalf("单 P 的分集标题未回填：%+v", one)
+	}
+	noPart := &view.Info{Parts: []view.Part{{Cid: 21}}}
+	two := view.Track{Bvid: "BV2", Cid: 21}
+	backfillTrackPart(noPart, &two, 21)
+	if two.Part != "" {
+		t.Fatalf("没有分集标题时不该写入占位：%+v", two)
 	}
 }

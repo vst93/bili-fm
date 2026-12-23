@@ -17,9 +17,14 @@ var errNoAudioSource = errors.New("起播：没有可用的音频地址")
 // bilibili.BL.GetDashAudioByCid / GetUrlByCid；测试用闭包替身。
 type audioURLSource func(aid, cid int) bilibili.PlayURLInfo
 
-// audioURLPlayer 只暴露起播需要的 Play。生产实现带上 audioHeaders 与
-// 回填曲目信息的回调；测试用假的播放器记录调用顺序。
-type audioURLPlayer func(url string) error
+// audioURLRefresh 重新获取当前音轨的新签名地址。媒体层的 remoteFile 在
+// 播放途中取后续 Range 收到 401/403/404/410 时调用它；同一份资源的 CDN
+// 地址随签名过期而换域名，但字节内容不变，换地址后可以原地续读。
+type audioURLRefresh = func() (string, error)
+
+// audioURLPlayer 只暴露起播需要的 Play（url + 地址刷新回调）。生产实现
+// 带上 audioHeaders 与回填曲目信息的回调；测试用假的播放器记录调用顺序。
+type audioURLPlayer func(url string, refresh audioURLRefresh) error
 
 // audioStartResult 是音轨选择的结果：URL 非空表示已经起播成功；Err 非空
 // 表示没有可播的地址或最后一次 Play 的错误。
@@ -51,9 +56,25 @@ func startAudioSource(aid, cid int, dash, combined audioURLSource, play audioURL
 		return superseded
 	}
 
+	refreshFrom := func(src audioURLSource) audioURLRefresh {
+		return func() (string, error) {
+			if isStale() {
+				return "", media.ErrSuperseded
+			}
+			u := src(aid, cid).URL
+			if isStale() {
+				return "", media.ErrSuperseded
+			}
+			if u == "" {
+				return "", errNoAudioSource
+			}
+			return u, nil
+		}
+	}
+
 	var dashErr error
 	if dashURL != "" {
-		err := play(dashURL)
+		err := play(dashURL, refreshFrom(dash))
 		if err == nil {
 			if isStale() {
 				return superseded
@@ -84,7 +105,7 @@ func startAudioSource(aid, cid int, dash, combined audioURLSource, play audioURL
 		return audioStartResult{Err: dashErr}
 	}
 
-	err := play(combinedURL)
+	err := play(combinedURL, refreshFrom(combined))
 	if err != nil {
 		return audioStartResult{Err: err}
 	}

@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,10 +43,11 @@ func eqBarColumns(img *image.RGBA) []int {
 
 // eqBarsProbe 在一个固定相位上渲染三根小柱（深底、浅蓝柱，便于逐列量高）。
 func eqBarsProbe(phase float32) *image.RGBA {
-	return ui.Render(func(c *ui.Context) {
-		c.Root().Background(ui.Hex("#0f172a"))
-		ui.Row(c).Absolute().Left(10).Top(20).Children(func() {
-			eqBars(c, phase)
+	return ui.Render(func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(style.Hex("#0f172a")))
+		ui.Row().Style(style.Position(style.Absolute), style.Left(10), style.Top(20)).Children(func() {
+			eqBars(ui.NewAnimated(phase, ui.Animation{}))
 		})
 	}, 62, 42, 1)
 }
@@ -128,11 +130,12 @@ func TestSpinDegrees(t *testing.T) {
 // TestRefreshSpinRenders 是无头渲染实测：给刷新图标套上旋转确实会改变像素。
 func TestRefreshSpinRenders(t *testing.T) {
 	renderAt := func(progress float32) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			c.Root().Background(ui.Hex("#ffffff"))
-			ui.Box(c).Absolute().Left(10).Top(10).Size(32, 32).Center().Children(func() {
-				ui.Icon(c, iconRefresh).Size(20, 20).TextColor(ui.Hex("#333333")).
-					Rotate(spinDegrees(true, progress))
+		return ui.Render(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.Hex("#ffffff")))
+			ui.Box().Style(style.Position(style.Absolute), style.Left(10), style.Top(10), style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+				ui.Icon(iconRefresh).Style(style.Width(20), style.Height(20), style.TextColor(style.Hex("#333333")), style.Rotate(spinDegrees(true, progress)))
 			})
 		}, 52, 52, 1)
 	}

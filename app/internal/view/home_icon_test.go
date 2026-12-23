@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,18 +22,19 @@ func TestPartPillDotSizeAndTitleInk(t *testing.T) {
 	if partDotSize != 7 {
 		t.Errorf("圆点尺寸 = %v, want 7（原版 .video-part-dot 7px）", partDotSize)
 	}
-	if partTitleInk != ui.Hex("#475569") {
+	if partTitleInk != s.Hex("#475569") {
 		t.Errorf("分集标题色 = %v, want #475569（原版 .video-part-title）", partTitleInk)
 	}
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	a.PlayingPlaylist = ListUser // 播放列表来源 → 圆点玫红（与蓝色文字区分开）
+	a.PlayingPlaylist = DefaultPlaylistID // 播放列表来源 → 圆点玫红（与蓝色文字区分开）
 	a.Track = &Track{Bvid: "BV1", Part: "第一集"}
-	img := ui.Render(func(c *ui.Context) {
+	img := ui.Render(func() {
 		// 白底：玫红圆点与蓝色/灰色文字都不掺白。
-		c.Root().Background(ui.Hex("#ffffff"))
-		ui.Column(c).Padding(20).Children(func() { a.partPill(c) })
+		c := ui.Current()
+		c.Root().Style(s.Background(s.Hex("#ffffff")))
+		ui.Column().Style(s.Padding(20)).Children(func() { a.partPill() })
 	}, 500, 120, 1)
 
 	// 玫红 t.Rose = #e11d48 → (225,29,72)：R 高、G/B 低。
@@ -80,24 +82,24 @@ func TestHoverHighlightSpecs(t *testing.T) {
 	if len(nav.Inset) != 2 || len(nav.Outer) != 1 {
 		t.Fatalf("nav 悬停高光应 2 条内影 + 1 条外投影，得到 inset=%d outer=%d", len(nav.Inset), len(nav.Outer))
 	}
-	if nav.Inset[0] != (shadowSpec{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)}) {
+	if nav.Inset[0] != (shadowSpec{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.90)}) {
 		t.Errorf("nav 内影第 1 条 = %+v, want inset 0 1px 1px 白 .9", nav.Inset[0])
 	}
-	if nav.Inset[1] != (shadowSpec{0, -1, 1, 0, ui.Hex("#0f172a").Alpha(0.03)}) {
+	if nav.Inset[1] != (shadowSpec{0, -1, 1, 0, s.Hex("#0f172a").Alpha(0.03)}) {
 		t.Errorf("nav 内影第 2 条 = %+v, want inset 0 -1px 1px 墨 .03", nav.Inset[1])
 	}
-	if nav.Outer[0] != (shadowSpec{0, 2, 10, 0, ui.Hex("#0f172a").Alpha(0.045)}) {
+	if nav.Outer[0] != (shadowSpec{0, 2, 10, 0, s.Hex("#0f172a").Alpha(0.045)}) {
 		t.Errorf("nav 外投影 = %+v, want 0 2px 10px 墨 .045", nav.Outer[0])
 	}
 
 	// 入口键顶缘是 `inset 0 1px 0`（blur 0）。
 	entry := topToolHoverHighlightSpecs(topToolEntry)
-	if entry.Inset[0] != (shadowSpec{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.90)}) {
+	if entry.Inset[0] != (shadowSpec{0, 1, 0, 0, s.Hex("#ffffff").Alpha(0.90)}) {
 		t.Errorf("入口键顶缘 = %+v, want inset 0 1px 0 白 .9（blur 0）", entry.Inset[0])
 	}
 	// 提交键顶缘是 `inset 0 1px 1px`（blur 1）。
 	submit := topToolHoverHighlightSpecs(topToolSubmit)
-	if submit.Inset[0] != (shadowSpec{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.90)}) {
+	if submit.Inset[0] != (shadowSpec{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.90)}) {
 		t.Errorf("提交键顶缘 = %+v, want inset 0 1px 1px 白 .9（blur 1）", submit.Inset[0])
 	}
 	// 两类键的后两条一致，且都比旧的近似值（白 .55 / blur 7）高一档。
@@ -128,15 +130,15 @@ func TestNavHoverHighlightWired(t *testing.T) {
 			t.Fatal("找不到「浏览器打开」按钮")
 		}
 		// 悬停到按钮中心，再渲染一帧（::after 只在悬停态出现）。
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		return tt.Image(), r
 	}
 
 	on, rect := render()
-	saved := navHoverHighlight
-	navHoverHighlight = func(b ui.Element) ui.Element { return b }
-	defer func() { navHoverHighlight = saved }()
+	saved := navHoverLive
+	navHoverLive = func(t Theme) s.Attr { return s.Of() }
+	defer func() { navHoverLive = saved }()
 	off, _ := render()
 
 	diff, total := 0, 0
@@ -168,15 +170,15 @@ func TestTopToolHoverHighlightWired(t *testing.T) {
 		if !ok {
 			t.Fatal("找不到「动态」入口键")
 		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		return tt.Image(), r
 	}
 
 	on, rect := render()
-	saved := topToolHoverHighlight
-	topToolHoverHighlight = func(b ui.Element, k topToolKind) ui.Element { return b }
-	defer func() { topToolHoverHighlight = saved }()
+	saved := topToolHoverLive
+	topToolHoverLive = func(k topToolKind) s.Attr { return s.Of() }
+	defer func() { topToolHoverLive = saved }()
 	off, _ := render()
 
 	diff, total := 0, 0

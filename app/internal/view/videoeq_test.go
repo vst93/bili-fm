@@ -165,7 +165,7 @@ func TestSharedVolumeSpeedStillSyncAfterEQRemoval(t *testing.T) {
 	if !ok {
 		t.Fatalf("主窗音量弹层里找不到滑杆：%v", mainTT.Texts())
 	}
-	mainTT.ClickAt(r.X+r.W*0.6, r.Y+r.H/2)
+	mainTT.ClickAt(ui.Point{X: r.X + r.W*0.6, Y: r.Y + r.H/2})
 	mainTT.Frame()
 	if a.Volume <= 0 || a.Muted {
 		t.Fatalf("主窗拖音量没生效：Volume %v / Muted %v", a.Volume, a.Muted)

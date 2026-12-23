@@ -14,23 +14,23 @@ type hfRec struct {
 	hover int64
 }
 
-// hoverProbe 起一个无头窗口跑真实 App.Shell，并逐 pass 记录锁定状态与
-// 悬停底色的铺设次数。
-func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
+// hoverProbe 起一个无头窗口跑真实 App.Shell。悬停/锁定状态由测试在**每帧之后**
+// 直接读 a.hoverChannels / a.scrollHoldHeld —— 不在 body 里记录：帧内多记一句
+// 会改变构建时序（见 PROGRESS round-57），读数会从 18 变 0。
+func hoverProbe(t *testing.T, a *App) *ui.Tester {
 	t.Helper()
-	var recs []hfRec
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := perFrameTester(func() {
 		a.hoverChannels.Store(0)
-		a.Shell(c)
-		recs = append(recs, hfRec{held: a.scrollHoldHeld, hover: a.hoverChannels.Load()})
+		a.Shell()
 	}, 800, 600)
 	// 滚动落定窗口用无头测试的虚拟时钟，避免依赖真实时间。
 	oldNow := scrollHoldNow
-	scrollHoldNow = tt.Now
+	clk := newTesterClock()
+	scrollHoldNow = clk.Now
 	t.Cleanup(func() { scrollHoldNow = oldNow })
 	tt.Advance(400 * time.Millisecond) // 推过抽屉入场（v0.5.5 冻结时钟）
 	tt.Frame()
-	return tt, &recs
+	return tt
 }
 
 // TestScrollHoldFreezesCardHover 端到端（无头）：指针停在网格里滚动时，
@@ -39,28 +39,25 @@ func hoverProbe(t *testing.T, a *App) (*ui.Tester, *[]hfRec) {
 // 下滑过，hover 底/边/页脚洗色每帧翻转。停下后悬停态恢复。
 func TestScrollHoldFreezesCardHover(t *testing.T) {
 	a := feedApp(300)
-	tt, recs := hoverProbe(t, a)
-	tt.Move(400, 300)
+	tt := hoverProbe(t, a)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
 	// 静止时指针在卡片上：应当铺了悬停底色（证明样本点确实命中卡片）。
-	*recs = (*recs)[:0]
 	tt.Frame()
-	if settled := (*recs)[len(*recs)-1]; settled.hover == 0 {
+	if settled := a.hoverChannels.Load(); settled == 0 {
 		t.Fatal("静止时指针下的卡片没有悬停底色——样本点没命中卡片，测试无效")
 	}
 
 	// 滚动周期：按住期间悬停底色必须为 0。
-	*recs = (*recs)[:0]
-	for i := 0; i < 4; i++ {
-		tt.Scroll(400, 300, 0, 120)
-	}
 	var heldPasses, lockedHover int64
-	for _, r := range *recs {
-		if r.held {
+	for i := 0; i < 4; i++ {
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
+		tt.Frame()
+		if a.scrollHoldHeld {
 			heldPasses++
-			lockedHover += r.hover
+			lockedHover += a.hoverChannels.Load()
 		}
 	}
 	if heldPasses == 0 {
@@ -72,14 +69,10 @@ func TestScrollHoldFreezesCardHover(t *testing.T) {
 
 	// 停下后再走过落定窗口，再跑几帧：悬停底色恢复。
 	tt.Advance(200 * time.Millisecond)
-	tt.Frame()
-	*recs = (*recs)[:0]
+	var restHover int64
 	for i := 0; i < 3; i++ {
 		tt.Frame()
-	}
-	var restHover int64
-	for _, r := range *recs {
-		restHover += r.hover
+		restHover += a.hoverChannels.Load()
 	}
 	if restHover == 0 {
 		t.Fatal("滚动停下后悬停底色没有恢复（视觉被误删）")
@@ -96,23 +89,21 @@ func TestScrollHoldFreezesPlaylistRowHover(t *testing.T) {
 	for i := range items {
 		items[i] = PlayItem{ID: string(rune('a'+i%26)) + string(rune('0'+i/26)), Title: "T", Part: "P"}
 	}
-	a.Playlist = items
-	a.PlaylistTab = ListUser
+	testDefaultPlaylist(a).Items = items
+	a.PlaylistTab = DefaultPlaylistID
 	a.Drawer = DrawerPlaylist
-	tt, recs := hoverProbe(t, a)
-	tt.Move(400, 300)
+	tt := hoverProbe(t, a)
+	tt.MoveTo(ui.Point{X: 400, Y: 300})
 	for i := 0; i < 10; i++ {
 		tt.Frame()
 	}
-	*recs = (*recs)[:0]
-	for i := 0; i < 4; i++ {
-		tt.Scroll(400, 300, 0, 120)
-	}
 	var heldPasses, lockedHover int64
-	for _, r := range *recs {
-		if r.held {
+	for i := 0; i < 4; i++ {
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 120)
+		tt.Frame()
+		if a.scrollHoldHeld {
 			heldPasses++
-			lockedHover += r.hover
+			lockedHover += a.hoverChannels.Load()
 		}
 	}
 	if heldPasses == 0 {

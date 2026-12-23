@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,42 +22,42 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 
 	t.Run("常态", func(t *testing.T) {
 		p := playlistRowPaint(false, false, false, false)
-		if p.From != ui.Hex(white).Alpha(0.42) || p.Gradient {
+		if p.From != style.Hex(white).Alpha(0.42) || p.Gradient {
 			t.Errorf("底色 = %v (gradient=%v), want 白 .42 纯色", p.From, p.Gradient)
 		}
-		if p.Border != ui.Hex(white).Alpha(0.28) {
+		if p.Border != style.Hex(white).Alpha(0.28) {
 			t.Errorf("边 = %v, want 白 .28", p.Border)
 		}
-		if p.InsetTop != ui.Hex(white).Alpha(0.42) {
+		if p.InsetTop != style.Hex(white).Alpha(0.42) {
 			t.Errorf("内高光 = %v, want 白 .42", p.InsetTop)
 		}
-		if p.Shadow != ui.Hex("#0f172a").Alpha(0.04) || p.ShadowY != 2 || p.ShadowBlur != 8 {
+		if p.Shadow != style.Hex("#0f172a").Alpha(0.04) || p.ShadowY != 2 || p.ShadowBlur != 8 {
 			t.Errorf("外投影 = %v y=%v blur=%v, want 15,23,42 .04 y2/blur8",
 				p.Shadow, p.ShadowY, p.ShadowBlur)
 		}
 		if p.AccentW != 0 || p.Ring {
 			t.Errorf("常态不该有强调条/环：accentW=%v ring=%v", p.AccentW, p.Ring)
 		}
-		if p.PartInk != ui.Hex("#1e293b") || p.PartWeight != 600 {
+		if p.PartInk != style.Hex("#1e293b") || p.PartWeight != 600 {
 			t.Errorf("分集名 = %v/%d, want #1e293b/600", p.PartInk, p.PartWeight)
 		}
-		if p.TitleInk != ui.Hex("#64748b") || p.TitleWeight != 400 {
+		if p.TitleInk != style.Hex("#64748b") || p.TitleWeight != 400 {
 			t.Errorf("视频名 = %v/%d, want #64748b/400", p.TitleInk, p.TitleWeight)
 		}
 	})
 
 	t.Run("悬停", func(t *testing.T) {
 		p := playlistRowPaint(false, true, false, false)
-		if p.From != ui.Hex(white).Alpha(0.55) || p.Gradient {
+		if p.From != style.Hex(white).Alpha(0.55) || p.Gradient {
 			t.Errorf("悬停底 = %v (gradient=%v), want 白 .55（.hover\\:bg-gray-100:hover 最后生效）", p.From, p.Gradient)
 		}
-		if p.Border != ui.Hex("#0ea5e9").Alpha(0.34) {
+		if p.Border != style.Hex("#0ea5e9").Alpha(0.34) {
 			t.Errorf("悬停边 = %v, want 天蓝 .34", p.Border)
 		}
-		if p.InsetTop != ui.Hex(white).Alpha(0.70) {
+		if p.InsetTop != style.Hex(white).Alpha(0.70) {
 			t.Errorf("悬停内高光 = %v, want 白 .70", p.InsetTop)
 		}
-		if p.Shadow != ui.Hex("#0f172a").Alpha(0.10) || p.ShadowY != 8 || p.ShadowBlur != 22 {
+		if p.Shadow != style.Hex("#0f172a").Alpha(0.10) || p.ShadowY != 8 || p.ShadowBlur != 22 {
 			t.Errorf("悬停外投影 = %v y=%v blur=%v, want 15,23,42 .10 y8/blur22",
 				p.Shadow, p.ShadowY, p.ShadowBlur)
 		}
@@ -68,26 +69,27 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 	t.Run("当前项", func(t *testing.T) {
 		p := playlistRowPaint(true, false, false, false)
 		// 非悬停时 .bg-blue-100 的平铺色（比 .playlist-current 的渐变靠后）生效。
-		if p.Gradient || p.From != ui.Hex("#0284c7").Alpha(0.16) {
+		if p.Gradient || p.From != style.Hex("#0284c7").Alpha(0.16) {
 			t.Errorf("当前项常态底 = %v (gradient=%v), want 平铺 2,132,199 .16", p.From, p.Gradient)
 		}
-		if p.Border != ui.Hex("#0284c7").Alpha(0.46) {
+		if p.Border != style.Hex("#0284c7").Alpha(0.46) {
 			t.Errorf("当前项边 = %v, want 2,132,199 .46", p.Border)
 		}
-		if p.AccentW != 0 || p.Accent != ui.Transparent {
+		// 颜色只比通道：零值 Color 与 s.Transparent 的 set 标记不同。
+		if p.AccentW != 0 || p.Accent.A != 0 {
 			t.Errorf("当前项不该再有左缘强调条：accentW=%v accent=%v", p.AccentW, p.Accent)
 		}
-		if p.InsetTop != ui.Hex(white).Alpha(0.64) || p.InsetBot != ui.Hex("#0284c7").Alpha(0.16) {
+		if p.InsetTop != style.Hex(white).Alpha(0.64) || p.InsetBot != style.Hex("#0284c7").Alpha(0.16) {
 			t.Errorf("内影 = %v/%v, want 白 .64 / 2,132,199 .16", p.InsetTop, p.InsetBot)
 		}
-		if p.Shadow != ui.Hex("#0284c7").Alpha(0.14) || p.ShadowY != 8 || p.ShadowBlur != 22 {
+		if p.Shadow != style.Hex("#0284c7").Alpha(0.14) || p.ShadowY != 8 || p.ShadowBlur != 22 {
 			t.Errorf("当前项外投影 = %v y=%v blur=%v, want 2,132,199 .14 y8/blur22",
 				p.Shadow, p.ShadowY, p.ShadowBlur)
 		}
-		if p.PartInk != ui.Hex("#064e7a") || p.PartWeight != 800 {
+		if p.PartInk != style.Hex("#064e7a") || p.PartWeight != 800 {
 			t.Errorf("当前项分集名 = %v/%d, want #064e7a/800", p.PartInk, p.PartWeight)
 		}
-		if p.TitleInk != ui.Hex("#334155") || p.TitleWeight != 600 {
+		if p.TitleInk != style.Hex("#334155") || p.TitleWeight != 600 {
 			t.Errorf("当前项视频名 = %v/%d, want #334155/600", p.TitleInk, p.TitleWeight)
 		}
 	})
@@ -100,9 +102,9 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 		// 原版是**三段**渐变（天蓝 .36 → .20@42% → 白 .62）；两段近似在 42%
 		// 处的停靠色不是 .20 天蓝（按预乘插值混成浅一档）。逐停靠点钉住。
 		want := []ui.GradientStop{
-			{Color: ui.Hex("#0ea5e9").Alpha(0.36), At: 0},
-			{Color: ui.Hex("#0ea5e9").Alpha(0.20), At: 0.42},
-			{Color: ui.Hex(white).Alpha(0.62), At: 1},
+			{Color: style.Hex("#0ea5e9").Alpha(0.36), At: 0},
+			{Color: style.Hex("#0ea5e9").Alpha(0.20), At: 0.42},
+			{Color: style.Hex(white).Alpha(0.62), At: 1},
 		}
 		if len(p.Stops) != len(want) {
 			t.Fatalf("当前项悬停停靠点 %d 个，want %d（原版三段渐变）", len(p.Stops), len(want))
@@ -112,23 +114,24 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 				t.Errorf("停靠点 %d = %+v，want %+v", i, p.Stops[i], want[i])
 			}
 		}
-		if p.Border != ui.Hex("#0284c7").Alpha(0.58) {
+		if p.Border != style.Hex("#0284c7").Alpha(0.58) {
 			t.Errorf("当前项悬停边 = %v, want 2,132,199 .58", p.Border)
 		}
 	})
 
 	t.Run("拖拽悬停", func(t *testing.T) {
 		p := playlistRowPaint(false, false, true, false)
-		if !p.Gradient || p.From != ui.Hex("#0ea5e9").Alpha(0.24) || p.To != ui.Hex(white).Alpha(0.56) {
+		if !p.Gradient || p.From != style.Hex("#0ea5e9").Alpha(0.24) || p.To != style.Hex(white).Alpha(0.56) {
 			t.Errorf("拖拽渐变 = %v→%v, want 天蓝 .24→白 .56", p.From, p.To)
 		}
-		if p.AccentW != 0 || p.Accent != ui.Transparent {
+		// 颜色只比通道：零值 Color 与 s.Transparent 的 set 标记不同。
+		if p.AccentW != 0 || p.Accent.A != 0 {
 			t.Errorf("拖拽不该有左缘强调条：accentW=%v accent=%v", p.AccentW, p.Accent)
 		}
-		if p.InsetTop != ui.Hex(white).Alpha(0.60) {
+		if p.InsetTop != style.Hex(white).Alpha(0.60) {
 			t.Errorf("拖拽内高光 = %v, want 白 .60", p.InsetTop)
 		}
-		if p.Shadow != ui.Hex("#0284c7").Alpha(0.12) || p.ShadowY != 4 || p.ShadowBlur != 14 {
+		if p.Shadow != style.Hex("#0284c7").Alpha(0.12) || p.ShadowY != 4 || p.ShadowBlur != 14 {
 			t.Errorf("拖拽外投影 = %v y=%v blur=%v, want 2,132,199 .12 y4/blur14",
 				p.Shadow, p.ShadowY, p.ShadowBlur)
 		}
@@ -136,14 +139,14 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 
 	t.Run("按下只改底色", func(t *testing.T) {
 		base := playlistRowPaint(false, true, false, true)
-		if base.Gradient || base.From != ui.Hex(white).Alpha(0.30) {
+		if base.Gradient || base.From != style.Hex(white).Alpha(0.30) {
 			t.Errorf("常态按下底 = %v (gradient=%v), want 白 .30 纯色", base.From, base.Gradient)
 		}
 		if base.Ring {
 			t.Error("按下不该保留 hover 环（:active 覆盖背景，环随 hover 仍在；这里只要求背景语义正确）")
 		}
 		cur := playlistRowPaint(true, true, false, true)
-		if cur.Gradient || cur.From != ui.Hex("#0284c7").Alpha(0.10) {
+		if cur.Gradient || cur.From != style.Hex("#0284c7").Alpha(0.10) {
 			t.Errorf("当前项按下底 = %v (gradient=%v), want 2,132,199 .10 纯色",
 				cur.From, cur.Gradient)
 		}
@@ -157,11 +160,11 @@ func TestPlaylistRowPaintStates(t *testing.T) {
 // 确实用上了绘板覆写色（比 Tailwind 原值更暗）。
 func TestPlaylistRowRendered(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -217,11 +220,11 @@ func TestPlaylistRowRendered(t *testing.T) {
 func TestPlaylistDeleteAlwaysReserved(t *testing.T) {
 	long := strings.Repeat("很长分集名称", 20)
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: long, Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -233,7 +236,7 @@ func TestPlaylistDeleteAlwaysReserved(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到长分集名")
 	}
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Frame()
 	hover, ok := tt.Find(long)
 	if !ok {
@@ -269,11 +272,11 @@ func TestPlaylistDeleteFadeTokens(t *testing.T) {
 func TestPlaylistDeleteFadesIn(t *testing.T) {
 	long := strings.Repeat("很长分集名称", 20)
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: long, Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -289,8 +292,11 @@ func TestPlaylistDeleteFadesIn(t *testing.T) {
 		return (c[0]*299 + c[1]*587 + c[2]*114) / 1000
 	}
 	restLum := darkest()
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
-	tt.Advance(300 * time.Millisecond) // 推过 150ms 删除键淡入（v0.5.5 冻结时钟）
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
+	// 悬停信号按行区分后，构建在指针移动的**下一帧**才读到它、动画才起步：
+	// 多走一帧再推过 150ms 淡入（v0.5.5 冻结时钟）。
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	hoverLum := darkest()
 	t.Logf("删除键区域亮度 静息=%d 悬停=%d", restLum, hoverLum)
@@ -340,12 +346,12 @@ func TestPlaylistRowDragTokens(t *testing.T) {
 // 分集名亮度仍是静息值，本测试红。
 func TestPlaylistRowDimsWhileDragging(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 		{ID: "c", Part: "P2", Title: "T2"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = -1 // 无当前项，排除强调条/当前项配色的干扰
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -369,8 +375,8 @@ func TestPlaylistRowDimsWhileDragging(t *testing.T) {
 	rest := lum(p1)
 	// 起拖：按在封面（非可选文本）上，横向拖 >4 DIP。拖到窗口右缘，避开
 	// 跟着指针的拖拽副本对测量区域的覆盖。
-	tt.Press(p1.X-40, (p1.Y+t1.Y+t1.H)/2)
-	tt.Move(790, (p1.Y+t1.Y+t1.H)/2)
+	tt.Press(ui.Point{X: p1.X - 40, Y: (p1.Y + t1.Y + t1.H) / 2}, 0)
+	tt.MoveTo(ui.Point{X: 790, Y: (p1.Y + t1.Y + t1.H) / 2})
 	tt.Frame()
 	p1b, ok := tt.Find("P1")
 	if !ok {
@@ -393,13 +399,13 @@ func TestPlaylistRowDimsWhileDragging(t *testing.T) {
 // TestPlayModeIconInk 逐值钉住播放模式键图标色（原版 playlist.tsx）：
 // 顺序 Order fill="#888"；单曲循环 LoopOnce 与随机 Shuffle 都是 fill="#3b82f6"。
 func TestPlayModeIconInk(t *testing.T) {
-	if got := playModeIconInk(PlayModeSequence); got != ui.Hex("#888888") {
+	if got := playModeIconInk(PlayModeSequence); got != style.Hex("#888888") {
 		t.Errorf("顺序图标色 = %v，应为 #888888", got)
 	}
-	if got := playModeIconInk(PlayModeSingle); got != ui.Hex("#3b82f6") {
+	if got := playModeIconInk(PlayModeSingle); got != style.Hex("#3b82f6") {
 		t.Errorf("单曲循环图标色 = %v，应为 #3b82f6", got)
 	}
-	if got := playModeIconInk(PlayModeShuffle); got != ui.Hex("#3b82f6") {
+	if got := playModeIconInk(PlayModeShuffle); got != style.Hex("#3b82f6") {
 		t.Errorf("随机图标色 = %v，应为 #3b82f6", got)
 	}
 }
@@ -418,7 +424,8 @@ func TestPlaylistNoAccentBar(t *testing.T) {
 		{"常态", false, false, false},
 	} {
 		p := playlistRowPaint(tc.current, tc.hover, tc.drag, false)
-		if p.AccentW != 0 || p.Accent != ui.Transparent {
+		// 颜色只比通道：零值 Color 与 s.Transparent 的 set 标记不同。
+		if p.AccentW != 0 || p.Accent.A != 0 {
 			t.Errorf("%s仍有左缘强调条：accentW=%v accent=%v", tc.name, p.AccentW, p.Accent)
 		}
 	}
@@ -438,11 +445,11 @@ func TestPlaylistCurrentRowNotFlush(t *testing.T) {
 	}
 	render := func(idx int) ui.Rect {
 		a := NewApp(func() {})
-		a.Playlist = []PlayItem{
+		testDefaultPlaylist(a).Items = []PlayItem{
 			{ID: "a", Part: "P0", Title: "T0"},
 			{ID: "b", Part: "P1", Title: "T1"},
 		}
-		a.PlayingPlaylist = ListUser
+		a.PlayingPlaylist = DefaultPlaylistID
 		a.Index = idx
 		a.Drawer = DrawerPlaylist
 		tt := shellTester(t, a)
@@ -462,16 +469,16 @@ func TestPlaylistCurrentRowNotFlush(t *testing.T) {
 }
 
 // playlistCurrentProbe 起一个抽屉停在播放列表 tab 的 800×600 无头窗口，
-// 当前项是第 0 条（a.Index=0 + a.PlayingPlaylist=ListUser → 该行 isCurrent）。
+// 当前项是第 0 条（a.Index=0 + a.PlayingPlaylist=DefaultPlaylistID → 该行 isCurrent）。
 func playlistCurrentProbe(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
-	a.PlayingPlaylist = ListUser
+	a.PlaylistTab = DefaultPlaylistID
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "第一集", Title: "T0"},
 		{ID: "b", Part: "第二集", Title: "T1"},
 	}
@@ -504,13 +511,13 @@ func TestPlaylistPartEmbossOnlyCurrent(t *testing.T) {
 	orig := playlistPartEmboss
 	defer func() { playlistPartEmboss = orig }()
 	var calls []string
-	playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink ui.Color) ui.Element {
+	playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink style.Color) ui.Element {
 		calls = append(calls, s)
 		if font.Size != 14 || font.Weight != 800 {
 			t.Errorf("压印字体 = %v/%d，应为 14/800（当前项首行 text-sm + 覆写 800）",
 				font.Size, font.Weight)
 		}
-		if want := ui.Hex("#ffffff").Alpha(playlistPartShadowInk); ink != want {
+		if want := style.Hex("#ffffff").Alpha(playlistPartShadowInk); ink != want {
 			t.Errorf("压印色 = %v，应为 %v", ink, want)
 		}
 		return orig(b, s, font, ink)
@@ -551,7 +558,7 @@ func TestPlaylistPartEmbossAddsWhite(t *testing.T) {
 
 	orig := playlistPartEmboss
 	defer func() { playlistPartEmboss = orig }()
-	playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink ui.Color) ui.Element { return b }
+	playlistPartEmboss = func(b ui.Element, s string, font ui.Font, ink style.Color) ui.Element { return b }
 	_, off := playlistCurrentProbe(t)
 	if _, ok := off.Find("第一集"); !ok {
 		t.Fatal("反证组找不到分集名")
@@ -579,10 +586,10 @@ func TestPlaylistRowHoverTransition(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
-	a.PlayingPlaylist = ListUser
+	a.PlaylistTab = DefaultPlaylistID
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0 // 第一行是当前项，测第二行（纯色底 → 纯色底，可插值）
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "第一集", Title: "T0"},
 		{ID: "b", Part: "第二集", Title: "T1"},
 	}
@@ -608,7 +615,7 @@ func TestPlaylistRowHoverTransition(t *testing.T) {
 	}
 
 	rest := blueness()
-	tst.Move(part.X+part.W/2, part.Y+part.H/2)
+	tst.MoveTo(ui.Point{X: part.X + part.W/2, Y: part.Y + part.H/2})
 	enter := blueness() // 移入当帧（elapsed = 0）
 	tst.Advance(60 * time.Millisecond)
 	mid := blueness()
@@ -630,7 +637,7 @@ func TestPlaylistRowHoverTransition(t *testing.T) {
 		t.Errorf("60ms 中点 %.1f 不在常态 %.1f 与悬停 %.1f 之间 —— 过渡没走完一半", mid, rest, hover)
 	}
 	// 回落同样走过渡。
-	tst.Move(part.X+part.W/2, part.Y-120)
+	tst.MoveTo(ui.Point{X: part.X + part.W/2, Y: part.Y - 120})
 	leave := blueness()
 	tst.Advance(300 * time.Millisecond)
 	back := blueness()
@@ -686,14 +693,14 @@ func TestPlaylistPrefetchTouchesVisibleAndCancelsOffscreen(t *testing.T) {
 	asked := newRecordingCache()
 	a.Images = asked
 	a.Drawer = DrawerPlaylist
-	a.PlaylistTab = ListUser
-	a.PlayingPlaylist = ListSeries // 不让第 0 行进「当前项」分支，只测预取
+	a.PlaylistTab = DefaultPlaylistID
+	a.PlayingPlaylist = "other" // 不让第 0 行进「当前项」分支，只测预取
 	items := make([]PlayItem, 120)
 	for i := range items {
 		items[i] = PlayItem{ID: fmt.Sprintf("id-%d", i), Part: "P", Title: "T",
 			Pic: fmt.Sprintf("cover%d", i)}
 	}
-	a.Playlist = items
+	testDefaultPlaylist(a).Items = items
 
 	tt := shellTesterSize(t, a, 800, 600)
 	if !asked.touchedURL("cover0") {
@@ -704,7 +711,7 @@ func TestPlaylistPrefetchTouchesVisibleAndCancelsOffscreen(t *testing.T) {
 	}
 
 	// 滚到列表远处：首屏缩略图已滚出预取窗口，排队中的请求应被取消。
-	tt.Scroll(490, 400, 0, 100000)
+	tt.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tt.Frame()
 	if !asked.canceledURL("cover0") {
 		t.Fatal("滚出预取窗口后 cover0 应被 Cancel（否则屏外缩略图仍会下载/解码）")
@@ -732,13 +739,13 @@ func TestPlaylistRowMoveAnimationTokens(t *testing.T) {
 // 第一条断言红。
 func TestPlaylistRowMoveGlides(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 		{ID: "c", Part: "P2", Title: "T2"},
 		{ID: "d", Part: "P3", Title: "T3"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = 0
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -755,10 +762,16 @@ func TestPlaylistRowMoveGlides(t *testing.T) {
 	slot := rowOf("T2") // 删掉 b 之后，d 应该落在 c 原来的位置
 
 	// 删掉第二条记录（等价于点它的删除键：列表内容变了，行键不变）。
-	a.Playlist = append(a.Playlist[:1], a.Playlist[2:]...)
+	testDefaultPlaylist(a).Items = append(testDefaultPlaylist(a).Items[:1], testDefaultPlaylist(a).Items[2:]...)
 	tt.Frame()
 	if y := rowOf("T3").Y; y < before.Y-0.5 || y > before.Y+0.5 {
 		t.Fatalf("删除当帧行就跳了：%v → %v（应从旧位置开始滑，200ms 后才落位）", before.Y, y)
+	}
+
+	tt.Advance(80 * time.Millisecond) // 200ms 曲线的中段
+	tt.Frame()
+	if mid := rowOf("T3").Y; mid >= before.Y-1 || mid <= slot.Y+1 {
+		t.Fatalf("动画中途应在旧位置与新位置之间：%v（旧 %v，新 %v）", mid, before.Y, slot.Y)
 	}
 
 	tt.Advance(300 * time.Millisecond) // 推过 200ms 行移动

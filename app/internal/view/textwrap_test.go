@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -16,14 +17,15 @@ func TestWrapTextKeepsFullText(t *testing.T) {
 	long := "这是一条很长很长的 B 站合集标题，用来检查折行之后有没有把字吃掉，任何丢字都算回归"
 	f := fontOf(14, 700)
 
-	plain := ui.ShapeText(long, f, 240)
-	balanced := ui.ShapeText(long, f, 240) // Balance 由元素属性生效，这里对比行数即可
+	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
+	plain := ui.ShapeText(long, fontAttrs(f), 240)
+	balanced := ui.ShapeText(long, fontAttrs(f), 240) // Balance 由元素属性生效，这里对比行数即可
 
-	if n := len(plain.Lines()); n == 0 {
+	if n := len(plain.Lines); n == 0 {
 		t.Fatal("折行结果为空")
 	}
 	// 行数一致：balance 承诺「行数与不加它时相同」。
-	if a, b := len(balanced.Lines()), len(plain.Lines()); a != b {
+	if a, b := len(balanced.Lines), len(plain.Lines); a != b {
 		t.Errorf("行数 %d != %d", a, b)
 	}
 
@@ -31,21 +33,21 @@ func TestWrapTextKeepsFullText(t *testing.T) {
 	// 且元素仍有可见面积）。
 	for _, tc := range []struct {
 		name string
-		el   func(c *ui.Context) ui.Element
+		el   func() ui.Element
 	}{
-		{"Balance 两行", func(c *ui.Context) ui.Element {
-			return ui.Text(c, long).FontSize(14).FontWeight(700).MaxLines(2).Balance()
+		{"Balance 两行", func() ui.Element {
+			return ui.Text(long).Style(s.FontSize(14), s.FontWeight(700), s.MaxLines(2), s.Balance(true))
 		}},
-		{"Pretty 三行", func(c *ui.Context) ui.Element {
-			return ui.Text(c, long).FontSize(13).MaxLines(3).Pretty()
+		{"Pretty 三行", func() ui.Element {
+			return ui.Text(long).Style(s.FontSize(13), s.MaxLines(3), s.Pretty(true))
 		}},
-		{"PreserveSpaces", func(c *ui.Context) ui.Element {
-			return ui.Text(c, "两个  空格   要保留").FontSize(13).PreserveSpaces()
+		{"PreserveSpaces", func() ui.Element {
+			return ui.Text("两个  空格   要保留").Style(s.FontSize(13)).PreserveSpaces()
 		}},
 	} {
-		tst := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(ui.Hex("#ffffff"))
-			ui.Column(c).FillWidth().Padding(8).Children(func() { tc.el(c) })
+		tst := perFrameTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff")))
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() { tc.el() })
 		}, 260, 200)
 		tst.Frame()
 		img := tst.Image()
@@ -64,13 +66,13 @@ func TestWrapTextKeepsFullText(t *testing.T) {
 func TestBalanceMakesTwoLinesEven(t *testing.T) {
 	const long = "这是一条很长很长的合集标题用来检查两行折行是否等长"
 	lineEnds := func(balance bool) []int {
-		tst := ui.NewTester(func(c *ui.Context) {
+		tst := perFrameTester(func() {
+			c := ui.Current()
 			c.SetTheme(ThemeFor(PeriodAt(12)).uiTheme())
-			ui.Column(c).Fill().Background(ui.Hex("#ffffff")).Children(func() {
-				txt := ui.Text(c, long).FontSize(14).FontWeight(700).
-					TextColor(ui.Hex("#000000")).Width(220)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#ffffff"))).Children(func() {
+				txt := ui.Text(long).Style(s.FontSize(14), s.FontWeight(700), s.TextColor(s.Hex("#000000")), s.Width(220))
 				if balance {
-					txt.Balance()
+					txt.Style(s.Balance(true))
 				}
 			})
 		}, 240, 120)

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,7 +44,7 @@ func TestSeekBubbleGeometryTokens(t *testing.T) {
 		t.Errorf("textLineBox(10,1.4) = %v/%v，应为 14/（14−自然行盒）/2", h, sh)
 	}
 	// 顶内高光：inset 0 1px 1px 白 .95。
-	if got := seekBubbleTopHighlight(); got != ui.Hex("#ffffff").Alpha(0.95) {
+	if got := seekBubbleTopHighlight(); got != style.Hex("#ffffff").Alpha(0.95) {
 		t.Errorf("顶内高光 = %v，应为白 .95（inset 0 1px 1px）", got)
 	}
 }
@@ -69,7 +70,7 @@ func seekBubbleProbe2(t *testing.T) (*App, ui.Rect, ui.Rect, *ui.Tester) {
 	if !ok {
 		t.Fatal("播放栏里找不到进度条")
 	}
-	tst.Move(bar.X+bar.W*0.25, bar.Y+bar.H/2)
+	tst.MoveTo(ui.Point{X: bar.X + bar.W*0.25, Y: bar.Y + bar.H/2})
 	tst.Advance(200 * time.Millisecond)
 	tst.Frame()
 	lbl, ok := tst.Find("0:48")
@@ -85,20 +86,14 @@ func seekBubbleProbe2(t *testing.T) (*App, ui.Rect, ui.Rect, *ui.Tester) {
 // 反证：把 seekBubbleWidth 换回 len(label)*6.2+14，盒宽会变成 4×6.2+14 = 38.8
 // （比实测 35 宽约 4px），第一条断言红。
 func TestSeekBubbleWidthMeasured(t *testing.T) {
-	a, bar, lbl, _ := seekBubbleProbe2(t)
+	a, bar, lbl, tst := seekBubbleProbe2(t)
 
-	var tw float32
-	tst := ui.NewTester(func(c *ui.Context) {
-		// 量宽必须与气泡实际渲染同一套字体：气泡画在设过主题的播放栏里
-		// （Shell 会给 ui.Theme.Font = fontStack），而 MeasureText 的默认族
-		// 取自**当前帧主题**。不设主题时，量的是本机默认无衬线字体 ——
-		// 本机恰好与 Inter 同宽就绿，CI（DejaVu）上就是 25 vs 21 的假红。
-		c.SetTheme(a.Theme.uiTheme())
-		tw, _ = c.MeasureText(0, ui.Span{
-			Text: a.seekBubbleLabel, Size: seekBubbleFont, Weight: 650, Features: tabularNums[0],
-		})
-	}, 100, 100)
-	tst.Frame()
+	// 量宽必须在**气泡那一帧的同一套字体**里做。气泡由 seekBubbleMeasure()
+	// 在播放栏构建时量，字体取自当前帧主题；另起一个 Tester 再 SetTheme
+	// 量出来的是另一套字体上下文 —— 本机恰好同宽就绿，CI 上是 25 vs 21 的
+	// 假红。这里直接复用量气泡的函数，与被测代码同源。
+	tw := seekBubbleMeasure()(a.seekBubbleLabel)
+	_ = tst
 
 	if want := tw + 14; math.Abs(float64(a.seekBubbleWidth-want)) > 0.01 {
 		t.Errorf("盒宽 = %v，应为实测文字宽 %v + 14 = %v", a.seekBubbleWidth, tw, want)
@@ -124,7 +119,7 @@ func TestSeekBubbleWidthMeasured(t *testing.T) {
 
 // bubbleFrame 渲染一帧悬停气泡，返回该帧的拷贝、气泡盒矩形与顶/底两条取样带
 // （盒内 y 方向：顶部 1px 内高光 vs 底部 1px）。
-func bubbleFrame(t *testing.T, highlight func() ui.Color) (*image.RGBA, image.Rectangle, image.Rectangle) {
+func bubbleFrame(t *testing.T, highlight func() style.Color) (*image.RGBA, image.Rectangle, image.Rectangle) {
 	t.Helper()
 	orig := seekBubbleTopHighlight
 	seekBubbleTopHighlight = highlight
@@ -143,8 +138,8 @@ func bubbleFrame(t *testing.T, highlight func() ui.Color) (*image.RGBA, image.Re
 // seekBubbleTopHighlight 换成全透明，气泡**顶缘内侧**那一条明显变暗，而底缘
 // 附近几乎不变（原版这层 inset 只压在顶缘、没有底部对应项）。
 func TestSeekBubbleTopHighlightWired(t *testing.T) {
-	real, top, bottom := bubbleFrame(t, func() ui.Color { return ui.Hex("#ffffff").Alpha(0.95) })
-	stub, _, _ := bubbleFrame(t, func() ui.Color { return ui.Transparent })
+	real, top, bottom := bubbleFrame(t, func() style.Color { return style.Hex("#ffffff").Alpha(0.95) })
+	stub, _, _ := bubbleFrame(t, func() style.Color { return style.Transparent })
 
 	if n := regionDiff(real, stub, top); n == 0 {
 		t.Error("顶缘像素与去掉内高光时完全一致：inset 0 1px 1px 白 .95 没接上")

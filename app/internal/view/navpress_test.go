@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,15 +19,17 @@ import (
 func freezeNavIconFades(t *testing.T) {
 	t.Helper()
 	bg, fade := navIconBgTo, navIconFade
-	navIconBgTo = func(b ui.Element, target ui.Color) ui.Element {
-		return b.Background(target)
+	navIconBgTo = func(b ui.Element, target s.Color) ui.Element {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		return b.Style(s.Background(target))
 	}
 	navIconFade = func(b ui.Element, off bool, rest float32) ui.Element {
 		target := rest
 		if off {
 			target = 0.6
 		}
-		return b.Opacity(target)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		return b.Style(ui.LiveOpacity(target))
 	}
 	t.Cleanup(func() { navIconBgTo, navIconFade = bg, fade })
 }
@@ -40,7 +43,7 @@ func TestPressShadowSpecs(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("按下内压应 1 条，得到 %d", len(got))
 	}
-	if want := (shadowSpec{0, 2, 4, 0, ui.Hex("#0f172a").Alpha(0.08)}); got[0] != want {
+	if want := (shadowSpec{0, 2, 4, 0, s.Hex("#0f172a").Alpha(0.08)}); got[0] != want {
 		t.Errorf("按下内压 = %+v, want %+v", got[0], want)
 	}
 }
@@ -73,13 +76,13 @@ func TestNavIconColorFadeWired(t *testing.T) {
 		}
 	}
 
-	bgA, bgB := ui.Hex("#3b82f6"), ui.Hex("#f8fafc")
+	bgA, bgB := s.Hex("#3b82f6"), s.Hex("#f8fafc")
 	opA, opB := float32(0.3), float32(1)
 	curBg, curOp := bgA, opA
-	var bgSamples []ui.Color
+	var bgSamples []s.Color
 	var opSamples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := perFrameTester(func() {
+		b := ui.Box()
 		bgSamples = append(bgSamples, navIconBgColor(b, curBg))
 		opSamples = append(opSamples, navIconFadeValue(b, curOp))
 	}, 60, 60)
@@ -113,7 +116,7 @@ func TestNavIconColorFadeWired(t *testing.T) {
 }
 
 // colorNear 比较两个颜色的各通道（容忍 1 级舍入）。
-func colorNear(a, b ui.Color) bool {
+func colorNear(a, b s.Color) bool {
 	near8 := func(x, y uint8) bool {
 		d := int(x) - int(y)
 		return d >= -1 && d <= 1
@@ -137,9 +140,9 @@ func navPressRender(t *testing.T, label string, press bool) (*image.RGBA, ui.Rec
 		t.Fatalf("找不到按钮 %q", label)
 	}
 	if press {
-		tt.Press(r.X+r.W/2, r.Y+r.H/2)
+		tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 	} else {
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	tt.Frame()
 	return tt.Image(), r
@@ -152,9 +155,9 @@ func navPressRender(t *testing.T, label string, press bool) (*image.RGBA, ui.Rec
 func TestNavPressShadowWired(t *testing.T) {
 	freezeNavIconFades(t)
 	on, rect := navPressRender(t, "浏览器打开", true)
-	saved := navPressShadow
-	navPressShadow = func(b ui.Element) ui.Element { return b }
-	defer func() { navPressShadow = saved }()
+	saved := navPressLive
+	navPressLive = func(t Theme) s.Attr { return s.Of() }
+	defer func() { navPressLive = saved }()
 	off, _ := navPressRender(t, "浏览器打开", true)
 
 	diff, total := diffInRect(on, off, rect)
@@ -168,9 +171,9 @@ func TestNavPressShadowWired(t *testing.T) {
 func TestTopToolPressShadowWired(t *testing.T) {
 	freezeNavIconFades(t)
 	on, rect := navPressRender(t, "动态", true)
-	saved := navPressShadow
-	navPressShadow = func(b ui.Element) ui.Element { return b }
-	defer func() { navPressShadow = saved }()
+	saved := topToolPressLive
+	topToolPressLive = func() s.Attr { return s.Of() }
+	defer func() { topToolPressLive = saved }()
 	off, _ := navPressRender(t, "动态", true)
 
 	diff, total := diffInRect(on, off, rect)

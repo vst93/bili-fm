@@ -83,7 +83,7 @@ func TestCardGridLazyLoadsVisibleCovers(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900)
+	tst := ui.NewTester(func() { a.Shell() }, 1400, 900)
 	// 等首屏封面抓完（v0.5.5 冻结时钟：逐帧 Advance 让抽屉入场走完、列表布局）。
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -109,7 +109,7 @@ func TestCardGridLazyLoadsVisibleCovers(t *testing.T) {
 
 	// 滚到底：远处的卡片这时才请求。v0.5.5 冻结时钟，逐帧推时间让虚拟列表重排
 	// 触发新可见行的预取；预取后的真实抓取走墙钟 goroutine，所以要等它落库。
-	tst.Scroll(700, 700, 0, 100000)
+	tst.Scroll(ui.Point{X: 700, Y: 700}, 0, 100000)
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tst.Advance(20 * time.Millisecond)
@@ -137,12 +137,13 @@ func TestCardGridPrefetchWindow(t *testing.T) {
 	asked := newRecordingCache()
 	a.Images = asked
 
-	var st ui.ListState
+	st := &listState{}
 	a.ListFor("feed").Cards = cards
 
 	// 未布局（Visible 返回 0,-1）：只预取初始行（含 overscan 余量）。
 	const cols = 3
-	a.prefetchCardCovers(nil, &st, nil, cards, cols)
+	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	a.prefetchCardCovers(st, nil, cards, cols)
 	got := asked.unique()
 	want := (initialCardRows + 1) * cols
 	if got != want {
@@ -315,7 +316,7 @@ func TestOffScreenCardsUseGetNotFetch(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900))
+	settleTester(ui.NewTester(func() { a.Shell() }, 1400, 900))
 	// 只有预取窗口的卡片被 Bitmap（发起抓取）：不该是 50 张全请求。
 	// Lazy 构建期会对全表 Get（只读、零请求），所以这里按 Bitmap 口径断言。
 	if got := asked.unique(); got >= len(cards) {
@@ -337,14 +338,14 @@ func TestScrollCancelsOffscreenPrefetch(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 1400, 900))
 	// 首屏卡片 0 在预取窗口内（不该被取消）。
 	if asked.canceledURL("cover0") {
 		t.Fatal("首屏可见的 cover0 不该被 Cancel")
 	}
 	// 滚到列表远处（远超预取窗口）。
 	for i := 0; i < 3; i++ {
-		tst.Scroll(700, 400, 0, 720)
+		tst.Scroll(ui.Point{X: 700, Y: 400}, 0, 720)
 		tst.Frame()
 	}
 	if !asked.canceledURL("cover0") {

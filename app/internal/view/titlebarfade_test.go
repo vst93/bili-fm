@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,18 +25,19 @@ import (
 // brandBox / actions 上换回 .Opacity(brand)/.Opacity(child)），对应那层就从
 // seen 里消失，本测试变红。
 func TestTitleBarRevealFades(t *testing.T) {
-	orig := titleBarFade
-	t.Cleanup(func() { titleBarFade = orig })
+	orig := titleBarFadeLive
+	t.Cleanup(func() { titleBarFadeLive = orig })
 
 	seen := map[string]float32{}
-	titleBarFade = func(el ui.Element, key string, target float32) float32 {
+	titleBarFadeLive = func(el ui.Element, key string, target float32) *ui.Animated {
 		seen[key] = target
-		return target
+		v := ui.NewAnimatedDetached(target, ui.Animation{})
+		return v
 	}
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.Frame()
 
 	want := func(edge, wash, brand, child float32, when string) {
@@ -54,11 +56,11 @@ func TestTitleBarRevealFades(t *testing.T) {
 	}
 	want(0.52, 0, 0.7, 0.32, "静息态")
 
-	tt.Move(500, 18) // 指针落到标题栏上
+	tt.MoveTo(ui.Point{X: 500, Y: 18}) // 指针落到标题栏上
 	tt.Frame()
 	want(0.78, 1, 1, 0.82, "唤出态")
 
-	tt.Move(500, 400) // 移开
+	tt.MoveTo(ui.Point{X: 500, Y: 400}) // 移开
 	tt.Frame()
 	want(0.52, 0, 0.7, 0.32, "移开后")
 }
@@ -69,8 +71,8 @@ func TestTitleBarRevealFades(t *testing.T) {
 func TestTitleBarFadeTransitions(t *testing.T) {
 	target := float32(0.32)
 	var samples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := perFrameTester(func() {
+		b := ui.Box()
 		samples = append(samples, titleBarFade(b, "probe", target))
 	}, 60, 60)
 	tt.Frame()
@@ -100,17 +102,17 @@ func TestTitleBarFadeTransitions(t *testing.T) {
 // （原版 `.mini-window-controls button` 的 `transition: none`）时当帧到位。
 func TestTitleBarBtnFadeTransitions(t *testing.T) {
 	type sample struct {
-		bg, ink ui.Color
+		bg, ink s.Color
 		op      float32
 	}
-	colA, colB := ui.Hex("#526174"), ui.Hex("#0284c7")
-	bgA, bgB := ui.Transparent, ui.Hex("#ffffff").Alpha(0.38)
+	colA, colB := s.Hex("#526174"), s.Hex("#0284c7")
+	bgA, bgB := s.Transparent, s.Hex("#ffffff").Alpha(0.38)
 
 	run := func(reduce bool) []sample {
 		bg, ink, op := bgA, colA, float32(0.72)
 		var samples []sample
-		tt := ui.NewTester(func(c *ui.Context) {
-			b := ui.Box(c)
+		tt := perFrameTester(func() {
+			b := ui.Box()
 			gotBG, gotInk, gotOp := titleBarBtnFade(b, bg, ink, op, reduce)
 			samples = append(samples, sample{gotBG, gotInk, gotOp})
 		}, 60, 60)
@@ -150,8 +152,8 @@ func TestTitleBarBtnFadeTransitions(t *testing.T) {
 func TestTitleBarBtnHighlightFadeTransitions(t *testing.T) {
 	target := float32(0)
 	var samples []float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
+	tt := perFrameTester(func() {
+		b := ui.Box()
 		samples = append(samples, titleBarBtnHighlightFade(b, target))
 	}, 60, 60)
 	tt.Frame()
@@ -183,18 +185,18 @@ func TestTitleBarBtnHighlightFadeTransitions(t *testing.T) {
 // 反证：把 shell.go 里 settingsButton 的那句 titleBarBtnHighlight 删掉，
 // 本测试在「悬停」那步收不到 1。
 func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
-	orig := titleBarBtnHighlightFade
-	t.Cleanup(func() { titleBarBtnHighlightFade = orig })
+	orig := titleBarBtnHighlightFadeLive
+	t.Cleanup(func() { titleBarBtnHighlightFadeLive = orig })
 
 	var targets []float32
-	titleBarBtnHighlightFade = func(b ui.Element, target float32) float32 {
+	titleBarBtnHighlightFadeLive = func(b ui.Element, target float32) *ui.Animated {
 		targets = append(targets, target)
-		return target
+		return ui.NewAnimatedDetached(target, ui.Animation{})
 	}
 
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.Frame()
 	if len(targets) == 0 {
 		t.Fatal("主窗没有渲染标题栏小键（titleBarBtnHighlightFade 未被调到）")
@@ -210,7 +212,7 @@ func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
 		t.Fatal("标题栏里找不到「设置」键")
 	}
 	targets = nil
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	sawOne := false
 	for _, v := range targets {
@@ -230,22 +232,23 @@ func TestTitleBarBtnHighlightFadeWired(t *testing.T) {
 //
 // 反证：把 miniControl 里的 `reduceMotion(c)` 改成常量 false，第二条子例变红。
 func TestMiniControlFadeHonorsReduceMotion(t *testing.T) {
-	orig := titleBarBtnFade
-	t.Cleanup(func() { titleBarBtnFade = orig })
+	orig := titleBarBtnFadeLive
+	t.Cleanup(func() { titleBarBtnFadeLive = orig })
 
 	var seen []bool
-	titleBarBtnFade = func(b ui.Element, bg, ink ui.Color, opacity float32, reduce bool) (ui.Color, ui.Color, float32) {
+	titleBarBtnFadeLive = func(b ui.Element, bg, ink s.Color, opacity float32, reduce bool) (func() s.Color, func() s.Color, *ui.Animated) {
 		seen = append(seen, reduce)
-		return bg, ink, opacity
+		return func() s.Color { return bg }, func() s.Color { return ink }, ui.NewAnimatedDetached(opacity, ui.Animation{})
 	}
 
 	render := func(reduce bool) []bool {
 		a := NewApp(func() {})
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
-		tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tt := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tt.SetPreferences(ui.Preferences{ReduceMotion: reduce})
 		seen = nil
+		a.shellForceRebuild()
 		tt.Frame()
 		return seen
 	}

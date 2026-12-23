@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/danmaku"
@@ -30,11 +31,11 @@ func TestManagerThemeFollowsWindow(t *testing.T) {
 	// TestVideoChromeFollowsThemeWhileOpen 里 withAppearance 的结果同义。
 	dark := view.ThemeFor(view.PeriodAt(12))
 	dark.Mode, dark.Dark = "dark", true
-	dark.Ink = ui.Hex("#e2e8f0")
-	dark.Muted = ui.Hex("#94a3b8")
-	dark.Panel = ui.Hex("#152238")
-	dark.Glass = ui.Hex("#18263a").Alpha(0.94)
-	dark.Line = ui.Hex("#64748b").Alpha(0.45)
+	dark.Ink = s.Hex("#e2e8f0")
+	dark.Muted = s.Hex("#94a3b8")
+	dark.Panel = s.Hex("#152238")
+	dark.Glass = s.Hex("#18263a").Alpha(0.94)
+	dark.Line = s.Hex("#64748b").Alpha(0.45)
 
 	m := New()
 	// 主窗在开窗之前就切过一次主题（启动时 wireVideo 先推当前值）。
@@ -68,7 +69,7 @@ func TestManagerThemeFollowsWindow(t *testing.T) {
 	}
 
 	// 现在「窗口开着」：渲染一帧，外壳应当用最新令牌。
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if n.chrome == nil {
 		t.Fatal("视图没有建出外壳")
@@ -108,12 +109,12 @@ func TestManagerThemeFollowsWindow(t *testing.T) {
 }
 
 // pxAt / colorDist 是主题测试用的最小像素工具。
-func pxAt(img *image.RGBA, x, y int) ui.Color {
+func pxAt(img *image.RGBA, x, y int) s.Color {
 	c := img.RGBAAt(x, y)
-	return ui.RGB(c.R, c.G, c.B)
+	return s.RGB(c.R, c.G, c.B)
 }
 
-func colorDist(a, b ui.Color) int {
+func colorDist(a, b s.Color) int {
 	d := func(x, y uint8) int {
 		if x > y {
 			return int(x - y)
@@ -135,7 +136,7 @@ func colorDist(a, b ui.Color) int {
 func TestNativeViewFallsBackThenKeepsTheme(t *testing.T) {
 	pl := &stubPlayer{playing: true, ready: true, dur: 60 * time.Second, pos: 1 * time.Second}
 	n := &nativeWindow{pl: pl, title: "x", dm: &danmaku.Overlay{}}
-	tt := ui.NewTester(n.view, 640, 360)
+	tt := ui.NewTester(n.viewAll, 640, 360)
 	tt.Frame()
 	if n.chrome == nil {
 		t.Fatal("视图没有建出外壳")

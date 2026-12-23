@@ -3,10 +3,10 @@ package view
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -91,13 +91,13 @@ func TestFieldStyle(t *testing.T) {
 		basis float32
 		grow  float32
 		minW  float32
-		align ui.Align
+		align style.Alignment
 	}{
-		{fieldAuthor, 40, 4, 0, ui.Start},
-		{fieldViews, 30, 3, 150, ui.End},
-		{fieldPubdate, 30, 4, 200, ui.End}, // 日期列 grow 4，可从富余里「借」宽
-		{fieldDuration, 30, 3, 240, ui.End},
-		{fieldExtra, 30, 3, 260, ui.End},
+		{fieldAuthor, 40, 4, 0, style.Start},
+		{fieldViews, 30, 3, 150, style.End},
+		{fieldPubdate, 30, 4, 200, style.End}, // 日期列 grow 4，可从富余里「借」宽
+		{fieldDuration, 30, 3, 240, style.End},
+		{fieldExtra, 30, 3, 260, style.End},
 	}
 	for _, c := range cases {
 		basis, grow, minW, align := fieldStyle(c.kind)
@@ -329,7 +329,7 @@ func TestCardGridVirtualized(t *testing.T) {
 	a.ListFor("feed").Cards = cards
 	a.Drawer = "feed"
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	if !tst.HasText("视频标题0") {
 		t.Fatal("首屏应构建第一排卡片")
@@ -339,7 +339,7 @@ func TestCardGridVirtualized(t *testing.T) {
 	}
 
 	// 滚到底：末尾卡片建出来，顶部的被回收。
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	if !tst.HasText("视频标题299") {
 		t.Fatal("滚到底应构建末尾卡片")
@@ -371,7 +371,7 @@ func TestPartsGridVirtualized(t *testing.T) {
 	a.Info = newPartsInfo(300, "cover")
 	a.Drawer = DrawerParts
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("选集标题0") {
 		t.Fatal("首屏应构建第一排分集卡片")
 	}
@@ -379,7 +379,7 @@ func TestPartsGridVirtualized(t *testing.T) {
 		t.Fatal("屏外分集不该构建（说明又退回 ui.Column 每帧全建）")
 	}
 
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	if !tst.HasText("选集标题299") {
 		t.Fatal("滚到底应构建末尾分集")
@@ -434,7 +434,7 @@ func TestPartsLocateScrollsGrid(t *testing.T) {
 	a.locateNow = true
 	a.locatePartIndex = 250 // 第 83 行，远在屏外
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if !tst.HasText("选集标题250") {
 		t.Fatal("定位应把目标分集滚进视野")
 	}
@@ -452,7 +452,7 @@ func TestPartsGridLazyLoadsVisibleCovers(t *testing.T) {
 	a.Info = newPartsInfo(300, cs.URL)
 	a.Drawer = DrawerParts
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1400, 900))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 1400, 900))
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		tst.Frame()
@@ -472,9 +472,13 @@ func TestPartsGridLazyLoadsVisibleCovers(t *testing.T) {
 		t.Fatal("第 250 集在屏外，不该被请求")
 	}
 
-	tst.Scroll(700, 700, 0, 100000)
-	for i := 0; i < 5; i++ {
+	tst.Scroll(ui.Point{X: 700, Y: 700}, 0, 100000)
+	// 封面抓取在后台 goroutine 里发请求：单核（GOMAXPROCS=1）跑测试时
+	// 紧跟着的几帧不给它调度机会，这里像卡片网格那条用例一样等它落地。
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !cs.requested("/part299.png") {
 		tst.Frame()
+		time.Sleep(5 * time.Millisecond)
 	}
 	if !cs.requested("/part299.png") {
 		t.Fatal("滚到底后最后一集的封面应被请求")
@@ -489,7 +493,7 @@ func TestCardTitleBadge(t *testing.T) {
 		{Bvid: "BV1", Title: "充电视频", Badge: "充电专属", Up: "UP主"},
 	}
 	a.Drawer = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 980, 720)
 	tst.Frame()
 	if !tst.HasText("充电专属") {
 		t.Fatal("带 Badge 的卡片应画出标题前胶囊")
@@ -501,7 +505,7 @@ func TestCardTitleBadge(t *testing.T) {
 	b := NewApp(func() {})
 	b.ListFor("feed").Cards = []Card{{Bvid: "BV2", Title: "普通视频", Up: "UP主"}}
 	b.Drawer = "feed"
-	tst2 := ui.NewTester(func(c *ui.Context) { b.Shell(c) }, 980, 720)
+	tst2 := perFrameTester(func() { b.Shell() }, 980, 720)
 	tst2.Frame()
 	if tst2.HasText("充电专属") {
 		t.Fatal("没有 Badge 的卡片不该画出胶囊")
@@ -511,10 +515,7 @@ func TestCardTitleBadge(t *testing.T) {
 	// （用户 2026-11-11 报「标签文字没有上下居中」）。现在按**这段文字自己的**
 	// 自然行盒算 half-leading（见 cardfooter_test.go 的
 	// TestCardTitleBadgeTextCentered，逐像素量上/下留白相等）。
-	src, err := os.ReadFile("drawer.go")
-	if err != nil {
-		t.Fatalf("读 drawer.go 失败：%v", err)
-	}
+	src := []byte(viewSource(t, "drawer.go"))
 	if !bytes.Contains(src, []byte("Padding(badgeShift, 4, 0, 4)")) {
 		t.Error("标题前胶囊没按文字自身的行盒做垂直居中（找不到 Padding(badgeShift, 4, 0, 4)）")
 	}
@@ -541,7 +542,7 @@ func TestDrawerBackdropLayers(t *testing.T) {
 		l.Cards[i] = Card{Bvid: fmt.Sprintf("BV%02d", i), Title: fmt.Sprintf("标题%d", i)}
 	}
 	a.Drawer = "feed"
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	BackdropLayers() // 丢掉轮询期的计数，只量稳定后的这一帧
 	tst.Frame()
 	if got := BackdropLayers(); got > 3 {
@@ -559,7 +560,7 @@ func TestDrawerBackdropLayers(t *testing.T) {
 // 都会被 settle 吃掉。改为把入/退场时间戳钉在动画两端：未来 → 进度恒为 0
 // （起手），过去一整个时长 → 动画已结束。
 //
-// 时间戳必须取自 **Tester 的时钟**（tst.Now()），不是 time.Now()：v0.5.5 起
+// 时间戳必须取自 **Tester 的时钟**（time.Now()），不是 time.Now()：v0.5.5 起
 // Tester 的时钟是冻结的（只在 Advance 时前进），生产代码里的 c.Now() 读到的是
 // 它；用真实 time.Now() 写「过去一整个时长」时，冻结时钟其实还停在测试起手那
 // 一刻，`now - exitAt` 仍小于 drawerIn，退场被判成「还在动」而不收尾 —— 正是
@@ -570,10 +571,13 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	a.Drawer = "feed"
 	a.drawerShown = "feed"
 	a.drawerOpenKey = "feed"
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 320, 220)
+	// 1.0 的 Tester 有自己的模拟时钟（从固定起点走），不能用 time.Now()：
+	// 抽帧时把 view 的 Now() 记下来。
+	var clock time.Time
+	tst := ui.NewTester(func() { a.Shell(); clock = ui.Current().Now() }, 320, 220)
 
 	// 入场起手：时间戳在未来，面板停在窗口下方（偏移 h），标题应远低于就位位。
-	a.drawerEnterAt = tst.Now().Add(time.Second)
+	a.drawerEnterAt = clock.Add(time.Second)
 	tst.Frame()
 	start, ok := tst.Find("标题")
 	if !ok {
@@ -581,7 +585,7 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	}
 
 	// 入场走完：时间戳在过去一整个时长，面板贴底就位，标题上移。
-	a.drawerEnterAt = tst.Now().Add(-2 * drawerIn)
+	a.drawerEnterAt = clock.Add(-2 * drawerIn)
 	tst.Frame()
 	end, _ := tst.Find("标题")
 	if !(end.Y < start.Y) {
@@ -593,14 +597,14 @@ func TestDrawerAnimatesByLayout(t *testing.T) {
 	a.drawerShown = "feed"
 	a.drawerClosing = true
 	a.drawerOpenKey = ""
-	a.drawerExitAt = tst.Now().Add(time.Second)
+	a.drawerExitAt = clock.Add(time.Second)
 	tst.Frame()
 	if _, ok := tst.Find("标题"); !ok {
 		t.Fatal("退场起手面板就不见了（应在贴底继续渲染）")
 	}
 
 	// 退场走完：时间戳在过去一整个时长，面板移出视图。
-	a.drawerExitAt = tst.Now().Add(-2 * drawerIn)
+	a.drawerExitAt = clock.Add(-2 * drawerIn)
 	tst.Frame()
 	if _, ok := tst.Find("标题"); ok {
 		t.Fatal("退场走完后面板应移出视图")
@@ -620,7 +624,7 @@ func TestDrawerExitKeepsPanel(t *testing.T) {
 
 	// 小窗口让每帧足够快：settle 的 20 帧远达不到动效时长，所以帧末面板仍在
 	// 过渡中。
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 320, 220)
+	tst := ui.NewTester(func() { a.Shell() }, 320, 220)
 	tst.Frame()
 	if !tst.HasText("标题0") {
 		t.Fatal("抽屉打开时应有卡片")
@@ -633,7 +637,7 @@ func TestDrawerExitKeepsPanel(t *testing.T) {
 	// Tester 的冻结时钟（同 TestDrawerAnimatesByLayout）。退场状态的收尾由
 	// TestDrawerExitState 覆盖。
 	a.drawerClosing = true
-	a.drawerExitAt = tst.Now().Add(2 * drawerIn)
+	a.drawerExitAt = time.Now().Add(2 * drawerIn)
 	tst.Frame()
 	if !tst.HasText("标题0") {
 		t.Fatal("关抽屉后第一帧面板就消失（退场过渡丢失）")
@@ -649,7 +653,7 @@ func TestDrawerExitState(t *testing.T) {
 	l.Cards = []Card{{Bvid: "BV1", Title: "标题"}}
 	a.Drawer = "feed"
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 500, 400))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 500, 400))
 
 	a.Drawer = ""
 	tst.Frame()
@@ -746,7 +750,7 @@ func newFeedList(t *testing.T, n int) (*App, *List) {
 // 行（原版 historyList 的 .history-load-more-retry），错误态清掉后又消失。
 func TestLoadMoreErrorShowsRetryRow(t *testing.T) {
 	a, l := newFeedList(t, 30)
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	if tst.HasText("加载失败，点击重试") {
 		t.Fatal("没有加载失败时不该有重试行")
 	}
@@ -754,7 +758,7 @@ func TestLoadMoreErrorShowsRetryRow(t *testing.T) {
 	l.LoadErr = true
 	tst.Frame()
 	// 重试行在网格最末尾：滚到底把它带进视野（真实使用中用户此刻就在底部）。
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	if !tst.HasText("加载失败，点击重试") {
 		t.Fatal("翻页失败后应在网格末尾画重试行")
@@ -774,10 +778,10 @@ func TestLoadMoreErrorStopsAutoRetry(t *testing.T) {
 	calls := 0
 	a.Act.LoadMore = func() { calls++; l.Loading = true }
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	// 滚到底：第一次自动翻页。
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	if calls != 1 {
 		t.Fatalf("滚到底后自动翻页 %d 次，想 1", calls)
@@ -793,7 +797,7 @@ func TestLoadMoreErrorStopsAutoRetry(t *testing.T) {
 	}
 
 	// 重试行在网格末尾：滚到底把它带进视野。
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	tst.Frame()
 	// 点重试：清错误态并恰好再来一次。
 	l.Loading = false
@@ -827,9 +831,9 @@ func TestDrawerCloseButtonSharesHeaderMaterial(t *testing.T) {
 				tol = 6
 			}
 			a := headerApp(mode)
-			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
+			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
 			a.Index = 0
-			a.Playlist = []PlayItem{{ID: "a", Title: "午后音乐会"}}
+			testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Title: "午后音乐会"}}
 			tst := headerProbe(t, a)
 			restClose := headerRender(t, tst, "关闭", "rest")
 			restLocate := headerRender(t, tst, "定位到当前播放的记录", "rest")
@@ -876,7 +880,7 @@ func TestCollectScrollIconSize(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = "favorite"
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	r := mustFind(t, tst, "向右滚动")
 	img := tst.Image()
 	// 常态墨 #475569（亮背景上明显更暗）；数滚动键矩形内的墨迹像素。
@@ -920,6 +924,35 @@ func TestCollectScrollBtnFollowsHeaderMaterial(t *testing.T) {
 	}
 }
 
+// TestCollectScrollBtnClick 钉住收藏夹表头左右键点击：一是不再因
+// CollectScroll 未初始化（NewApp 漏建）而 nil 解引用闪退；二是拨的是横向
+// 偏移（X），此前误写成 ScrollTo(0, delta) 拨到了纵向。
+func TestCollectScrollBtnClick(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.Drawer = "favorite"
+	for i := 0; i < 20; i++ {
+		a.Folders = append(a.Folders, Folder{ID: int64(i + 1), Title: fmt.Sprintf("收藏夹%d", i), Count: int64(i)})
+	}
+	a.FolderID = 1
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
+	if err := tt.Click("向右滚动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if x := a.CollectScroll.X(); x <= 0 {
+		t.Fatalf("点右滚动键后 X = %v，应向右滚动（maxX=%v）", x, a.CollectScroll.MaxX())
+	}
+	x := a.CollectScroll.X()
+	if err := tt.Click("向左滚动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.CollectScroll.X(); got >= x {
+		t.Fatalf("点左滚动键后 X = %v，应从 %v 向左滚回", got, x)
+	}
+}
+
 // TestCardGridAutoLoadsAtBottom 钉住各类卡片网格滚到底会触发 LoadMore。
 func TestCardGridAutoLoadsAtBottom(t *testing.T) {
 	for _, drawer := range []string{DrawerSearch, DrawerUp, DrawerSeries, "favorite", "popular", "feed", "history"} {
@@ -945,8 +978,8 @@ func TestCardGridAutoLoadsAtBottom(t *testing.T) {
 				// 模拟控制器已发出请求：后续帧不应继续重复触发。
 				l.Loading = true
 			}
-			tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
-			tst.Scroll(490, 400, 0, 100000)
+			tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
+			tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 			tst.Frame()
 			if calls == 0 {
 				first, last := l.Grid.Visible()
@@ -984,12 +1017,14 @@ func TestPrefetchGateWaitsForStableWindow(t *testing.T) {
 		cards[i] = Card{Bvid: fmt.Sprintf("BV%04d", i), Cover: fmt.Sprintf("cover%d", i)}
 	}
 	l := a.ListFor("feed")
-	var st ui.ListState
-	a.prefetchCardCovers(nil, &st, &l.prefetch, cards, 3)
+	st := &listState{}
+	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	a.prefetchCardCovers(st, &l.prefetch, cards, 3)
 	if got := asked.unique(); got != 0 {
 		t.Fatalf("第一帧预取 %d 张，want 0（窗口还没稳定）", got)
 	}
-	a.prefetchCardCovers(nil, &st, &l.prefetch, cards, 3)
+	// TODO(mygo 1.0): prefetchCardCovers reads ui.Current() itself in 1.0, where this call gave it a context taken elsewhere: call it while that window's view, handlers or effects run, or keep the context in a parameter of another type
+	a.prefetchCardCovers(st, &l.prefetch, cards, 3)
 	if got := asked.unique(); got == 0 {
 		t.Fatal("窗口稳定后仍没有请求封面")
 	}
@@ -1005,18 +1040,18 @@ func TestDrawerHeaderCannotDragUp(t *testing.T) {
 	tt := shellTester(t, a)
 
 	// 抽屉面板顶在 54（800×600 下 h=546），表头在其中 54..102。取右侧空白处。
-	tt.Press(600, 70)
+	tt.Press(ui.Point{X: 600, Y: 70}, 0)
 	for i := 1; i <= 5; i++ {
 		tt.Advance(10 * time.Millisecond)
-		tt.Move(600, 70-float32(i)*14)
+		tt.MoveTo(ui.Point{X: 600, Y: 70 - float32(i)*14})
 	}
 	tt.Advance(10 * time.Millisecond)
-	tt.Release(600, 0)
+	tt.Release(ui.Point{X: 600, Y: 0})
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 
-	if a.drawerOffset.Y < -0.01 {
-		t.Fatalf("抽屉向上拖后 offset.Y = %.2f（应被 Rigid 钳在 0）", a.drawerOffset.Y)
+	if a.drawerOffset.Peek().Y < -0.01 {
+		t.Fatalf("抽屉向上拖后 offset.Y = %.2f（应被 Rigid 钳在 0）", a.drawerOffset.Peek().Y)
 	}
 	if a.Drawer != "feed" {
 		t.Fatalf("向上拖不应关闭抽屉，Drawer=%q", a.Drawer)
@@ -1029,13 +1064,13 @@ func TestDrawerHeaderDragDownStillCloses(t *testing.T) {
 	a := feedApp(30)
 	tt := shellTester(t, a)
 
-	tt.Press(600, 70)
+	tt.Press(ui.Point{X: 600, Y: 70}, 0)
 	for i := 1; i <= 8; i++ {
 		tt.Advance(10 * time.Millisecond)
-		tt.Move(600, 70+float32(i)*60)
+		tt.MoveTo(ui.Point{X: 600, Y: 70 + float32(i)*60})
 	}
 	tt.Advance(10 * time.Millisecond)
-	tt.Release(600, 550)
+	tt.Release(ui.Point{X: 600, Y: 550})
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 
@@ -1048,21 +1083,23 @@ func TestDrawerHeaderDragDownStillCloses(t *testing.T) {
 // ResetGrid，GridScroll 里的旧 Y 会让下一帧 TrackScroll 把新列表拽回原位置；
 // 播放列表 / 评论还有独立的 Rows / Scroll 状态。
 func TestListResetScroll(t *testing.T) {
-	l := &List{}
-	l.Scroll.Y = 120
-	l.Grid.Key = func(int) any { return 1 }
-	l.GridScroll.Y = 120
-	l.Rows.Key = func(int) any { return 1 }
-	l.RowsScroll.Y = 120
+	// 1.0：ScrollState / listState 是指针，零值 List 里是 nil：按 NewApp 的
+	// 初始化方式造一份。
+	l := &List{Scroll: ui.NewScrollState(), Grid: &listState{}, GridScroll: ui.NewScrollState(), Rows: &listState{}, RowsScroll: ui.NewScrollState()}
+	l.Scroll.ScrollTo(0, 120)
+	l.Grid.key = func(int) any { return 1 }
+	l.GridScroll.ScrollTo(0, 120)
+	l.Rows.key = func(int) any { return 1 }
+	l.RowsScroll.ScrollTo(0, 120)
 	l.liftHold.held = true
 	l.prefetch.set = true
 	l.rowsPrefetch.set = true
 
 	l.ResetScroll()
-	if l.Scroll.Y != 0 || l.GridScroll.Y != 0 || l.RowsScroll.Y != 0 {
-		t.Fatalf("滚动偏移没复位：Scroll=%.0f Grid=%.0f Rows=%.0f", l.Scroll.Y, l.GridScroll.Y, l.RowsScroll.Y)
+	if l.Scroll.Y() != 0 || l.GridScroll.Y() != 0 || l.RowsScroll.Y() != 0 {
+		t.Fatalf("滚动偏移没复位：Scroll=%.0f Grid=%.0f Rows=%.0f", l.Scroll.Y(), l.GridScroll.Y(), l.RowsScroll.Y())
 	}
-	if l.Grid.Key != nil || l.Rows.Key != nil {
+	if l.Grid.key != nil || l.Rows.key != nil {
 		t.Error("虚拟列表行锚点没复位（Grid/Rows）")
 	}
 	if l.liftHold.held || l.prefetch.set || l.rowsPrefetch.set {
@@ -1074,11 +1111,11 @@ func TestListResetScroll(t *testing.T) {
 // （它们不在 List.Grid/Rows 里）。
 func TestResetDanmakuScroll(t *testing.T) {
 	a := NewApp(func() {})
-	a.danmakuList.Key = func(int) any { return 1 }
-	a.repliesList.Key = func(int) any { return 1 }
+	a.danmakuList.key = func(int) any { return 1 }
+	a.repliesList.key = func(int) any { return 1 }
 	a.danmakuScrollIdx = 7
 	a.ResetDanmakuScroll()
-	if a.danmakuList.Key != nil || a.repliesList.Key != nil || a.danmakuScrollIdx != -1 {
+	if a.danmakuList.key != nil || a.repliesList.key != nil || a.danmakuScrollIdx != -1 {
 		t.Error("ResetDanmakuScroll 没有复位弹幕/评论列表与跟随下标")
 	}
 }
@@ -1123,7 +1160,7 @@ func TestAutoLoadLatchedUntilNextScroll(t *testing.T) {
 	a.Act.LoadMore = func() { calls++ }
 	tst := shellTester(t, a)
 
-	tst.Scroll(400, 300, 0, 100000)
+	tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 100000)
 	tst.Frame()
 	if calls != 1 {
 		t.Fatalf("滚到底第一次应翻一页，calls=%d", calls)
@@ -1137,9 +1174,9 @@ func TestAutoLoadLatchedUntilNextScroll(t *testing.T) {
 	}
 
 	// 新的一次滚动手势：先离开底部再回来。
-	tst.Scroll(400, 300, 0, -200)
+	tst.Scroll(ui.Point{X: 400, Y: 300}, 0, -200)
 	tst.Frame()
-	tst.Scroll(400, 300, 0, 100000)
+	tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 100000)
 	tst.Frame()
 	if calls != 2 {
 		t.Fatalf("重新滚动到底应再翻一页，calls=%d，应为 2", calls)
@@ -1192,7 +1229,7 @@ func TestCardGridHeadTrimKeepsScrolling(t *testing.T) {
 		l.Dropped = true
 	}
 
-	tst.Scroll(400, 300, 0, 100000)
+	tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 100000)
 	tst.Frame()
 	if calls != 1 {
 		t.Fatalf("滚到底应翻一页，calls=%d", calls)
@@ -1211,7 +1248,7 @@ func TestCardGridHeadTrimKeepsScrolling(t *testing.T) {
 	}
 
 	// 不向上滚，仅继续向下滚到底：应能再翻一页（旧实现闩锁会挡住）。
-	tst.Scroll(400, 300, 0, 100000)
+	tst.Scroll(ui.Point{X: 400, Y: 300}, 0, 100000)
 	tst.Frame()
 	if calls != 2 {
 		t.Fatalf("继续下滑到底应再翻一页，calls=%d（闩锁没有松开）", calls)
@@ -1233,9 +1270,9 @@ func TestFavoriteGridLoadsSuccessivePages(t *testing.T) {
 	l.HasMore = true
 	calls := 0
 	a.Act.LoadMore = func() { calls++; l.Loading = true }
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 	for page := 2; page <= 3; page++ {
-		tst.Scroll(490, 400, 0, 100000)
+		tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 		tst.Frame()
 		if calls != page-1 {
 			t.Fatalf("第 %d 页未触发：calls=%d", page, calls)
@@ -1252,11 +1289,40 @@ func TestFavoriteGridLoadsSuccessivePages(t *testing.T) {
 			tst.Frame()
 		}
 	}
-	tst.Scroll(490, 400, 0, 100000)
+	tst.Scroll(ui.Point{X: 490, Y: 400}, 0, 100000)
 	for i := 0; i < 3; i++ {
 		tst.Frame()
 	}
 	if calls != 2 || len(l.Cards) != 43 {
 		t.Fatalf("末页后状态异常：calls=%d cards=%d", calls, len(l.Cards))
+	}
+}
+
+// TestDrawerDragSnapsBackWithSpring 钉住抽屉下滑手势松手后的回弹 / 甩下动画
+// （main 里由 ui.Draggable{Snap: drawerSnap(h)} 提供的弹簧）：没拖过中点且
+// 没甩出速度时松手要回弹到 0，而不是当场硬切。
+func TestDrawerDragSnapsBackWithSpring(t *testing.T) {
+	a := feedApp(30)
+	tt := shellTester(t, a)
+	// 表头右侧空白处按下，慢慢往下拖 60px（远不到 h 的一半），停一下再松手。
+	tt.Press(ui.Point{X: 600, Y: 70}, 0)
+	for i := 1; i <= 6; i++ {
+		tt.Advance(20 * time.Millisecond)
+		tt.MoveTo(ui.Point{X: 600, Y: 70 + float32(i)*10})
+	}
+	tt.Advance(80 * time.Millisecond) // 静止超过 50ms：没有甩出速度
+	tt.Release(ui.Point{X: 600, Y: 130})
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	if y := a.drawerOffset.Peek().Y; y <= 0.5 {
+		t.Fatalf("回弹第一帧就硬切到 0 了：offset=%v", y)
+	}
+	tt.Advance(1500 * time.Millisecond)
+	tt.Frame()
+	if y := a.drawerOffset.Peek().Y; y > 0.5 {
+		t.Fatalf("回弹没有落回 0：offset=%v", y)
+	}
+	if a.Drawer != "feed" {
+		t.Fatalf("小幅下滑不应关闭抽屉：Drawer=%q", a.Drawer)
 	}
 }

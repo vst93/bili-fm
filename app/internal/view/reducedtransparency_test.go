@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -55,13 +56,13 @@ func TestThemeReduceTransparencyTokens(t *testing.T) {
 		if !rt.ReducedTransparency {
 			t.Fatalf("%d 点叠减少透明度后 ReducedTransparency 应为真", hour)
 		}
-		if got := rt.PlayerSurface; got != ui.Hex("#e6edf4") {
+		if got := rt.PlayerSurface; got != style.Hex("#e6edf4") {
 			t.Errorf("%d 点 --player-surface = %v，应为 #e6edf4", hour, got)
 		}
-		if got := rt.PlayerBorder; got != ui.Hex("#475569").Alpha(0.28) {
+		if got := rt.PlayerBorder; got != style.Hex("#475569").Alpha(0.28) {
 			t.Errorf("%d 点 --player-border = %v，应为 slate .28", hour, got)
 		}
-		if got := rt.PlayerEdgeFade; got != ui.Hex("#475569").Alpha(0.08) {
+		if got := rt.PlayerEdgeFade; got != style.Hex("#475569").Alpha(0.08) {
 			t.Errorf("%d 点 --player-edge-fade = %v，应为 slate .08", hour, got)
 		}
 		// 只覆写播放栏令牌：Dark 标志与其它令牌原样保留。
@@ -99,7 +100,7 @@ func TestThemePreferencesCompose(t *testing.T) {
 	if !rt.ReducedTransparency || rt.HighContrast {
 		t.Fatalf("只开减少透明度时标志不对：rt=%v hc=%v", rt.ReducedTransparency, rt.HighContrast)
 	}
-	if got := rt.PlayerBorder; got != ui.Hex("#475569").Alpha(0.28) {
+	if got := rt.PlayerBorder; got != style.Hex("#475569").Alpha(0.28) {
 		t.Errorf("只开减少透明度的 --player-border = %v，应为 slate .28", got)
 	}
 
@@ -108,16 +109,16 @@ func TestThemePreferencesCompose(t *testing.T) {
 		t.Fatalf("两个偏好都应置位：rt=%v hc=%v", both.ReducedTransparency, both.HighContrast)
 	}
 	// 重叠令牌：高对比 slate .52 压过减少透明度 slate .28。
-	if got := both.PlayerBorder; got != ui.Hex("#334155").Alpha(0.52) {
+	if got := both.PlayerBorder; got != style.Hex("#334155").Alpha(0.52) {
 		t.Errorf("两个偏好同开时 --player-border = %v，应为高对比 slate .52", got)
 	}
-	if got := both.PlayerSurface; got != ui.Hex("#e6edf4") {
+	if got := both.PlayerSurface; got != style.Hex("#e6edf4") {
 		t.Errorf("两个偏好同开时 --player-surface = %v，应为减少透明度 #e6edf4", got)
 	}
-	if got := both.PlayerEdgeFade; got != ui.Hex("#475569").Alpha(0.08) {
+	if got := both.PlayerEdgeFade; got != style.Hex("#475569").Alpha(0.08) {
 		t.Errorf("两个偏好同开时 --player-edge-fade = %v，应为减少透明度 slate .08", got)
 	}
-	if got := both.PlayerTime; got != ui.Hex("#334155") {
+	if got := both.PlayerTime; got != style.Hex("#334155") {
 		t.Errorf("两个偏好同开时 --player-time-color = %v，应为高对比 #334155", got)
 	}
 	// 从两个偏好退回只剩高对比：时段基态 + 高对比。
@@ -132,10 +133,10 @@ func TestThemePreferencesCompose(t *testing.T) {
 
 // TestRTButtonFill 钉住键面实底：普通键白 .88、四个激活键 #d9eef9。
 func TestRTButtonFill(t *testing.T) {
-	if got := rtButtonFill(false); got != ui.Hex("#f8fbfe").Alpha(0.88) {
+	if got := rtButtonFill(false); got != style.Hex("#f8fbfe").Alpha(0.88) {
 		t.Errorf("普通键面 = %v，应为白 .88", got)
 	}
-	if got := rtButtonFill(true); got != ui.Hex("#d9eef9") {
+	if got := rtButtonFill(true); got != style.Hex("#d9eef9") {
 		t.Errorf("激活键面 = %v，应为 #d9eef9", got)
 	}
 	if rtButtonFill(false) == rtButtonFill(true) {
@@ -233,12 +234,12 @@ func TestPlayerBarShadowReducedTransparency(t *testing.T) {
 func TestPlayerSpeedOptionInkReducedTransparency(t *testing.T) {
 	light, dark := rtThemes()
 	for name, th := range map[string]Theme{"浅色": light, "深色": dark} {
-		if got := playerSpeedOptionInk(th); got != ui.Hex("#334155") {
+		if got := playerSpeedOptionInk(th); got != style.Hex("#334155") {
 			t.Errorf("%s减少透明度倍速档位墨色 = %v，应为 #334155", name, got)
 		}
 	}
 	// 对照：常态浅色 #475569、深色半透明。
-	if got := playerSpeedOptionInk(ThemeFor(PeriodAt(12))); got != ui.Hex("#475569") {
+	if got := playerSpeedOptionInk(ThemeFor(PeriodAt(12))); got != style.Hex("#475569") {
 		t.Errorf("常态浅色倍速档位墨色 = %v，应为 #475569", got)
 	}
 }
@@ -288,9 +289,10 @@ func TestPlayerBarMaterialOpacity(t *testing.T) {
 		a.Theme = theme
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 		a.Dur, a.Pos, a.SeekValue, a.Volume = 200, 100, 100, 0.5
-		tst := ui.NewTester(func(c *ui.Context) {
-			c.Root().Background(ui.Hex("#000000"))
-			a.playerBar(c)
+		tst := perFrameTester(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.Hex("#000000")))
+			a.playerBar()
 		}, 1000, 200)
 		tst.Frame()
 		return tst
@@ -332,7 +334,7 @@ func TestSetReduceTransparencyWired(t *testing.T) {
 	if !a.ReducedTransparency() || !a.Theme.ReducedTransparency {
 		t.Fatal("置位后 Theme 没跟上")
 	}
-	if got := a.Theme.PlayerSurface; got != ui.Hex("#e6edf4") {
+	if got := a.Theme.PlayerSurface; got != style.Hex("#e6edf4") {
 		t.Errorf("置位后 --player-surface = %v，应为 #e6edf4", got)
 	}
 	if a.SetReduceTransparency(true) {
@@ -357,7 +359,7 @@ func TestSetReduceTransparencyWired(t *testing.T) {
 		t.Errorf("RefreshTheme 后偏好丢失：rt=%v hc=%v", a.Theme.ReducedTransparency, a.Theme.HighContrast)
 	}
 	// Shell 每帧只按 a.ReducedTransparency() 比对，不会把外部置位改掉。
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	if !a.Theme.ReducedTransparency {
 		t.Error("Shell 渲染一帧后减少透明度偏好被清掉了")
@@ -374,16 +376,16 @@ func TestPlayerSpeedOptionInkWithTransparency(t *testing.T) {
 	if !smoke.Dark || smoke.Mode != "light" {
 		t.Fatalf("前置：晚间浅色外观应当是 Dark=true / Mode=light，得到 %v/%q", smoke.Dark, smoke.Mode)
 	}
-	lightInk := ui.Hex("#f1f5f9").Alpha(0.78)
+	lightInk := style.Hex("#f1f5f9").Alpha(0.78)
 	if got := playerSpeedOptionInk(smoke); got != lightInk {
 		t.Fatalf("不透明窗口下烟熏时段应保持浅墨，得到 %v", got)
 	}
 	withAlpha := smoke.withAppearance("light", 0.2)
-	if got := playerSpeedOptionInk(withAlpha); got != ui.Hex(rtSpeedOptionInk) {
-		t.Errorf("背景透明下的倍速档位墨色 = %v，应为 %v（浅底深字）", got, ui.Hex(rtSpeedOptionInk))
+	if got := playerSpeedOptionInk(withAlpha); got != style.Hex(rtSpeedOptionInk) {
+		t.Errorf("背景透明下的倍速档位墨色 = %v，应为 %v（浅底深字）", got, style.Hex(rtSpeedOptionInk))
 	}
 	// 深色外观仍走 t.text（浅墨）。
-	if got := playerSpeedOptionInk(smoke.withAppearance("dark", 0.2)); got == ui.Hex(rtSpeedOptionInk) {
+	if got := playerSpeedOptionInk(smoke.withAppearance("dark", 0.2)); got == style.Hex(rtSpeedOptionInk) {
 		t.Error("深色外观不该用实底深灰")
 	}
 }

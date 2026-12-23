@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,9 +37,9 @@ func nearEq(got, want float32) bool {
 // （共用 timeTextAt）的元素盒高都必须是原版 line-height 的 18px。
 func TestPlayerTimeLineBox(t *testing.T) {
 	a := NewApp(func() {})
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			a.timeText(c, 754)
+	tst := perFrameTester(func() {
+		ui.Row().Children(func() {
+			a.timeText(754)
 		})
 	}, 140, 40)
 	tst.Frame()
@@ -51,9 +52,9 @@ func TestPlayerTimeLineBox(t *testing.T) {
 	}
 
 	// mini：字号 9、列宽 44，行高覆写不变（body.mini-mode 那条）。
-	mst := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			a.timeTextAt(c, 754, 9, 44)
+	mst := perFrameTester(func() {
+		ui.Row().Children(func() {
+			a.timeTextAt(754, 9, 44)
 		})
 	}, 100, 40)
 	mst.Frame()
@@ -73,10 +74,11 @@ func TestSpeedOptionCapsuleAutoHeight(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Speed = 1.0
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := perFrameTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme()) // 与生产一致：档位胶囊画在设过主题的 Shell 里
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			playerSpeedOption(c, a.Theme, &a.PlayerSettings, 1.25, func() {})
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			playerSpeedOption(a.Theme, &a.PlayerSettings, 1.25, func() {})
 		})
 	}, 200, 60)
 	tst.Frame()
@@ -102,7 +104,7 @@ func TestSponsorButtonHoverRests(t *testing.T) {
 	// tooltip 有 600ms 悬停延迟且画在键外上方，不会盖到采样点。
 	sx, sy := int(b.X+4), int(b.Y+b.H/2)
 	rest := rgbAt(tst.Image(), sx, sy)
-	tst.Move(b.X+b.W/2, b.Y+b.H/2)
+	tst.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tst.Frame()
 	hov := rgbAt(tst.Image(), sx, sy)
 	t.Logf("恰饭键底色 静息=%v 悬停=%v", rest, hov)
@@ -123,10 +125,10 @@ func TestSponsorButtonPressOnlyScales(t *testing.T) {
 	}
 	sx, sy := int(b.X+4), int(b.Y+b.H/2)
 	rest := rgbAt(tst.Image(), sx, sy)
-	tst.Press(b.X+b.W/2, b.Y+b.H/2)
+	tst.Press(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, 0)
 	tst.Frame()
 	prs := rgbAt(tst.Image(), sx, sy)
-	tst.Release(b.X+b.W/2, b.Y+b.H/2)
+	tst.Release(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	t.Logf("恰饭键底色 静息=%v 按下=%v", rest, prs)
 	if rest != prs {
 		t.Errorf("恰饭键按下不应换底/画内压（原版不在 :active 特殊名单）：%v → %v", rest, prs)

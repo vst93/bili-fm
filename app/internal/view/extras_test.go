@@ -92,9 +92,9 @@ func TestLyricsShellRenders(t *testing.T) {
 	reset := 0
 	a.Act.ToggleLyricsConfig = func() { toggled++ }
 	a.Act.ResetLyricsConfig = func() { reset++ }
-	lt := ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, LyricsDisplayHeight(a.LyricsFontSize))
+	lt := perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
 	lt.Frame()
-	lt.Move(280, 50)
+	lt.MoveTo(ui.Point{X: 280, Y: 50})
 	lt.Frame()
 	if err := lt.Click("桌面字幕设置"); err != nil {
 		t.Fatalf("桌面字幕设置按钮不可点：%v", err)
@@ -105,7 +105,7 @@ func TestLyricsShellRenders(t *testing.T) {
 
 	a.LyricsConfig = true
 	cfgH := LyricsDisplayHeight(a.LyricsFontSize) + LyricsConfigPanelHeight
-	cfg := ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, cfgH)
+	cfg := perFrameTester(func() { a.LyricsShell() }, 560, float32(cfgH))
 	cfg.Frame()
 	if _, ok := cfg.Find("记住微调"); !ok {
 		t.Fatal("设置页看不到「记住微调」")
@@ -130,7 +130,7 @@ func TestLyricsShellRenders(t *testing.T) {
 	// 贴近屏幕底部时控制器把设置页放到预览上方；视图必须按标志换序。
 	a.LyricsConfig = true
 	a.LyricsConfigAbove = true
-	above := ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, cfgH)
+	above := perFrameTester(func() { a.LyricsShell() }, 560, float32(cfgH))
 	above.Frame()
 	title, ok := above.Find("桌面字幕设置")
 	if !ok {
@@ -187,7 +187,7 @@ func TestLyricsGearHiddenUnlessHot(t *testing.T) {
 		a.LyricsClickThrough = clickThrough
 		a.LyricsHover = hover
 		a.LyricsGearHot = hot
-		return ui.NewTester(func(c *ui.Context) { a.LyricsShell(c) }, 560, LyricsDisplayHeight(a.LyricsFontSize))
+		return perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
 	}
 	// 穿透打开、指针完全不在字幕区：键必须**不可见**（那是「不自动隐藏」回归的反证）。
 	tst := build(true, false, false)
@@ -211,9 +211,51 @@ func TestLyricsGearHiddenUnlessHot(t *testing.T) {
 	}
 	// 未穿透：指针在窗内（测试里默认 hover 视口中心）就显示。
 	tst = build(false, false, false)
-	tst.Move(280, 40)
+	tst.MoveTo(ui.Point{X: 280, Y: 40})
 	tst.Frame()
 	if _, ok := tst.Find("桌面字幕设置"); !ok {
 		t.Error("未穿透时指针在窗内应显示设置键")
+	}
+}
+
+// TestLyricsCloseButtonNextToSettings 钉住桌面字幕右上角的快捷关闭键：
+// 紧挨设置键左侧（同尺寸、同 Y），点击关闭桌面字幕显示（走同一个
+// Act.ToggleDesktopLyrics），与设置键一起按悬停/穿透热区显隐。
+func TestLyricsCloseButtonNextToSettings(t *testing.T) {
+	a := NewApp(func() {})
+	a.Theme = ThemeFor(PeriodAt(12))
+	a.LyricCurrent, a.LyricNext = "第一句", "第二句"
+	clicks := 0
+	a.Act.ToggleDesktopLyrics = func() { clicks++ }
+	tst := perFrameTester(func() { a.LyricsShell() }, 560, float32(LyricsDisplayHeight(a.LyricsFontSize)))
+	tst.Frame()
+	if _, ok := tst.Find("关闭桌面字幕"); ok {
+		t.Fatal("指针不在字幕区时关闭键不该显示")
+	}
+	tst.MoveTo(ui.Point{X: 280, Y: 40})
+	tst.Frame()
+	closeR, ok := tst.Find("关闭桌面字幕")
+	if !ok {
+		t.Fatal("指针在字幕区内时找不到关闭键")
+	}
+	gearR, ok := tst.Find("桌面字幕设置")
+	if !ok {
+		t.Fatal("指针在字幕区内时找不到设置键")
+	}
+	if d := closeR.Y - gearR.Y; d < -1 || d > 1 {
+		t.Errorf("关闭键 Y=%.1f 与设置键 Y=%.1f 未对齐", closeR.Y, gearR.Y)
+	}
+	if d := closeR.W - gearR.W; d < -1 || d > 1 {
+		t.Errorf("关闭键宽 %.1f 与设置键宽 %.1f 不一致", closeR.W, gearR.W)
+	}
+	if gap := gearR.X - (closeR.X + closeR.W); gap < LyricsCloseGap-1 || gap > LyricsCloseGap+1 {
+		t.Errorf("关闭键与设置键间距 %.1f，应为 %v", gap, LyricsCloseGap)
+	}
+	if err := tst.Click("关闭桌面字幕"); err != nil {
+		t.Fatalf("点关闭键失败：%v", err)
+	}
+	tst.Frame()
+	if clicks != 1 {
+		t.Errorf("点关闭键触发关闭 %d 次，应为 1", clicks)
 	}
 }

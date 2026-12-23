@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,10 +35,11 @@ import (
 func videoSyncProbe(t *testing.T, ch *VideoChrome, w, h int) (*ui.Tester, **ui.Context) {
 	t.Helper()
 	var ctx *ui.Context
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := perFrameTester(func() {
+		c := ui.Current()
 		ctx = c
-		ch.View(c)
-	}, w, h)
+		ch.View()
+	}, float32(w), float32(h))
 	tt.Frame()
 	// 两帧：热力的轨道矩形读的是已提交那一帧的布局。
 	tt.Frame()
@@ -139,8 +141,7 @@ func TestVideoBarControlSetEqualsMainBar(t *testing.T) {
 }
 
 // TestVideoBarControlSizesMatchMainBar 钉住同一套 grid：视频窗的每一颗键都与
-// 主窗同名键同宽同高（播放 42 正圆、工具键 32、均衡/恰饭 34、倍速 40、时间列
-// 由共享令牌给）。上一轮视频窗把键统一收成 30×30，播放键因此比主窗小一圈，
+// 主窗同名键同宽同高（播放 42 正圆、设置键统一 34×32、时间列由共享令牌给）。上一轮视频窗把键统一收成 30×30，播放键因此比主窗小一圈，
 // 下一集的图标也从 18 掉到 16 —— 用户说的「下一首的图标被改了」。
 func TestVideoBarControlSizesMatchMainBar(t *testing.T) {
 	_, mainTT := playerBarProbe(t, nil)
@@ -159,11 +160,11 @@ func TestVideoBarControlSizesMatchMainBar(t *testing.T) {
 	for _, k := range vidKeys {
 		name := keyName(k)
 		if name == "全屏" {
-			// 全屏键是主窗没有的那一颗：尺寸仍是工具键那一档。
-			if !videoNear(k.Bounds.W, playerBarKeyMetrics.Key, 0.6) ||
+			// 全屏键是主窗没有的那一颗：尺寸与其它设置键同一档 34×32。
+			if !videoNear(k.Bounds.W, playerBarKeyMetrics.Wide, 0.6) ||
 				!videoNear(k.Bounds.H, playerBarKeyMetrics.Key, 0.6) {
-				t.Errorf("全屏键 %v×%v，应为工具键 %v×%v",
-					k.Bounds.W, k.Bounds.H, playerBarKeyMetrics.Key, playerBarKeyMetrics.Key)
+				t.Errorf("全屏键 %v×%v，应为设置键 %v×%v",
+					k.Bounds.W, k.Bounds.H, playerBarKeyMetrics.Wide, playerBarKeyMetrics.Key)
 			}
 			continue
 		}
@@ -182,6 +183,45 @@ func TestVideoBarControlSizesMatchMainBar(t *testing.T) {
 	}
 }
 
+// TestVideoBarSettingsKeysSameWidth 钉住用户 2026-12-23 报的「视频窗底栏右侧
+// 几个键宽度不统一，倍速明显更宽」：音量 / 倍速 / 恰饭 / 全屏四个设置键统一
+// 34×32，彼此间距都是同一个行间距，不再有 40 宽的倍速或 32 宽的图标键混排。
+func TestVideoBarSettingsKeysSameWidth(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{900, 500}, {640, 360}} {
+		ch := newSyncChrome(t)
+		vidTT, _ := videoSyncProbe(t, ch, size.w, size.h)
+		_, barH := videoBarSpan(float32(size.w))
+		barY := float32(size.h) - videoInset - barH
+		var right []ui.Rect
+		names := map[string]string{"音量": "音量", "全屏": "全屏", speedTip(1): "倍速", sponsorTip(): "恰饭"}
+		for _, k := range videoKeysIn(vidTT, barY, float32(size.h)) {
+			if name, ok := names[k.Name]; ok {
+				right = append(right, k.Bounds)
+				if !videoNear(k.Bounds.W, playerBarKeyMetrics.Wide, 0.6) ||
+					!videoNear(k.Bounds.H, playerBarKeyMetrics.Key, 0.6) {
+					t.Errorf("%dx%d：%s键 %v×%v，应为 %v×%v（设置键统一宽高）",
+						size.w, size.h, name, k.Bounds.W, k.Bounds.H, playerBarKeyMetrics.Wide, playerBarKeyMetrics.Key)
+				}
+			}
+		}
+		if len(right) != 4 {
+			t.Fatalf("%dx%d：右侧设置键应找到 4 颗（音量/倍速/恰饭/全屏），找到 %d 颗", size.w, size.h, len(right))
+		}
+		for i := 1; i < len(right); i++ {
+			for j := i; j > 0 && right[j].X < right[j-1].X; j-- {
+				right[j], right[j-1] = right[j-1], right[j]
+			}
+		}
+		for i := 1; i < len(right); i++ {
+			gap := right[i].X - (right[i-1].X + right[i-1].W)
+			if !videoNear(gap, videoGap, 0.6) {
+				t.Errorf("%dx%d：右侧设置键间距 %v（第 %d→%d 颗），应为统一行间距 %v",
+					size.w, size.h, gap, i-1, i, videoGap)
+			}
+		}
+	}
+}
+
 // videoBarYFor 用宽度推控件条高度（与 videoBarSpan 同一份规则），返回控件条
 // 的顶边；底部用窗口高（本文件全部视频 probe 都是 500 高）。
 func videoBarYFor(w int) float32 {
@@ -196,11 +236,7 @@ func videoBarYFor(w int) float32 {
 // 反证：在 videochrome.go 里再写一枚自绘 SVG / 把控件条图标尺寸改回统一 16，
 // 这里变红。
 func TestVideoBarIconsFromMainSet(t *testing.T) {
-	chrome, err := os.ReadFile("videochrome.go")
-	if err != nil {
-		t.Fatalf("读 videochrome.go 失败：%v", err)
-	}
-	body := string(chrome)
+	body := viewSource(t, "videochrome.go")
 	for _, bad := range []string{"iconPark(", "<path d=", "videoIconSize", "videoPlayIconSize"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("videochrome.go 里还有控件条图标的第二套定义（%q）—— 图标应只来自主窗那套", bad)
@@ -210,10 +246,7 @@ func TestVideoBarIconsFromMainSet(t *testing.T) {
 		t.Errorf("videochrome.go 里还留着自写的键令牌 / 内联音量条")
 	}
 
-	state, err := os.ReadFile("state.go")
-	if err != nil {
-		t.Fatalf("读 state.go 失败：%v", err)
-	}
+	state := []byte(viewSource(t, "state.go"))
 	for _, want := range []string{
 		"iconFullScreen     = iconPark(",
 		"iconExitFullScreen = iconPark(",
@@ -230,12 +263,11 @@ func TestVideoBarIconsFromMainSet(t *testing.T) {
 	sharedBody := string(shared)
 	flat := strings.Join(strings.Fields(sharedBody), "")
 	for _, want := range []string{
-		"Size(playIconSize,playIconSize)",
-		"Size(nextIconSize,nextIconSize)",
-		"Size(volumeIconSize,volumeIconSize)",
-		"Size(eqIconSize,eqIconSize)",
-		"Size(fullScreenIconSize,fullScreenIconSize)",
-		".Size(m.Play,m.Play)",
+		"style.Width(playIconSize),style.Height(playIconSize)",
+		"style.Width(nextIconSize),style.Height(nextIconSize)",
+		"style.Width(volumeIconSize),style.Height(volumeIconSize)",
+		"style.Width(eqIconSize),style.Height(eqIconSize)",
+		"style.Width(fullScreenIconSize),style.Height(fullScreenIconSize)",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("共享播放栏没有用主窗的图标尺寸常量：找不到 %q", want)
@@ -303,17 +335,20 @@ func iconMaskGeometry(t *testing.T) {
 func refIconSilhouette(t *testing.T, ic *ui.SVG, size float32) silhouette {
 	t.Helper()
 	th := ThemeFor(PeriodAt(12))
-	under := ui.RGB(0, 0, 0) // 控件条压在画面上：画面留黑
+	under := style.RGB(0, 0, 0) // 控件条压在画面上：画面留黑
 	panel := composite(videoBarFill(th), under)
 	box := int(size) + 4
 	var boxRect ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := perFrameTester(func() {
+		c := ui.Current()
 		c.SetTheme(th.uiTheme())
-		ui.Box(c).Fill().Background(panel).Children(func() {
+		// TODO(mygo 1.0): .Background(panel) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(panel)).Children(func() {
 			boxRect = ui.Rect{X: 0, Y: 0, W: float32(box), H: float32(box)}
-			ui.Icon(c, ic).Size(size, size).TextColor(th.Muted)
+			// TODO(mygo 1.0): .TextColor(th.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(th.Muted))
 		})
-	}, box, box)
+	}, float32(box), float32(box))
 	tt.Frame()
 	return iconSilhouette(tt.Image(), boxRect)
 }
@@ -326,12 +361,12 @@ func iconSilhouette(img *image.RGBA, r ui.Rect) silhouette {
 		return out
 	}
 	c := img.RGBAAt(int(r.X)+2, int(r.Y)+2)
-	bg := lum01(ui.RGB(c.R, c.G, c.B))
+	bg := lum01(style.RGB(c.R, c.G, c.B))
 	ink := bg
 	for y := int(r.Y); y < int(r.Y+r.H); y++ {
 		for x := int(r.X); x < int(r.X+r.W); x++ {
 			cc := img.RGBAAt(x, y)
-			if v := lum01(ui.RGB(cc.R, cc.G, cc.B)); v < ink {
+			if v := lum01(style.RGB(cc.R, cc.G, cc.B)); v < ink {
 				ink = v
 			}
 		}
@@ -342,7 +377,7 @@ func iconSilhouette(img *image.RGBA, r ui.Rect) silhouette {
 	for y := 0; y < int(r.H); y++ {
 		for x := 0; x < int(r.W); x++ {
 			cc := img.RGBAAt(int(r.X)+x, int(r.Y)+y)
-			v := lum01(ui.RGB(cc.R, cc.G, cc.B))
+			v := lum01(style.RGB(cc.R, cc.G, cc.B))
 			out.on[y*int(r.W)+x] = (bg-v)/(bg-ink) > 0.5
 		}
 	}
@@ -355,7 +390,7 @@ type silhouette struct {
 	on   []bool
 }
 
-func lum01(c ui.Color) float64 {
+func lum01(c style.Color) float64 {
 	return (0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)) / 255
 }
 
@@ -394,7 +429,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 
 	// —— 视频窗：一层都不许画。
 	calls := 0
-	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32) ui.Element {
+	playerIconShadowFn = func(b ui.Element, svg *ui.SVG, dx, dy, opacity float32, ink any) ui.Element {
 		calls++
 		return b
 	}
@@ -405,13 +440,13 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 	}
 
 	// —— 反证：同一份共享代码，把 OnPanel 关掉就会画第二层（玻璃播放栏的行为）。
-	vidTT2 := ui.NewTester(func(c *ui.Context) {
-		b := ch.videoPlayerBind(c, ch.Theme, videoChromeLayoutFor(900), false)
+	vidTT2 := perFrameTester(func() {
+		b := ch.videoPlayerBind(ch.Theme, videoChromeLayoutFor(900), false)
 		b.OnPanel = false
-		ui.Row(c).Padding(0, 12).Gap(8).Children(func() {
-			playerTransportItems(c, b)
+		ui.Row().Style(style.Padding(0, 12), style.Gap(8)).Children(func() {
+			playerTransportItems(b)
 			var v, s ui.Element
-			playerSettingsItems(c, b, &v, &s)
+			playerSettingsItems(b, &v, &s)
 		})
 	}, 900, 120)
 	calls = 0
@@ -437,7 +472,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 		t.Fatalf("找不到播放 / 全屏键（现有：%v）", keyNames(keys))
 	}
 	rest := iconSilhouette(vidTT.Image(), play)
-	vidTT.Move(play.X+play.W/2, play.Y+play.H/2)
+	vidTT.MoveTo(ui.Point{X: play.X + play.W/2, Y: play.Y + play.H/2})
 	vidTT.Advance(300 * time.Millisecond)
 	hov := iconSilhouette(vidTT.Image(), play)
 	// hover 只换材质与墨色（原版 `transition: color`），字形几何必须不变：
@@ -462,7 +497,7 @@ func TestVideoBarSingleIconLayerOnHover(t *testing.T) {
 
 	// 全屏键同理：hover 后轮廓不变、两帧一致。
 	restFull := iconSilhouette(vidTT.Image(), full)
-	vidTT.Move(full.X+full.W/2, full.Y+full.H/2)
+	vidTT.MoveTo(ui.Point{X: full.X + full.W/2, Y: full.Y + full.H/2})
 	vidTT.Advance(300 * time.Millisecond)
 	hovFull := iconSilhouette(vidTT.Image(), full)
 	fx, fy, fw, fh := silhouetteBounds(restFull)
@@ -549,9 +584,8 @@ func TestVideoBarHeatMatchesProgressTrack(t *testing.T) {
 			{At: 0, Value: 0.4}, {At: 50, Value: 1}, {At: 100, Value: 0.6},
 			{At: 150, Value: 0.9}, {At: 200, Value: 0.3},
 		}
-		tt, ctxp := videoSyncProbe(t, ch, tc.w, tc.h)
-		ctx := *ctxp
-		bar := ch.progressHandle.Bounds(ctx)
+		tt, _ := videoSyncProbe(t, ch, tc.w, tc.h)
+		bar := ch.progressHandle.Bounds()
 		if bar.W <= 0 {
 			t.Fatalf("%dx%d：进度条句柄没有绑上（Bounds 为空）—— 热力没有轨道可对齐", tc.w, tc.h)
 		}
@@ -662,7 +696,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	y := track.Y + track.H/2
 	step := func(frac float32) float64 { return float64(frac) * pl.dur.Seconds() }
 
-	tt.Press(x0+span*0.30, y)
+	tt.Press(ui.Point{X: x0 + span*0.30, Y: y}, 0)
 	tt.Frame()
 	prev := ch.seek.value
 	if prev <= 0 {
@@ -670,7 +704,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	}
 	var moved []float64
 	for _, frac := range []float32{0.45, 0.60, 0.75} {
-		tt.Move(x0+span*frac, y)
+		tt.MoveTo(ui.Point{X: x0 + span*frac, Y: y})
 		tt.Frame()
 		got := ch.seek.value
 		if got < prev-0.5 {
@@ -688,7 +722,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	if n := len(pl.seeks); n != 0 {
 		t.Errorf("拖动过程中下发了 %d 次 seek（应一次都不发）", n)
 	}
-	tt.Release(x0+span*0.75, y)
+	tt.Release(ui.Point{X: x0 + span*0.75, Y: y})
 	tt.Frame()
 	// 与主窗 progressPlan 同一条：松手当帧提交，没有确认窗口 / 最小位移阈值。
 	if len(pl.seeks) == 0 {
@@ -721,7 +755,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	set.SetVolume(0.2)
 	tt.Frame()
 	before := set.Volume
-	tt.Move(track.X+track.W/2, track.Y+track.H/2)
+	tt.MoveTo(ui.Point{X: track.X + track.W/2, Y: track.Y + track.H/2})
 	tt.Frame()
 	if err := tt.Click("音量"); err != nil {
 		t.Fatalf("点不到音量键：%v", err)
@@ -734,11 +768,11 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 	vy := vol.Y + vol.H/2
 	vx := vol.X + timelineInset
 	vspan := vol.W - 2*timelineInset
-	tt.Press(vx+vspan*0.2, vy)
+	tt.Press(ui.Point{X: vx + vspan*0.2, Y: vy}, 0)
 	tt.Frame()
 	pv := set.Volume
 	for _, frac := range []float32{0.4, 0.6, 0.8} {
-		tt.Move(vx+vspan*frac, vy)
+		tt.MoveTo(ui.Point{X: vx + vspan*frac, Y: vy})
 		tt.Frame()
 		if set.Volume < pv-0.001 {
 			t.Errorf("音量拖动回退：%.3f → %.3f", pv, set.Volume)
@@ -749,7 +783,7 @@ func TestVideoBarDragUsesSharedSlider(t *testing.T) {
 		pv = set.Volume
 	}
 	land := set.Volume
-	tt.Release(vx+vspan*0.8, vy)
+	tt.Release(ui.Point{X: vx + vspan*0.8, Y: vy})
 	tt.Frame()
 	if absF32(float32(set.Volume-land)) > 0.01 {
 		t.Errorf("音量松手后跳到 %.3f（落点 %.3f）", set.Volume, land)
@@ -772,18 +806,18 @@ func absF32(v float32) float32 {
 // 它是 TestVideoBarSingleIconLayerOnHover 那条「图标几何不变」断言的灵敏度
 // 依据 —— 判据不灵敏的话，那条断言等于没写。
 func TestSilhouetteBoundsCatchesTwoIcons(t *testing.T) {
-	one := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(40, 30).Children(func() {
-			ui.Icon(c, iconPause).Size(16, 16).TextColor(ui.Hex("#0f172a"))
+	one := perFrameTester(func() {
+		ui.Box().Style(style.Width(40), style.Height(30)).Children(func() {
+			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
 		})
 	}, 40, 30)
 	one.Frame()
 	_, _, w1, h1 := silhouetteBounds(iconSilhouette(one.Image(), ui.Rect{X: 0, Y: 0, W: 40, H: 30}))
 
-	two := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Size(40, 30).Children(func() {
-			ui.Icon(c, iconPause).Size(16, 16).TextColor(ui.Hex("#0f172a"))
-			ui.Icon(c, iconPause).Size(16, 16).TextColor(ui.Hex("#0f172a"))
+	two := perFrameTester(func() {
+		ui.Row().Style(style.Width(40), style.Height(30)).Children(func() {
+			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
+			ui.Icon(iconPause).Style(style.Width(16), style.Height(16), style.TextColor(style.Hex("#0f172a")))
 		})
 	}, 40, 30)
 	two.Frame()

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,7 +54,7 @@ func TestAppearanceControls(t *testing.T) {
 	if !ok || math.Abs(float64(trigger.Y-premium.Y)) > 1 || math.Abs(float64(trigger.X+trigger.W+6-premium.X)) > 1 {
 		t.Fatalf("appearance is not next to existing cover controls: %v / %v", trigger, premium)
 	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
@@ -81,7 +82,7 @@ func TestAppearanceControls(t *testing.T) {
 		t.Fatal("missing slider")
 	}
 	// Click near a detent, then use the keyboard to leave it by a fine step.
-	tt.ClickAt(r.X+8+(r.W-16)*.245/.4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 8 + (r.W-16)*.245/.4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if math.Abs(a.Theme.Transparency-.25) > .00001 {
 		t.Fatalf("pointer failed to snap: %v, rect %v", a.Theme.Transparency, r)
@@ -147,23 +148,23 @@ func TestAppearanceDragPreview(t *testing.T) {
 	}
 	x := func(value float32) float32 { return r.X + 8 + (r.W-16)*value/.4 }
 	y := r.Y + r.H/2
-	tt.Press(x(.1), y)
-	tt.Move(x(.197), y)
+	tt.Press(ui.Point{X: x(.1), Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x(.197), Y: y})
 	tt.Frame()
 	if math.Abs(a.Theme.Transparency-.197) > .001 || saved != 0 {
 		t.Fatalf("continuous live preview: value=%v saves=%d", a.Theme.Transparency, saved)
 	}
-	tt.Move(x(.246), y)
+	tt.MoveTo(ui.Point{X: x(.246), Y: y})
 	tt.Frame()
 	if a.Theme.Transparency != .25 || saved != 0 {
 		t.Fatalf("drag snap: value=%v saves=%d", a.Theme.Transparency, saved)
 	}
-	tt.Release(x(.246), y)
+	tt.Release(ui.Point{X: x(.246), Y: y})
 	tt.Frame()
 	if saved != 1 {
 		t.Fatalf("release must persist once, got %d", saved)
 	}
-	tt.ClickAt(10, 500)
+	tt.ClickAt(ui.Point{X: 10, Y: 500})
 	tt.Frame()
 	if a.ShowAppearance {
 		t.Fatal("outside click did not close appearance")
@@ -228,8 +229,8 @@ func TestAppearanceDarkSurfaces(t *testing.T) {
 				if scenario == "light-playlist" {
 					a.SetAppearance("light", .4)
 				}
-				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
-				a.Playlist = []PlayItem{{ID: "a", Part: "第一集 · 钢琴", Title: "午后音乐会"}, {ID: "b", Part: "第二集 · 小提琴", Title: "现场演奏"}}
+				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
+				testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "第一集 · 钢琴", Title: "午后音乐会"}, {ID: "b", Part: "第二集 · 小提琴", Title: "现场演奏"}}
 			case "modal":
 				a.Modal = &Modal{Kind: "message", Type: "question", Title: "发现新版本", Message: "新版本已准备好，是否现在更新？", Buttons: []ModalButton{{Label: "立即更新", Primary: true}, {Label: "稍后再说"}}}
 				a.modalOpenedAt = time.Now().Add(-time.Second)
@@ -237,8 +238,8 @@ func TestAppearanceDarkSurfaces(t *testing.T) {
 				a.Modal = &Modal{Kind: "login"}
 				a.modalOpenedAt = time.Now().Add(-time.Second)
 			case "controls":
-				a.Playlist = []PlayItem{{ID: "a", Title: "喜欢的声音"}, {ID: "b", Title: "继续聆听"}}
-				a.PlayingPlaylist = ListUser
+				testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Title: "喜欢的声音"}, {ID: "b", Title: "继续聆听"}}
+				a.PlayingPlaylist = DefaultPlaylistID
 				a.Info = &Info{Title: "喜欢的声音", OwnerName: "音乐现场", Desc: "一段旋律，一点日常。"}
 			case "mini":
 				a.Mini = true
@@ -279,17 +280,18 @@ func TestAppearanceGlassTransmitsBackground(t *testing.T) {
 			luma := func(transparency float64, background string) float64 {
 				a := NewApp(func() {})
 				a.SetAppearance(mode, transparency)
-				tt := settleTester(ui.NewTester(func(c *ui.Context) {
+				tt := settleTester(perFrameTester(func() {
+					c := ui.Current()
 					c.SetTheme(a.Theme.uiTheme())
-					c.Root().Background(ui.Hex(background))
+					c.Root().Style(s.Background(s.Hex(background)))
 					switch pane {
 					case "search":
-						a.searchBar(c, homeLayout{SearchWidth: 520})
+						a.searchBar(homeLayout{SearchWidth: 520})
 					case "player":
-						a.playerBar(c)
+						a.playerBar()
 					case "drawer":
 						a.Drawer = DrawerPlaylist
-						a.drawer(c)
+						a.drawer()
 					}
 				}, 600, 300))
 				x, y := 300, 5
@@ -342,7 +344,7 @@ func TestAppearanceReducedTransparencyControls(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 透明度 40%")
 	}
-	tt.ClickAt(r.X+r.W*.5, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W*.5, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.Theme.Transparency != .40 {
 		t.Fatalf("减少透明度下点「40%%」没生效：Transparency = %v（用户要求这些设置仍然可配置）", a.Theme.Transparency)
@@ -357,7 +359,7 @@ func TestAppearanceReducedTransparencyControls(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 调整背景透明度")
 	}
-	tt.ClickAt(sl.X+sl.W*.2, sl.Y+sl.H/2)
+	tt.ClickAt(ui.Point{X: sl.X + sl.W*.2, Y: sl.Y + sl.H/2})
 	tt.Frame()
 	if a.Theme.Transparency == before {
 		t.Error("减少透明度下滑块点不动（用户报的正是这个）")
@@ -384,13 +386,15 @@ func TestAppearanceDarkEdgesStayInsideGlass(t *testing.T) {
 		radius        float32
 	}{{42, 42, 21}, {520, 46, 13}, {520, 300, 18}} {
 		th := ThemeFor(PeriodAt(12)).withAppearance("dark", .25)
-		bg := ui.Hex("#101d31")
-		tt := ui.NewTester(func(c *ui.Context) {
+		bg := s.Hex("#101d31")
+		tt := perFrameTester(func() {
+			c := ui.Current()
 			c.SetTheme(th.uiTheme())
-			c.Root().Background(bg)
-			ui.Box(c).Absolute().Left(12).Top(12).Size(float32(size.width), float32(size.height)).
+			c.Root().Style(s.Background(bg))
+			// TODO(mygo 1.0): .Size(float32(size.width)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Top(12), s.Width(float32(size.width)), s.Height(float32(size.height))).
 				Draw(func(p *ui.Painter, r ui.Rect) { paintPlayerRim(p, r, size.radius, .3) })
-		}, size.width+24, size.height+24)
+		}, float32(size.width+24), float32(size.height+24))
 		frame := tt.Image()
 		for x := 12; x < 12+size.width; x++ {
 			pixel := frame.RGBAAt(x, 12+size.height)
@@ -417,16 +421,16 @@ func TestAppearanceTriggerDoesNotShiftWhenPressed(t *testing.T) {
 	if !ok {
 		t.Fatal("missing appearance trigger")
 	}
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Advance(300 * time.Millisecond)
-	tt.Press(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.Press(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2}, 0)
 	tt.Advance(100 * time.Millisecond)
 	pressed, _ := tt.Find("外观")
 	if abs32(pressed.X-rest.X) > .01 || abs32(pressed.Y-rest.Y) > .01 ||
 		abs32(pressed.W-rest.W) > .01 || abs32(pressed.H-rest.H) > .01 {
 		t.Fatalf("外观键按下时几何变了：rest=%+v pressed=%+v", rest, pressed)
 	}
-	tt.Release(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.Release(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Advance(100 * time.Millisecond)
 	if !a.ShowAppearance {
 		t.Fatal("appearance trigger no longer opens the popover")
@@ -479,7 +483,7 @@ func TestAppearanceAutoControl(t *testing.T) {
 	if !ok {
 		t.Fatal("missing appearance trigger")
 	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
@@ -657,7 +661,7 @@ func TestAppearanceSystemControl(t *testing.T) {
 	if !ok {
 		t.Fatal("missing appearance trigger")
 	}
-	tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	tt.MoveTo(ui.Point{X: trigger.X + trigger.W/2, Y: trigger.Y + trigger.H/2})
 	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("外观"); err != nil {
 		t.Fatal(err)
@@ -778,5 +782,34 @@ func TestThemeChangeNotifiesVideoHook(t *testing.T) {
 	a.setTheme(a.Theme.withPreferences(true, true))
 	if got := last(); !got.HighContrast || !got.ReducedTransparency {
 		t.Errorf("无障碍偏好变化没有推给视频窗：%+v", got)
+	}
+}
+
+// TestAppearanceSliderStopsAfterRelease 钉住「松手后滑块不再跟鼠标」：
+// 1.0 每帧重建下，按下身份必须跨帧保持、松手当帧清掉，否则松手后再移动
+// 鼠标会重新按下滑块（用户 Linux 实测「松开后依然跟着移动」）。
+func TestAppearanceSliderStopsAfterRelease(t *testing.T) {
+	a := NewApp(func() {})
+	a.ShowAppearance = true
+	tt := shellTester(t, a)
+	r, ok := tt.Find("调整背景透明度")
+	if !ok {
+		t.Fatal("missing slider")
+	}
+	x := func(value float32) float32 { return r.X + 8 + (r.W-16)*value/.4 }
+	y := r.Y + r.H/2
+	tt.Press(ui.Point{X: x(.1), Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x(.2), Y: y})
+	tt.Frame()
+	if math.Abs(a.Theme.Transparency-.2) > .001 {
+		t.Fatalf("drag value = %v, want .2", a.Theme.Transparency)
+	}
+	tt.Release(ui.Point{X: x(.2), Y: y})
+	tt.Frame()
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: x(.35), Y: y})
+	tt.Frame()
+	if math.Abs(a.Theme.Transparency-.2) > .001 {
+		t.Fatalf("slider followed pointer after release: %v (want .2)", a.Theme.Transparency)
 	}
 }

@@ -102,7 +102,7 @@ func TestNavIconRestOpacityWired(t *testing.T) {
 				if tc.setup != nil {
 					tc.setup(a)
 				}
-				tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+				tt := ui.NewTester(func() { a.Shell() }, 800, 600)
 				tt.Frame()
 				tt.Frame()
 				r, ok := tt.Find(tc.label)
@@ -139,7 +139,7 @@ func TestStatValueOpacityWired(t *testing.T) {
 		// 「没有视频」= 有曲目但详情没回来（按钮禁用）。真空态（Info 与
 		// Track 都为空）现在整排不画，没有可量的计数（见 emptyInfo）。
 		a.Track = &Track{Bvid: "BV1", Title: "标题"}
-		tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+		tt := ui.NewTester(func() { a.Shell() }, 800, 600)
 		tt.Frame()
 		tt.Frame()
 		r, ok := tt.Find("点赞")
@@ -180,13 +180,13 @@ func TestPlayerDisabledIconOpacityWired(t *testing.T) {
 			a.Index = 0
 		}
 		// 只渲染播放栏（不渲染主区封面圆盘，它也叫「播放」且会自转）。
-		build := func(c *ui.Context) { a.playerBar(c) }
+		build := func() { a.playerBar() }
 		w, h := 800, 200
 		if mini {
-			build = func(c *ui.Context) { a.miniPlayerBar(c) }
+			build = func() { a.miniPlayerBar() }
 			w, h = miniWidth, miniHeight
 		}
-		tt := ui.NewTester(build, w, h)
+		tt := perFrameTester(build, float32(w), float32(h))
 		tt.Frame()
 		tt.Frame()
 		r, ok := tt.Find("播放")

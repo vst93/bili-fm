@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -94,36 +96,35 @@ func TestStatText(t *testing.T) {
 	}
 }
 
-// TestPlaylistBadgeInk 钉住角标底色：只有正在放合集才是紫色，其余是原版
-// .nav-badge 的玫红（之前默认给了蓝色）。
+// TestPlaylistBadgeInk 钉住角标底色：多列表统一后不再区分合集来源，统一用
+// 原版 .nav-badge 的玫红。
 func TestPlaylistBadgeInk(t *testing.T) {
-	a := &App{Theme: Theme{Rose: ui.Hex("#e11d48")}}
-	if got := a.playlistBadgeInk(); got != ui.Hex("#e11d48").Alpha(0.72) {
+	a := NewApp(func() {})
+	a.Theme = Theme{Rose: s.Hex("#e11d48")}
+	if got := a.playlistBadgeInk(); got != s.Hex("#e11d48").Alpha(0.72) {
 		t.Errorf("默认角标色 = %v，应为玫红 72%%", got)
 	}
-	a.PlayingPlaylist = ListUser
-	if got := a.playlistBadgeInk(); got != ui.Hex("#e11d48").Alpha(0.72) {
-		t.Errorf("我的列表角标色 = %v，应为玫红", got)
-	}
-	a.PlayingPlaylist = ListSeries
-	if got := a.playlistBadgeInk(); got != ui.Hex("#a855f7") {
-		t.Errorf("合集角标色 = %v，应为紫", got)
+	a.PlayingPlaylist = DefaultPlaylistID
+	if got := a.playlistBadgeInk(); got != s.Hex("#e11d48").Alpha(0.72) {
+		t.Errorf("播放列表角标色 = %v，应为玫红", got)
 	}
 }
 
-// TestPlaylistBadgeCount 角标数字来源：正在放合集用合集列表长度，其余用
-// 我的列表长度（原版 playingPlaylistType === "series" ? series : user）。
+// TestPlaylistBadgeCount 角标数字来源：正在从某个列表播放时用那个列表的长度，
+// 否则用抽屉当前查看的列表长度。
 func TestPlaylistBadgeCount(t *testing.T) {
-	a := &App{Playlist: []PlayItem{{ID: "u1"}, {ID: "u2"}}, SeriesPlaylist: []PlayItem{{ID: "s1"}}}
+	a := NewApp(func() {})
+	setTestPlaylist(a, []PlayItem{{ID: "u1"}, {ID: "u2"}})
 	if got := a.playlistBadgeCount(); got != 2 {
 		t.Errorf("默认角标数 = %d，want 2", got)
 	}
 	if got := a.playlistBadgeText(); got != "2" {
 		t.Errorf("默认角标文案 = %q，want 2", got)
 	}
-	a.PlayingPlaylist = ListSeries
+	addTestPlaylist(a, "s", "合集列表", []PlayItem{{ID: "s1"}})
+	a.PlayingPlaylist = "s"
 	if got := a.playlistBadgeCount(); got != 1 {
-		t.Errorf("合集角标数 = %d，want 1", got)
+		t.Errorf("播放中列表角标数 = %d，want 1", got)
 	}
 }
 
@@ -150,20 +151,20 @@ func TestAvatarInitial(t *testing.T) {
 }
 
 func TestPlaylistActive(t *testing.T) {
-	a := &App{
-		Playlist:       []PlayItem{{ID: "u1"}},
-		SeriesPlaylist: []PlayItem{{ID: "s1"}},
+	a := NewApp(func() {})
+	setTestPlaylist(a, []PlayItem{{ID: "u1"}})
+	addTestPlaylist(a, "s", "合集列表", []PlayItem{{ID: "s1"}})
+	if got := a.playlistActive(DefaultPlaylistID); len(got) != 1 || got[0].ID != "u1" {
+		t.Errorf("default list = %v", got)
 	}
-	if got := a.playlistActive(ListUser); len(got) != 1 || got[0].ID != "u1" {
-		t.Errorf("user list = %v", got)
-	}
-	if got := a.playlistActive(ListSeries); len(got) != 1 || got[0].ID != "s1" {
-		t.Errorf("series list = %v", got)
+	if got := a.playlistActive("s"); len(got) != 1 || got[0].ID != "s1" {
+		t.Errorf("second list = %v", got)
 	}
 }
 
 func TestPlaylistHas(t *testing.T) {
-	a := &App{Playlist: []PlayItem{{Cid: 111}, {Cid: 222}}}
+	a := NewApp(func() {})
+	setTestPlaylist(a, []PlayItem{{Cid: 111}, {Cid: 222}})
 	if !a.playlistHas(111) || !a.playlistHas(222) {
 		t.Error("playlistHas should find existing cids")
 	}
@@ -173,16 +174,16 @@ func TestPlaylistHas(t *testing.T) {
 }
 
 func TestSponsorDotColor(t *testing.T) {
-	if sponsorDotColor("ok") != ui.Hex("#22c55e") {
+	if sponsorDotColor("ok") != s.Hex("#22c55e") {
 		t.Error("ok 应为绿色")
 	}
-	if sponsorDotColor("error") != ui.Hex("#ef4444") {
+	if sponsorDotColor("error") != s.Hex("#ef4444") {
 		t.Error("error 应为红色")
 	}
-	if sponsorDotColor("loading") != ui.Hex("#f59e0b") {
+	if sponsorDotColor("loading") != s.Hex("#f59e0b") {
 		t.Error("loading 应为黄色")
 	}
-	if sponsorDotColor("off") != ui.Hex("#94a3b8") || sponsorDotColor("empty") != ui.Hex("#94a3b8") {
+	if sponsorDotColor("off") != s.Hex("#94a3b8") || sponsorDotColor("empty") != s.Hex("#94a3b8") {
 		t.Error("off/empty 应为灰色")
 	}
 }
@@ -413,9 +414,9 @@ func TestDiscAdvance(t *testing.T) {
 	if got := discAdvance(0.5, 0.5, 1); got != wantNormal {
 		t.Errorf("正常播放 = %v, want %v（匀速）", got, wantNormal)
 	}
-	// 倍速：位置涨得跟挂钟 × speed 一致，仍是匀速、不算 seek。
-	if got := discAdvance(0.5, 1.0, 2); got != wantNormal {
-		t.Errorf("2x 正常播放 = %v, want %v", got, wantNormal)
+	// 倍速：位置涨得跟挂钟 × speed 一致，仍是匀速、不算 seek；唱片按倍速转。
+	if got := discAdvance(0.5, 1.0, 2); got != wantNormal*2 {
+		t.Errorf("2x 正常播放 = %v, want %v", got, wantNormal*2)
 	}
 	// 快进：明显的正增量（比正常多）。
 	fwd := discAdvance(0.016, 30, 1)
@@ -515,39 +516,39 @@ func TestCoverToggleActive(t *testing.T) {
 // .cover-mode-toggle 的三条规则）。关键点：激活态**不改图标色**（原版 is-active
 // 只改底色与描边，图标亮度仍由 hover 决定）；激活底色是 .28 而不是旧值 .45。
 func TestCoverToggleStyle(t *testing.T) {
-	eq := func(got, want ui.Color) bool {
+	eq := func(got, want s.Color) bool {
 		return got.R == want.R && got.G == want.G && got.B == want.B && got.A == want.A
 	}
 	// 激活：蓝底 .28 + 浅蓝边 .45，图标色仍 .70（不因激活变亮）。
 	bg, border, ink := coverToggleStyle(true, false)
-	if !eq(bg, ui.Hex("#0ea5e9").Alpha(0.28)) {
-		t.Errorf("激活底色 = %+v, want %+v", bg, ui.Hex("#0ea5e9").Alpha(0.28))
+	if !eq(bg, s.Hex("#0ea5e9").Alpha(0.28)) {
+		t.Errorf("激活底色 = %+v, want %+v", bg, s.Hex("#0ea5e9").Alpha(0.28))
 	}
-	if !eq(border, ui.Hex("#7dd3fc").Alpha(0.45)) {
-		t.Errorf("激活边色 = %+v, want %+v", border, ui.Hex("#7dd3fc").Alpha(0.45))
+	if !eq(border, s.Hex("#7dd3fc").Alpha(0.45)) {
+		t.Errorf("激活边色 = %+v, want %+v", border, s.Hex("#7dd3fc").Alpha(0.45))
 	}
-	if !eq(ink, ui.Hex("#ffffff").Alpha(0.70)) {
-		t.Errorf("激活图标色 = %+v, want %+v（is-active 不改图标色）", ink, ui.Hex("#ffffff").Alpha(0.70))
+	if !eq(ink, s.Hex("#ffffff").Alpha(0.70)) {
+		t.Errorf("激活图标色 = %+v, want %+v（is-active 不改图标色）", ink, s.Hex("#ffffff").Alpha(0.70))
 	}
 	// 激活 + 悬停：is-active 规则在 CSS 里更靠后，底色/描边仍是激活态；
 	// 只有图标色由 hover 规则抬高到 .95。
 	bg, border, ink = coverToggleStyle(true, true)
-	if !eq(bg, ui.Hex("#0ea5e9").Alpha(0.28)) {
-		t.Errorf("激活+悬停底色 = %+v, want %+v（is-active 盖过 hover）", bg, ui.Hex("#0ea5e9").Alpha(0.28))
+	if !eq(bg, s.Hex("#0ea5e9").Alpha(0.28)) {
+		t.Errorf("激活+悬停底色 = %+v, want %+v（is-active 盖过 hover）", bg, s.Hex("#0ea5e9").Alpha(0.28))
 	}
-	if !eq(border, ui.Hex("#7dd3fc").Alpha(0.45)) {
-		t.Errorf("激活+悬停边色 = %+v, want %+v", border, ui.Hex("#7dd3fc").Alpha(0.45))
+	if !eq(border, s.Hex("#7dd3fc").Alpha(0.45)) {
+		t.Errorf("激活+悬停边色 = %+v, want %+v", border, s.Hex("#7dd3fc").Alpha(0.45))
 	}
-	if !eq(ink, ui.Hex("#ffffff").Alpha(0.95)) {
-		t.Errorf("激活+悬停图标色 = %+v, want %+v", ink, ui.Hex("#ffffff").Alpha(0.95))
+	if !eq(ink, s.Hex("#ffffff").Alpha(0.95)) {
+		t.Errorf("激活+悬停图标色 = %+v, want %+v", ink, s.Hex("#ffffff").Alpha(0.95))
 	}
 	// 未激活：深底 .35、白边 .25、图标 .70。
 	bg, border, ink = coverToggleStyle(false, false)
-	if !eq(bg, ui.Hex("#0f172a").Alpha(0.35)) || !eq(border, ui.Hex("#ffffff").Alpha(0.25)) ||
-		!eq(ink, ui.Hex("#ffffff").Alpha(0.70)) {
+	if !eq(bg, s.Hex("#0f172a").Alpha(0.35)) || !eq(border, s.Hex("#ffffff").Alpha(0.25)) ||
+		!eq(ink, s.Hex("#ffffff").Alpha(0.70)) {
 		t.Errorf("默认态 = (%+v, %+v, %+v)，want (%+v, %+v, %+v)",
 			bg, border, ink,
-			ui.Hex("#0f172a").Alpha(0.35), ui.Hex("#ffffff").Alpha(0.25), ui.Hex("#ffffff").Alpha(0.70))
+			s.Hex("#0f172a").Alpha(0.35), s.Hex("#ffffff").Alpha(0.25), s.Hex("#ffffff").Alpha(0.70))
 	}
 }
 
@@ -595,7 +596,7 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 	}
 
 	// 点主区左上角（弹层外，窗口 800×600）：弹层应关闭。
-	tt.ClickAt(100, 280)
+	tt.ClickAt(ui.Point{X: 100, Y: 280})
 	tt.Frame()
 	if a.ShowVolume {
 		t.Errorf("点弹层外部后音量弹层还开着（原版 document mousedown 会关）")
@@ -605,7 +606,7 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 	// 主窗音量弹层 = Right(200) Bottom(7)、184×42 → 中心约 (508, 572)。
 	a.ShowVolume = true
 	tt.Frame()
-	tt.ClickAt(550, 572)
+	tt.ClickAt(ui.Point{X: 550, Y: 572})
 	tt.Frame()
 	if !a.ShowVolume {
 		t.Errorf("点在弹层内部（滑块）把弹层关了，不该关")
@@ -618,7 +619,7 @@ func TestPopoverClosesOnOutsideClick(t *testing.T) {
 	if !a.ShowSpeed {
 		t.Fatal("倍速弹层没打开，测试前提不成立")
 	}
-	tt.ClickAt(100, 280)
+	tt.ClickAt(ui.Point{X: 100, Y: 280})
 	tt.Frame()
 	if a.ShowSpeed {
 		t.Errorf("点弹层外部后倍速弹层还开着")
@@ -645,7 +646,7 @@ func TestPopoverKeepsHoverAlive(t *testing.T) {
 	// 轨道上沿外侧 2px：静息是播放栏玻璃，悬停时落在 2px 蓝环里。
 	x, y := int(tr.X+tr.W*0.25), int(tr.Y-2)
 	rest := rgbAt(tst.Image(), x, y)
-	tst.Move(r.X+r.W*0.25, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W*0.25, Y: r.Y + r.H/2})
 	tst.Frame()
 	hover := rgbAt(tst.Image(), x, y)
 	restBR, hoverBR := rest[2]-rest[0], hover[2]-hover[0]

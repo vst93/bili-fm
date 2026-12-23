@@ -52,11 +52,11 @@ func TestMiniPlayerBarIsInFlow(t *testing.T) {
 	}
 	src := strings.Join(strings.Fields(string(body)), "")
 	// miniPlayerBar 的调用点：不在任何 Absolute 链上（Shell 里是直接一行调用）。
-	if !strings.Contains(src, "volAnchor:=a.miniPlayerBar(c)") {
+	if !strings.Contains(src, "a.miniPlayerBar()") {
 		t.Error("找不到 miniPlayerBar 的调用点 —— 本测试需要同步更新")
 	}
 	// 栏体自身是普通流的 Column（带 FillWidth/Height/Shrink），不是 Absolute。
-	if !strings.Contains(src, "ui.Column(c).FillWidth().Height(miniPlayerH).Shrink(0)") {
+	if !strings.Contains(src, "ui.Column().Style(s.Width(s.Fill),s.Height(miniPlayerH),s.NoShrink(true))") {
 		t.Error("miniPlayerBar 的栏体不再是普通流 Column（换了定位方式需要重核裁剪）：找不到链")
 	}
 }
@@ -72,7 +72,7 @@ func TestMiniPlayerBarFitsWindow(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur = 200
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 
 	inside := func(name string, r ui.Rect) {
@@ -105,13 +105,13 @@ func TestMiniSeekBubbleStaysInsideWindow(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur = 200
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	sl, ok := tst.Find("播放进度")
 	if !ok {
 		t.Fatal("找不到进度条")
 	}
-	tst.Move(sl.X+sl.W/2, sl.Y+sl.H/2)
+	tst.MoveTo(ui.Point{X: sl.X + sl.W/2, Y: sl.Y + sl.H/2})
 	settleTitleBarFade(tst)
 	// 气泡文字（拖到中点 → 1:40）。
 	r, ok := tst.Find("1:40")

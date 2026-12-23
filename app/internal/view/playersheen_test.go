@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -66,7 +67,7 @@ func TestPlayerSheenBitmapCached(t *testing.T) {
 // 亮色时段每颗 `#player .player-button` 铺浅色 --glass-sheen-static，深色时段
 // 统一换成 --player-sheen。把两者混用（或浅色干脆不画）都会变红。
 // 注意：铺的是按按钮自身宽高比烘的那张（bitmapFor），不是共用的正方形那张——
-// 播放栏的倍速键 40×32、EQ / 跳过赞助键 34×32，线性层的角度得跟着盒子走。
+// 播放栏的设置键统一 34×32（不再有 40 宽的倍速键），线性层的角度得跟着盒子走。
 func TestPlayerSheenWired(t *testing.T) {
 	orig := playerSheenPaint
 	defer func() { playerSheenPaint = orig }()
@@ -120,7 +121,7 @@ func TestPlayerSheenBrightensDarkButton(t *testing.T) {
 	dark := func(a *App) { a.Theme = ThemeFor(PeriodAt(0)) }
 
 	_, on := playerBarProbe(t, dark)
-	on.Move(-1, -1)
+	on.MoveTo(ui.Point{X: -1, Y: -1})
 	on.Frame()
 	r, ok := on.Find("音量")
 	if !ok {
@@ -132,7 +133,7 @@ func TestPlayerSheenBrightensDarkButton(t *testing.T) {
 	defer func() { playerSheenPaint = orig }()
 	playerSheenPaint = func(p *ui.Painter, r ui.Rect, radius float32, bmp *ui.Bitmap) {}
 	_, off := playerBarProbe(t, dark)
-	off.Move(-1, -1)
+	off.MoveTo(ui.Point{X: -1, Y: -1})
 	off.Frame()
 	without := boxLuma(off.Image(), r)
 
@@ -257,7 +258,7 @@ func TestPlayerBarSheenBrightensBar(t *testing.T) {
 	}
 	dark := func(a *App) { a.Theme = ThemeFor(PeriodAt(0)) }
 	_, on := playerBarProbe(t, dark)
-	on.Move(-1, -1)
+	on.MoveTo(ui.Point{X: -1, Y: -1})
 	on.Frame()
 	with := sum(on)
 
@@ -265,7 +266,7 @@ func TestPlayerBarSheenBrightensBar(t *testing.T) {
 	defer func() { playerBarSheen = orig }()
 	playerBarSheen = func(Theme) *sheenBaked { return nil }
 	_, off := playerBarProbe(t, dark)
-	off.Move(-1, -1)
+	off.MoveTo(ui.Point{X: -1, Y: -1})
 	off.Frame()
 	without := sum(off)
 
@@ -307,11 +308,11 @@ func TestPlayerBarSheenUnderInsetShadow(t *testing.T) {
 	orig := playerSheenPaint
 	defer func() { playerSheenPaint = orig }()
 	playerSheenPaint = func(p *ui.Painter, r ui.Rect, radius float32, bmp *ui.Bitmap) {
-		p.Fill(r, ui.Hex("#000000"), radius)
+		p.Fill(r, s.Hex("#000000"), radius)
 	}
 
 	_, tst := playerBarProbe(t, nil) // 浅色时段：顶缘内高光是白 .88
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Frame()
 	img := tst.Image()
 	const barTop = 700 - PlayerBarHeight

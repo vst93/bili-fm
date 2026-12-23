@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,9 +34,9 @@ func (t Theme) backgroundOpacity() float32 {
 
 // Stronger backing on floating controls compensates for a more transparent
 // window. Foreground content never inherits the background opacity.
-func (t Theme) surface(light ui.Color, dark string, minimum float32) ui.Color {
+func (t Theme) surface(light style.Color, dark string, minimum float32) style.Color {
 	if t.Mode == "dark" {
-		light = ui.Hex(dark).Alpha(minimum)
+		light = style.Hex(dark).Alpha(minimum)
 	}
 	if t.ReducedTransparency {
 		light.A = 255
@@ -53,12 +54,16 @@ func (t Theme) darkControl(b ui.Element, active, hovered bool) ui.Element {
 		fill = t.GlassHover
 	}
 	if active {
-		fill, border = t.surface(ui.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
+		fill, border = t.surface(style.Transparent, "#1b4058", .48), t.Blue.Alpha(.6)
 	}
-	if b.Pressed() {
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+	if elPressed(b, "appearance.go:60") {
 		fill = t.GlassActive
 	}
-	return b.Background(fill).Border(1, border).InsetShadow(0, 1, 0, 0, t.Highlight)
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	return b.Style(style.Background(fill), style.BorderWidth(1), style.BorderColor(border), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 0, Spread: 0, Color: t.Highlight, Inset: true}))
 }
 
 // glassPaneVeil 是搜索药丸 / 播放栏这两块**大面积**玻璃保留原版 CSS
@@ -104,9 +109,9 @@ func (t Theme) glassPaneOpacity() float32 {
 
 // glassVeil keeps broad panes light: higher window transparency also thins
 // their tint, while blur and local control fills preserve content contrast.
-func (t Theme) glassVeil(light ui.Color, dark string, darkAlpha float32) ui.Color {
+func (t Theme) glassVeil(light style.Color, dark string, darkAlpha float32) style.Color {
 	if t.Mode == "dark" {
-		light = ui.Hex(dark).Alpha(darkAlpha)
+		light = style.Hex(dark).Alpha(darkAlpha)
 	}
 	if t.ReducedTransparency {
 		light.A = 255
@@ -146,9 +151,9 @@ func (t Theme) glassPaneSheenFade() float32 {
 // keeps glassPaneVeil of its alpha, then scales with the window transparency
 // through glassPaneOpacity. The small controls and the drawer keep glassVeil's
 // gentler linear fade.
-func (t Theme) glassPaneTint(light ui.Color, dark string, darkAlpha float32) ui.Color {
+func (t Theme) glassPaneTint(light style.Color, dark string, darkAlpha float32) style.Color {
 	if t.Mode == "dark" {
-		light = ui.Hex(dark).Alpha(darkAlpha)
+		light = style.Hex(dark).Alpha(darkAlpha)
 	}
 	if t.ReducedTransparency {
 		light.A = 255
@@ -157,12 +162,12 @@ func (t Theme) glassPaneTint(light ui.Color, dark string, darkAlpha float32) ui.
 	return light.Alpha(t.glassPaneOpacity())
 }
 
-func (t Theme) panelFill() ui.Color {
+func (t Theme) panelFill() style.Color {
 	return t.glassVeil(drawerPanelFill(), "#142238", .50)
 }
 
-func (t Theme) floatingFill() ui.Color {
-	return t.surface(ui.Hex("#f5f8fc").Alpha(0.96), "#18263a", 0.97)
+func (t Theme) floatingFill() style.Color {
+	return t.surface(style.Hex("#f5f8fc").Alpha(0.96), "#18263a", 0.97)
 }
 
 func (t Theme) glassSheen() *sheenBaked {
@@ -179,7 +184,7 @@ func (t Theme) topTool(s topToolStyle, selected, hovered, pressed bool) topToolS
 	if t.Mode != "dark" {
 		return s
 	}
-	s.Bg, s.Ink = ui.Transparent, t.Muted
+	s.Bg, s.Ink = style.Transparent, t.Muted
 	if selected {
 		s.Bg, s.Ink, s.Opacity = t.Blue.Alpha(.14), t.Blue, 1
 	}
@@ -194,44 +199,81 @@ func (t Theme) topTool(s topToolStyle, selected, hovered, pressed bool) topToolS
 
 // Search tools share one lighting layer. Dark appearance uses a broad, fading
 // blue reflection so hover and selection never introduce a white top edge.
-func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, pressed, interactive bool) {
+func (t Theme) topToolLighting(b ui.Element, kind topToolKind, selected, interactive bool) {
+	ap := app10()
+	hov, prs := topToolSignals(b)
 	if t.Mode != "dark" {
-		if pressed {
-			btnLightPress.draw(b, ToolButtonR)
-		} else {
-			btnLightTool.draw(b, ToolButtonR)
-		}
-		if !interactive {
-			return
-		}
-		if pressed {
-			navPressShadow(b)
-		} else if b.Hovered() {
-			topToolHoverHighlight(b, kind)
+		b.Draw(func(p *ui.Painter, r ui.Rect) {
+			l := btnLightTool
+			if prs.Peek() {
+				l = btnLightPress
+			}
+			bmp := l.bitmap()
+			p.Clip(r, ToolButtonR, func() { p.Image(bmp, r, ui.FillBox) })
+		})
+		ui.Effect(func() {
+			hov.Get()
+			prs.Get()
+			b.Repaint()
+		})
+		if interactive {
+			b.Style(style.Dynamic(func() style.Attr {
+				if prs.Get() {
+					return topToolPressLive()
+				}
+				if hov.Get() {
+					return topToolHoverLive(kind)
+				}
+				return style.Of()
+			}))
 		}
 		return
 	}
-	target := float32(.025)
-	if selected {
-		target = .065
+	targetFor := func(hovered, pressed bool) float32 {
+		target := float32(.025)
+		if selected {
+			target = .065
+		}
+		if interactive && hovered {
+			target = .10
+		}
+		if pressed {
+			target = .025
+		}
+		return target
 	}
-	if interactive && b.Hovered() {
-		target = .10
+	target := targetFor(hov.Peek(), prs.Peek())
+	strengthAnim := ap.elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim)
+	if reduceMotion() {
+		strengthAnim.Jump(target)
 	}
-	if pressed {
-		target = .025
-	}
-	strength := b.AnimateTo("dark-tool-reflection", target, navIconBgAnim)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		strength := strengthAnim.Peek()
 		p.FillGradient(r, ui.LinearGradient{Angle: 155, Stops: []ui.GradientStop{
-			{At: 0, Color: ui.Hex("#a9d9f4").Alpha(strength)},
-			{At: .55, Color: ui.Transparent},
-			{At: 1, Color: ui.Transparent},
+			{At: 0, Color: style.Hex("#a9d9f4").Alpha(strength)},
+			{At: .55, Color: style.Transparent},
+			{At: 1, Color: style.Transparent},
 		}}, ToolButtonR)
 	})
-	if pressed {
-		b.InsetShadow(0, 2, 4, 0, ui.Hex("#020914").Alpha(.18))
+	ui.Effect(func() {
+		strengthAnim.Get()
+		b.Repaint()
+	})
+	b.Style(style.Dynamic(func() style.Attr {
+		if prs.Get() {
+			return style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.18), Inset: true})
+		}
+		return style.Of()
+	}))
+	update := func(_, _ bool) {
+		target := targetFor(hov.Peek(), prs.Peek())
+		ap.elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim)
+		if reduceMotion() {
+			ap.elPoseAnim(b, "dark-tool-reflection", "", target, navIconBgAnim).Jump(target)
+		}
 	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
 }
 
 // navIconLighting 给内容操作行 / 工具条那批 .nav-icon-btn 铺常态的径向聚光。
@@ -246,6 +288,36 @@ func (t Theme) navIconLighting(b ui.Element, radius float32) ui.Element {
 	return b
 }
 
+// navHoverLive / navPressLive 是 nav 族按钮悬停高光与按下内压的动态属性
+// 版本（静默 hover/press 状态下由 style.Dynamic 读取）。
+var navHoverLive = func(t Theme) style.Attr {
+	if t.Mode != "dark" {
+		return highlightAttr(navHoverHighlightSpecs())
+	}
+	return style.Of(
+		style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}),
+		style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#020914").Alpha(.28), Inset: true}),
+		style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: 0, Color: style.Hex("#020914").Alpha(.22)}),
+	)
+}
+
+var navPressLive = func(t Theme) style.Attr {
+	if t.Mode != "dark" {
+		return insetShadowAttr(pressShadowSpecs())
+	}
+	return style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.38), Inset: true})
+}
+
+func navLiveShadowAttr(t Theme, hovered, pressed bool) style.Attr {
+	if pressed {
+		return navPressLive(t)
+	}
+	if hovered {
+		return navHoverLive(t)
+	}
+	return style.Of()
+}
+
 // navIconHover 是 .nav-icon-btn 悬停时 ::after 的内高光。深色下原版那条
 // 白 .90 顶缘会成为一条扎眼的亮线，改成与抽屉表头深色材质一致的
 // t.Highlight（白 .18）再加一道暗底缘与暗投影。
@@ -253,9 +325,12 @@ func (t Theme) navIconHover(b ui.Element) ui.Element {
 	if t.Mode != "dark" {
 		return navHoverHighlight(b)
 	}
-	b.InsetShadow(0, 1, 1, 0, t.Highlight)
-	b.InsetShadow(0, -1, 1, 0, ui.Hex("#020914").Alpha(.28))
-	b.Shadow(0, 2, 10, 0, ui.Hex("#020914").Alpha(.22))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#020914").Alpha(.28), Inset: true}))
+	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: 0, Color: style.Hex("#020914").Alpha(.22)}))
 	return b
 }
 
@@ -265,12 +340,13 @@ func (t Theme) navIconPress(b ui.Element) ui.Element {
 	if t.Mode != "dark" {
 		return navPressShadow(b)
 	}
-	return b.InsetShadow(0, 2, 4, 0, ui.Hex("#020914").Alpha(.38))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	return b.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex("#020914").Alpha(.38), Inset: true}))
 }
 
 // Existing detailed component palettes keep their light values. In dark mode
 // neutral inks and saturated action colors are mapped to their readable peers.
-func (t Theme) text(light ui.Color) ui.Color {
+func (t Theme) text(light style.Color) style.Color {
 	if t.Mode != "dark" {
 		return light
 	}
@@ -284,7 +360,7 @@ func (t Theme) text(light ui.Color) ui.Color {
 			return t.Muted.Alpha(alpha)
 		}
 	case int(light.R) > int(light.G)+30 && int(light.B) > int(light.G)+30:
-		return ui.Hex("#c4b5fd").Alpha(alpha)
+		return style.Hex("#c4b5fd").Alpha(alpha)
 	case int(light.B) > int(light.R)+55 && light.B > light.G:
 		return t.Blue.Alpha(alpha)
 	case int(light.R) > int(light.G)+55 && light.R > light.B:
@@ -306,27 +382,49 @@ var appearanceOptions = []struct{ Mode, Label string }{
 	{"system", "跟随系统"},
 }
 
-func (a *App) appearanceButton(c *ui.Context) ui.Element {
+func (a *App) appearanceButton() ui.Element {
 	t := a.Theme
-	b := ui.ButtonBase(c.Key("cover-appearance")).Size(28, 28).Radius(RadiusPill).
-		Center().Label("外观").Tooltip("外观 · 主题与透明度").
+	b := ui.ButtonBase().Key("cover-appearance").Style(style.Width(28), style.Height(28), style.Radius(RadiusPill), style.Align(style.Center), style.Justify(style.Center)).Label("外观").Tooltip("外观 · 主题与透明度").
 		Expanded(a.ShowAppearance)
-	bg, border, ink := coverToggleStyle(a.ShowAppearance, b.Hovered())
-	if t.Mode == "dark" {
-		bg, border, ink = t.Glass, t.GlassBorder, t.Muted
-		if b.Hovered() || a.ShowAppearance {
-			bg, ink = t.GlassHover, t.Blue
+	hov := app10().softHover(b, "appearance.go:327")
+	styleFor := func(on bool) (bg, border, ink style.Color) {
+		bg, border, ink = coverToggleStyle(a.ShowAppearance, on)
+		if t.Mode == "dark" {
+			bg, border, ink = t.Glass, t.GlassBorder, t.Muted
+			if on || a.ShowAppearance {
+				bg, ink = t.GlassHover, t.Blue
+			}
 		}
+		return bg, border, ink
 	}
+	bg, border, _ := styleFor(hov.Peek())
 	// 与边上的封面开关同一套：底色 200ms 过渡，按下不缩放。此前这颗键
 	// 瞬时换底、按下直接 Scale(.97)，既和邻居不一致，缩放还会在亚像素
 	// 落点上让图标“往下跳一下”。
-	b.Background(b.AnimateColor("cover-appearance-bg", bg, coverToggleAnim)).Border(1, border)
-	focusOutline(b, RadiusPill, focusStudio)
-	b.Children(func() { ui.Icon(c, iconAppearance).Size(14, 14).TextColor(ink) })
-	if b.Clicked() {
-		a.ShowAppearance = !a.ShowAppearance
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
+	if reduceMotion() {
+		b.Style(style.Background(bg), style.BorderWidth(1), style.BorderColor(border))
+	} else {
+		bgAnim := app10().elAnimColorLive(b, "cover-appearance-bg", "", bg, coverToggleAnim)
+		b.Style(style.Background(func() style.Color { return bgAnim.Get() }), style.BorderWidth(1), style.BorderColor(border))
 	}
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		nbg, _, _ := styleFor(on)
+		app10().elAnimColorLive(b, "cover-appearance-bg", "", nbg, coverToggleAnim)
+	})
+	focusOutline(b, RadiusPill, focusStudio)
+	b.Children(func() {
+		ui.Icon(iconAppearance).Style(style.Width(14), style.Height(14), style.Dynamic(func() style.Attr {
+			_, _, ink := styleFor(hov.Get())
+			return style.TextColor(ink)
+		}))
+	})
+	// TODO(mygo 1.0): this handler changes a.ShowAppearance, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
+		a.ShowAppearance = !a.ShowAppearance
+	})
 	return b
 }
 
@@ -336,75 +434,93 @@ func (a *App) persistAppearance() {
 	}
 }
 
-func (a *App) appearancePopover(c *ui.Context, anchor ui.Element) {
+func (a *App) appearancePopover(anchor ui.Element) {
 	t := a.Theme
 	wasOpen := a.ShowAppearance
-	ui.PopoverBase(c, anchor, &a.ShowAppearance, func(panel ui.Element) {
-		panel.Width(320).Padding(16).Gap(12).Radius(14).Margin(8, 0, 0, 0).
-			Background(t.floatingFill()).Border(1, t.GlassBorder).
-			Shadow(0, 12, 32, 0, shadowInk.Alpha(0.20)).
-			Label("外观设置").Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "外观").FontSize(14).FontWeight(600).TextColor(t.Ink).Grow(1)
-				b := ui.ButtonBase(c.Key("appearance-close")).Size(24, 24).Radius(6).
-					Center().Label("关闭外观设置").Tooltip("关闭")
-				if b.Hovered() {
-					b.Background(t.GlassHover)
-				}
-				b.Children(func() { ui.Icon(c, iconClose).Size(14, 14).TextColor(t.Muted) })
-				if b.Clicked() {
+	ab := app10().boolBridge("appearance", &a.ShowAppearance)
+	ui.PopoverBase(anchor, ab.sync(&a.ShowAppearance), func(panel ui.Element) {
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		panel.Style(style.Width(320), style.Padding(16), style.Gap(12), style.Radius(14), style.Margin(8, 0, 0, 0), style.Background(t.floatingFill()), style.BorderWidth(1), style.BorderColor(t.GlassBorder), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: 0, Color: shadowInk.Alpha(0.20)})).Label("外观设置").Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("外观").Style(style.FontSize(14), style.FontWeight(600), style.TextColor(t.Ink), style.Grow(1))
+				b := ui.ButtonBase().Key("appearance-close").Style(style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+					style.Hover(style.Background(t.GlassHover))).Label("关闭外观设置").Tooltip("关闭")
+				b.Children(func() {
+					// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconClose).Style(style.Width(14), style.Height(14), style.TextColor(t.Muted))
+				})
+				// TODO(mygo 1.0): this handler changes a.ShowAppearance, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				b.OnClick(func() {
 					a.ShowAppearance = false
-				}
+				})
 			})
 			pref := a.AppearancePref()
-			ui.Row(c).FillWidth().Gap(6).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, opt := range appearanceOptions {
 					mode, label := opt.Mode, opt.Label
 					selected := pref == mode
-					b := ui.ButtonBase(c.Key("appearance-" + mode)).Grow(1).Basis(0).Height(36).
-						Radius(8).Center().Label(label + "主题").Role(ui.RoleToggleButton).Checked(selected)
+					b := ui.ButtonBase().Key("appearance-"+mode).Style(style.Grow(1), style.Basis(0), style.Height(36), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).Label(label + "主题").Role(ui.RoleToggleButton).Checked(selected)
 					switch mode {
 					case "auto":
 						b.Tooltip("跟随系统时间自动切换（18:00–06:00 深色，06:00–18:00 浅色）")
 					case "system":
 						b.Tooltip("跟随系统深色模式")
 					}
-					b.Background(pick(selected, t.Blue.Alpha(0.14), t.Glass)).
-						Border(1, pick(selected, t.Blue.Alpha(0.6), t.Line))
-					b.Children(func() { ui.Text(c, label).FontSize(13).TextColor(pick(selected, t.Blue, t.Muted)) })
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					b.Style(style.Background(pick(selected, t.Blue.Alpha(0.14), t.Glass)), style.BorderWidth(1), style.BorderColor(pick(selected, t.Blue.Alpha(0.6), t.Line)))
+					b.Children(func() {
+						// TODO(mygo 1.0): .TextColor(pick(selected, t.Blue, t.Muted)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(label).Style(style.FontSize(13), style.TextColor(pick(selected, t.Blue, t.Muted)))
+					})
 					focusOutline(b, 8, focusStudio)
-					if b.Clicked() {
+					b.OnClick(func() {
 						a.SetAppearance(mode, a.Theme.Transparency)
 						a.persistAppearance()
-					}
+					})
 				}
 			})
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "背景透明度").FontSize(12).TextColor(t.Muted).Grow(1)
-				ui.Text(c, fmt.Sprintf("%.0f%%", a.Theme.Transparency*100)).FontSize(12).FontWeight(600).TextColor(t.Ink)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("背景透明度").Style(style.FontSize(12), style.TextColor(t.Muted), style.Grow(1))
+				// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf("%.0f%%", a.Theme.Transparency*100).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(t.Ink))
 			})
-			a.transparencySlider(c)
-			ui.Row(c).FillWidth().Gap(4).Children(func() {
+			a.transparencySlider()
+			ui.Row().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, preset := range transparencyPresets {
 					selected := math.Abs(a.Theme.Transparency-preset.Value) < 0.00001
 					// **不再禁用**（用户 2026-11-11：「透明背景的设置无法点击，
 					// 也就是无法配置」）：减少透明度是**系统级**偏好，本应用只是
 					// 尊重它；用户仍应能把偏好先调好，等系统开关恢复后立即生效。
 					// 禁用只能让他「不知道该去哪儿改」，并不能真的改掉那个值。
-					b := ui.ButtonBase(c.Key(fmt.Sprintf("opacity-%g", preset.Value))).Grow(1).Basis(0).
-						Height(42).Radius(7).Column().Center().Label(fmt.Sprintf("透明度 %.0f%%", preset.Value*100)).
+					b := ui.ButtonBase().Key(fmt.Sprintf("opacity-%g", preset.Value)).Style(style.Grow(1), style.Basis(0), style.Height(42), style.Radius(7), style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Center)).Label(fmt.Sprintf("透明度 %.0f%%", preset.Value*100)).
 						Role(ui.RoleToggleButton).Checked(selected)
-					if selected || b.Hovered() {
-						b.Background(t.Blue.Alpha(pick[float32](selected, 0.14, 0.07)))
+					if selected {
+						b.Style(style.Background(t.Blue.Alpha(0.14)))
+					} else {
+						b.Style(style.Hover(style.Background(t.Blue.Alpha(0.07))))
 					}
 					b.Children(func() {
-						ui.Text(c, fmt.Sprintf("%.0f%%", preset.Value*100)).FontSize(12).TextColor(pick(selected, t.Blue, t.Ink))
-						ui.Text(c, preset.Label).FontSize(10).TextColor(t.Faint)
+						// TODO(mygo 1.0): .TextColor(pick(selected, t.Blue, t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Textf("%.0f%%", preset.Value*100).Style(style.FontSize(12), style.TextColor(pick(selected, t.Blue, t.Ink)))
+						// TODO(mygo 1.0): .TextColor(t.Faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(preset.Label).Style(style.FontSize(10), style.TextColor(t.Faint))
 					})
-					if b.Clicked() {
+					b.OnClick(func() {
 						a.SetAppearance(a.AppearancePref(), preset.Value)
 						a.persistAppearance()
-					}
+					})
 				}
 			})
 			hint := "拖动自由调整 · 靠近推荐刻度自动吸附"
@@ -428,7 +544,8 @@ func (a *App) appearancePopover(c *ui.Context, anchor ui.Element) {
 			}
 			// 这一行始终只有一个固定位置：自动提示替换原有拖动提示，
 			// 不再额外加一行，切换自动时弹层高度不会跳。
-			ui.Text(c, hint).FontSize(10).TextColor(t.Faint).MaxLines(2)
+			// TODO(mygo 1.0): .TextColor(t.Faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(hint).Style(style.FontSize(10), style.TextColor(t.Faint), style.MaxLines(2))
 		})
 	})
 	if wasOpen && !a.ShowAppearance && a.appearanceHeld {
@@ -437,7 +554,7 @@ func (a *App) appearancePopover(c *ui.Context, anchor ui.Element) {
 	}
 }
 
-func (a *App) transparencySlider(c *ui.Context) {
+func (a *App) transparencySlider() {
 	t := a.Theme
 	value := t.Transparency
 	// **不再禁用**（用户 2026-11-11：「透明背景的设置无法点击，也就是无法配置」）。
@@ -446,17 +563,25 @@ func (a *App) transparencySlider(c *ui.Context) {
 	//
 	// 调了之后**画面暂时不变**（主题里 backgroundOpacity 仍返回 1），所以滑块
 	// 旁边那句提示必须说清「系统已关闭透明效果」+「去哪儿开」。
-	s := ui.SliderBase(c.Key("appearance-transparency"), &value, 0, appearanceTransparencyMax).
-		FillWidth().Height(24).PaddingX(8).Label("调整背景透明度")
-	_, _, held := s.Dragged()
-	if s.Changed() {
-		if held || s.Pressed() {
+	asb := app10().slider("appearance-transparency")
+	s := ui.SliderBase(asb.sig, 0, appearanceTransparencyMax).Key("appearance-transparency").
+		Style(style.Width(style.Fill), style.Height(24), style.Padding(0, 8, 0, 8)).Label("调整背景透明度")
+	asb.attach(s)
+	held := asb.held.Peek()
+	// 先消费本帧的改动再回写：点击是同一次 ClickAt 里按下又松开，held 已经
+	// 回落，若先把信号重置回旧值，改动就被吞掉（用户报的「滑块点不动」）。
+	if asb.changed.Peek() {
+		asb.changed.Set(false)
+		value = asb.sig.Peek()
+		if held || elPressed(s, "appearance.go:505") || asb.takePtr() {
 			value = snapTransparency(value)
 		}
 		a.SetAppearance(a.AppearancePref(), value)
 		if !held {
 			a.persistAppearance()
 		}
+	} else if !held {
+		asb.sig.Set(value)
 	}
 	if a.appearanceHeld && !held {
 		a.persistAppearance()
@@ -480,7 +605,7 @@ func (a *App) transparencySlider(c *ui.Context) {
 		}
 		p.Shadow(ui.Rect{X: x + width*frac - 7, Y: y - 7, W: 14, H: 14}, 7, 0, 1, 4, 0, shadowInk.Alpha(0.2))
 		p.Fill(ui.Rect{X: x + width*frac - 7, Y: y - 7, W: 14, H: 14}, fill, 7)
-		p.Fill(ui.Rect{X: x + width*frac - 3, Y: y - 3, W: 6, H: 6}, ui.Hex("#ffffff"), 3)
+		p.Fill(ui.Rect{X: x + width*frac - 3, Y: y - 3, W: 6, H: 6}, style.Hex("#ffffff"), 3)
 	})
 }
 
@@ -494,7 +619,7 @@ func paintDarkGlassRim(p *ui.Painter, r ui.Rect, radius, opacity float32) {
 	if p.Preferences().HighContrast {
 		strength *= 1.6
 	}
-	ink := ui.Hex("#bad8ee")
+	ink := style.Hex("#bad8ee")
 	stops := []ui.GradientStop{
 		{At: 0, Color: ink.Alpha(.22 * strength)},
 		{At: .14, Color: ink.Alpha(.12 * strength)},

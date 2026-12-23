@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,10 +39,10 @@ import (
 func trayProbe(t *testing.T) (*ui.Tester, func(x, y int) (int, int, int), ui.Rect, ui.Rect) {
 	t.Helper()
 	oldBg, oldBorder, oldInk, oldRim, oldRadius := tbTrayBg, tbTrayBorder, tbTrayInk, tbTrayRim, trayRadius
-	tbTrayBg = ui.Hex("#ff0000")
-	tbTrayBorder = ui.Hex("#00ff00")
-	tbTrayInk = ui.Hex("#0000ff").Alpha(0.5)
-	tbTrayRim = ui.Hex("#ff00ff")
+	tbTrayBg = s.Hex("#ff0000")
+	tbTrayBorder = s.Hex("#00ff00")
+	tbTrayInk = s.Hex("#0000ff").Alpha(0.5)
+	tbTrayRim = s.Hex("#ff00ff")
 	trayRadius = func() float32 { return 8 }
 	t.Cleanup(func() {
 		tbTrayBg, tbTrayBorder, tbTrayInk, tbTrayRim, trayRadius = oldBg, oldBorder, oldInk, oldRim, oldRadius
@@ -97,12 +98,12 @@ func TestTitleBarCtrlTrayGeometry(t *testing.T) {
 //
 // 量法是**差分**：把某一层换成不透明纯色、其余层置透明，与该层也置透明的那次
 // 渲染逐点比。两个原因让绝对色值不可用：① 标题栏顶部那两层绝对定位的贴边渐变
-//（原版 `::before` / `::after`，z-index 0）**画在内容之上**，托盘与键都被它洗过
+// （原版 `::before` / `::after`，z-index 0）**画在内容之上**，托盘与键都被它洗过
 // 一层；② 整组还乘着 `.app-title-bar > *` 的静息不透明度 0.32。所以纯白只贡献
 // ~6 灰阶（0.32 × 23），阈值按这个量级定 —— 层在不在，差的是「6 对 0」。
 func TestTitleBarCtrlTrayPaint(t *testing.T) {
 	type stub struct {
-		bg, border, ink, rim ui.Color
+		bg, border, ink, rim s.Color
 		radius               float32
 	}
 	render := func(st stub) func(x, y int) (int, int, int) {
@@ -110,14 +111,14 @@ func TestTitleBarCtrlTrayPaint(t *testing.T) {
 		tbTrayBg, tbTrayBorder, tbTrayInk, tbTrayRim = st.bg, st.border, st.ink, st.rim
 		trayRadius = func() float32 { return st.radius }
 		t.Cleanup(func() {
-			tbTrayBg, tbTrayBorder, tbTrayInk, tbTrayRim = old[0].(ui.Color), old[1].(ui.Color), old[2].(ui.Color), old[3].(ui.Color)
+			tbTrayBg, tbTrayBorder, tbTrayInk, tbTrayRim = old[0].(s.Color), old[1].(s.Color), old[2].(s.Color), old[3].(s.Color)
 			trayRadius = old[4].(func() float32)
 		})
 		_, px, _, _ := renderTitleBarProbe(t)
 		return px
 	}
 	luma := func(r, g, b int) float64 { return 0.2126*float64(r) + 0.7152*float64(g) + 0.0722*float64(b) }
-	none := stub{ui.Transparent, ui.Transparent, ui.Transparent, ui.Transparent, 8}
+	none := stub{s.Transparent, s.Transparent, s.Transparent, s.Transparent, 8}
 	base := render(none)
 	diff := func(px func(x, y int) (int, int, int), x, y int) float64 {
 		r0, g0, b0 := base(x, y)
@@ -135,7 +136,7 @@ func TestTitleBarCtrlTrayPaint(t *testing.T) {
 	gapX := int(min.X + min.W + 2)
 
 	// 左 / 右 / 下三条 1px 边框。
-	borderOnly := render(stub{ui.Transparent, ui.Hex("#ffffff"), ui.Transparent, ui.Transparent, 8})
+	borderOnly := render(stub{s.Transparent, s.Hex("#ffffff"), s.Transparent, s.Transparent, 8})
 	if d := diff(borderOnly, trayL, 20); d < 4 {
 		t.Errorf("托盘左边框只带来 %.1f 灰阶，应 ≥4（1px rgba(255,255,255,.18)，静息 32%% 不透明度下约 6）", d)
 	}
@@ -150,11 +151,11 @@ func TestTitleBarCtrlTrayPaint(t *testing.T) {
 		t.Errorf("托盘上沿出现了边框（%.1f 灰阶）—— 原版 border-top: 0（凹槽从窗顶挂下来）", d)
 	}
 	// 面：两颗键之间的空隙（4px 宽）铺托盘底色。
-	if d := diff(render(stub{ui.Hex("#ffffff"), ui.Transparent, ui.Transparent, ui.Transparent, 8}), gapX, 20); d < 4 {
+	if d := diff(render(stub{s.Hex("#ffffff"), s.Transparent, s.Transparent, s.Transparent, 8}), gapX, 20); d < 4 {
 		t.Errorf("托盘底色只带来 %.1f 灰阶，应 ≥4（rgba(255,255,255,.06) 的白洗）", d)
 	}
 	// 下沿那条 `inset 0 -1px 0 rgba(255,255,255,.12)`。
-	if d := diff(render(stub{ui.Transparent, ui.Transparent, ui.Transparent, ui.Hex("#ffffff"), 8}), gapX, trayB-1); d < 3 {
+	if d := diff(render(stub{s.Transparent, s.Transparent, s.Transparent, s.Hex("#ffffff"), 8}), gapX, trayB-1); d < 3 {
 		t.Errorf("托盘下沿内影只带来 %.1f 灰阶，应 ≥3（inset 0 -1px 0 白 12%%）", d)
 	}
 	// 只有下面两个角圆：左下角被圆弧切掉（边框贡献 ≈0），左上角是直边。
@@ -184,7 +185,7 @@ func TestTitleBarCtrlTrayInsetShadow(t *testing.T) {
 	}
 	withShadowTop, withShadowMid := sample()
 	oldInk := tbTrayInk
-	tbTrayInk = ui.Transparent
+	tbTrayInk = s.Transparent
 	plainTop, plainMid := sample()
 	tbTrayInk = oldInk
 

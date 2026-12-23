@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,7 +30,7 @@ func heatProbe(t *testing.T, heat, chapters bool) *image.RGBA {
 	if chapters {
 		a.Chapters = []Chapter{{From: 40}, {From: 120}}
 	}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	return tst.Image()
@@ -52,11 +53,12 @@ func chapterProbe(t *testing.T, chapters bool) *image.RGBA {
 	if chapters {
 		a.Chapters = []Chapter{{From: 40}, {From: 120}}
 	}
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := perFrameTester(func() {
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		c.Root().Background(ui.Hex("#1e293b"))
-		a.playerBar(c)
-	}, 1000, PlayerBarHeight)
+		c.Root().Style(s.Background(s.Hex("#1e293b")))
+		a.playerBar()
+	}, 1000, float32(PlayerBarHeight))
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	return tst.Image()
@@ -157,10 +159,11 @@ func heatGeomProbe(t *testing.T, w, h int) (*App, *ui.Context, *ui.Tester) {
 		{At: 150, Value: 0.9}, {At: 200, Value: 0.3},
 	}
 	var ctx *ui.Context
-	tst := ui.NewTester(func(c *ui.Context) {
+	tst := perFrameTester(func() {
+		c := ui.Current()
 		ctx = c
-		a.Shell(c)
-	}, w, h)
+		a.Shell()
+	}, float32(w), float32(h))
 	// 两帧：进度条句柄在构建时绑定，Bounds 读的是已提交的那一帧。
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
@@ -181,8 +184,8 @@ func TestHeatWidthMatchesProgressTrack(t *testing.T) {
 	// 的固定列在 320 已经把 1fr 的进度条挤成 14px 盒（轨道 0），热力此时
 	// 不该退回整条栏宽 —— 这一档只断言「不比轨道宽」，其余三档断言完整对齐。
 	for _, w := range []int{1000, 800, 480, 320} {
-		a, ctx, _ := heatGeomProbe(t, w, 700)
-		bar := a.progressHandle.Bounds(ctx)
+		a, _, _ := heatGeomProbe(t, w, 700)
+		bar := a.progressHandle.Bounds()
 		if bar.W <= 0 {
 			t.Fatalf("窗口 %d 宽：进度条句柄没有绑上（Bounds 为空）—— 热力只能退回整条栏宽", w)
 		}

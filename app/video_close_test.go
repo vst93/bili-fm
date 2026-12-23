@@ -313,7 +313,7 @@ func videoExitProbe(t *testing.T, st video.State, enginePlaying bool) (*controll
 	ch.OnClose = func() { calls.close.Add(1); c.applyVideoClose(st) }
 	ch.OnMinimize = func() { calls.min.Add(1) }
 	ch.OnQuit = func() { calls.quit.Add(1) }
-	tt := ui.NewTester(func(ctx *ui.Context) { ch.View(ctx) }, 640, 360)
+	tt := ui.NewTester(func() { ch.View() }, 640, 360)
 	tt.Frame()
 	return c, eng, ch, tt, calls
 }

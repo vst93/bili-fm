@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	ui "github.com/egoist/mygo/ui"
 )
 
@@ -25,7 +26,7 @@ func miniTitleProbe(t *testing.T, title string) *ui.Tester {
 	a.Mini = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: title, Up: "UP"}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+	tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 	tst.Frame()
 	return tst
 }
@@ -129,7 +130,7 @@ func TestMiniCoverShineStopsAt42(t *testing.T) {
 	if math.Abs(float64(g.End-0.42)) > 1e-6 {
 		t.Errorf("高光渐变 End = %v，want 0.42（原版 transparent 42%%）", g.End)
 	}
-	if g.From != ui.Hex("#ffffff").Alpha(0.28) {
+	if g.From != s.Hex("#ffffff").Alpha(0.28) {
 		t.Errorf("高光起色 = %v，want 白 .28", g.From)
 	}
 
@@ -142,7 +143,7 @@ func TestMiniCoverShineStopsAt42(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP", Cover: "cover"}
 		a.Images = &miniCoverCache{bmp: black}
-		tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tt := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tt.Frame()
 		img := tt.Image()
 		// 3×3 平均，抗单像素噪点。
@@ -163,7 +164,7 @@ func TestMiniCoverShineStopsAt42(t *testing.T) {
 	// 反证：把 End 换回缺省的 1，同一点应重新变亮。
 	old := miniCoverShine
 	miniCoverShine = func() ui.LinearGradient {
-		return ui.LinearGradient{From: ui.Hex("#ffffff").Alpha(0.28), To: ui.Transparent, Angle: 135}
+		return ui.LinearGradient{From: s.Hex("#ffffff").Alpha(0.28), To: s.Transparent, Angle: 135}
 	}
 	defer func() { miniCoverShine = old }()
 	if back := sample(); back <= got+6 {
@@ -180,7 +181,7 @@ func TestMiniStatusDotColors(t *testing.T) {
 	if dot != lt.Blue {
 		t.Errorf("非播放列表点色 = %v，want --studio-blue %v", dot, lt.Blue)
 	}
-	if ring != ui.Hex("#0ea5e9") {
+	if ring != s.Hex("#0ea5e9") {
 		t.Errorf("非播放列表光晕 = %v，want sky-500 #0ea5e9（≠ 点色）", ring)
 	}
 	if ring == dot {

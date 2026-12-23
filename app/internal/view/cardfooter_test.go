@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,10 +19,10 @@ import (
 // 带标题前胶囊（feed 的「充电专属」）时胶囊也不再单独把标题行顶高 6px。
 
 func TestCardFooterBG(t *testing.T) {
-	if got := cardFooterBG(false); got != ui.Hex("#ffffff").Alpha(0.22) {
+	if got := cardFooterBG(false); got != s.Hex("#ffffff").Alpha(0.22) {
 		t.Errorf("常态页脚洗色 = %v，应为白 .22", got)
 	}
-	if got := cardFooterBG(true); got != ui.Hex("#ffffff").Alpha(0.36) {
+	if got := cardFooterBG(true); got != s.Hex("#ffffff").Alpha(0.36) {
 		t.Errorf("悬停页脚洗色 = %v，应为白 .36（.22 + --hover-strength 1×.14）", got)
 	}
 }
@@ -37,10 +38,11 @@ func TestCardFooterWashPixel(t *testing.T) {
 		Title:  "标题",
 		Fields: [cardFieldsMax]cardField{{Kind: fieldAuthor, Text: "UP主"}}, NFields: 1,
 	}
-	tst := ui.NewTester(func(c *ui.Context) {
-		c.Root().Background(ui.RGB(90, 90, 90))
-		ui.Box(c).Absolute().Left(20).Top(20).Size(220, 170).Children(func() {
-			a.renderCard(c, spec)
+	tst := perFrameTester(func() {
+		c := ui.Current()
+		c.Root().Style(s.Background(s.RGB(90, 90, 90)))
+		ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(20), s.Width(220), s.Height(170)).Children(func() {
+			a.renderCard(spec)
 		})
 	}, 300, 260)
 	tst.Frame()
@@ -61,7 +63,7 @@ func TestCardFooterLineBox(t *testing.T) {
 	a := NewApp(func() {})
 	a.ListFor("feed").Cards = []Card{{Bvid: "BV1", Title: "标题标题", Up: "UP主名字"}}
 	a.Drawer = "feed"
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	title, ok := tt.Find("标题标题")
 	if !ok {
@@ -90,7 +92,7 @@ func TestCardTitleBadgeLineBox(t *testing.T) {
 	a := NewApp(func() {})
 	a.ListFor("feed").Cards = []Card{{Bvid: "BV1", Title: "充电视频", Badge: "充电专属", Up: "UP主"}}
 	a.Drawer = "feed"
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	badge, ok := tt.Find("充电专属")
 	if !ok {
@@ -126,7 +128,7 @@ func TestCardTitleBadgeTextCentered(t *testing.T) {
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.ListFor("feed").Cards = []Card{{Bvid: "BV1", Title: "标题", Badge: badge, Up: "UP主"}}
 		a.Drawer = "feed"
-		tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+		tt := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 		b, ok := tt.Find(badge)
 		if !ok {
 			t.Fatalf("%s：找不到标题前胶囊", badge)

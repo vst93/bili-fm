@@ -70,7 +70,7 @@ func (c *controller) showVideoFallbackPrompt(p *video.FallbackPrompt) {
 			{Label: "取消", OnClick: c.cancelVideoFallback},
 		},
 	}
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // cancelVideoFallback 是「取消」：不播（回主窗），什么都不改。
@@ -86,7 +86,7 @@ func (c *controller) cancelVideoFallback() {
 	c.app.VideoBusy = view.PlayerIdle
 	c.app.Waiting = false
 	c.app.Playing = c.audioPlaying()
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 }
 
 // switchVideoToWebView 是「切换到 WebView 播放」：把开关落盘成 webview，并用
@@ -107,7 +107,7 @@ func (c *controller) switchVideoToWebView() {
 	c.app.Playing = c.audioPlaying()
 	c.app.Waiting = false
 	c.app.VideoBusy = view.PlayerIdle
-	c.app.Win.Update(func() {})
+	c.app.Update(func() {})
 	t := c.app.Current()
 	go func() {
 		if err := c.vid.SwitchToWebView(); err != nil {
@@ -140,5 +140,6 @@ func (c *controller) setNativeVideo(on bool) {
 	if c.kv != nil {
 		_ = c.kv.SetString(prefNativeVideo, strconv.FormatBool(on))
 	}
-	c.app.Win.Update(func() {})
+	c.syncMenuToggles()
+	c.app.Update(func() {})
 }

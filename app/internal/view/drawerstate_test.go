@@ -16,8 +16,8 @@ func seedDrawerList(a *App, key string, cards int) *List {
 	}
 	l.Page = 3
 	l.HasMore = true
-	l.GridScroll.Y = 240
-	l.Scroll.Y = 180
+	l.GridScroll.ScrollTo(0, 240)
+	l.Scroll.ScrollTo(0, 180)
 	return l
 }
 
@@ -49,10 +49,10 @@ func TestOpenSectionAToBToARestoresTheList(t *testing.T) {
 	if got := a.ListFor("feed").Page; got != 3 {
 		t.Fatalf("A 的页码 = %d，应保留 3", got)
 	}
-	if got := a.ListFor("feed").GridScroll.Y; got != 240 {
+	if got := a.ListFor("feed").GridScroll.Y(); got != 240 {
 		t.Fatalf("A 的网格滚动 = %v，应保留 240", got)
 	}
-	if got := a.ListFor("feed").Scroll.Y; got != 180 {
+	if got := a.ListFor("feed").Scroll.Y(); got != 180 {
 		t.Fatalf("A 的滚动 = %v，应保留 180", got)
 	}
 }
@@ -73,8 +73,8 @@ func TestOpenSectionCloseReopenKeepsState(t *testing.T) {
 		t.Fatalf("关掉再打开不应重拉，reloads=%d", reloads)
 	}
 	l := a.ListFor("history")
-	if len(l.Cards) != 2 || l.Page != 3 || l.GridScroll.Y != 240 {
-		t.Fatalf("关掉再打开状态丢了：cards=%d page=%d scroll=%v", len(l.Cards), l.Page, l.GridScroll.Y)
+	if len(l.Cards) != 2 || l.Page != 3 || l.GridScroll.Y() != 240 {
+		t.Fatalf("关掉再打开状态丢了：cards=%d page=%d scroll=%v", len(l.Cards), l.Page, l.GridScroll.Y())
 	}
 }
 
@@ -192,14 +192,14 @@ func TestListFirstPageInvalidatesOldRequests(t *testing.T) {
 	l.Page = 4
 	l.HasMore = true
 	l.Dropped = true
-	l.GridScroll.Y = 300
+	l.GridScroll.ScrollTo(0, 300)
 
 	// 手动刷新：清内容、回顶部、代号递增。
 	newGen := l.BeginFirstPage(ctx)
 	if newGen == oldGen {
 		t.Fatal("手动刷新没有递增请求代号，旧响应可能落地")
 	}
-	if l.Cards != nil || l.Page != 0 || l.HasMore || l.Dropped || l.GridScroll.Y != 0 {
+	if l.Cards != nil || l.Page != 0 || l.HasMore || l.Dropped || l.GridScroll.Y() != 0 {
 		t.Fatalf("首页重载没有复位：%+v", l)
 	}
 	if l.Initialized || !l.Loading {

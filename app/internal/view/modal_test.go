@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,10 +37,10 @@ func TestDialogTypeStyle(t *testing.T) {
 			t.Errorf("dialogTypeStyleFor(%q) 图标 = %p / spinner %v，应为 %p / %v",
 				tc.typ, got.Icon, got.Spinner, tc.icon, tc.spinner)
 		}
-		if got.Ink != ui.Hex(tc.ink) {
-			t.Errorf("dialogTypeStyleFor(%q) 图标色 = %v，应为 %v", tc.typ, got.Ink, ui.Hex(tc.ink))
+		if got.Ink != style.Hex(tc.ink) {
+			t.Errorf("dialogTypeStyleFor(%q) 图标色 = %v，应为 %v", tc.typ, got.Ink, style.Hex(tc.ink))
 		}
-		if want := ui.Hex(tc.ink).Alpha(tc.tint); got.Tint != want {
+		if want := style.Hex(tc.ink).Alpha(tc.tint); got.Tint != want {
 			t.Errorf("dialogTypeStyleFor(%q) 强调色 = %v，应为 %v", tc.typ, got.Tint, want)
 		}
 	}
@@ -60,7 +61,7 @@ func TestDialogSheenStops(t *testing.T) {
 		if s.At != w.at {
 			t.Errorf("第 %d 个停靠点位置 = %v，应为 %v", i, s.At, w.at)
 		}
-		if s.C != ui.Hex("#ffffff").Alpha(w.alpha) {
+		if s.C != style.Hex("#ffffff").Alpha(w.alpha) {
 			t.Errorf("第 %d 个停靠点颜色 = %v，应为白 .%v", i, s.C, w.alpha)
 		}
 	}
@@ -70,24 +71,24 @@ func TestDialogSheenStops(t *testing.T) {
 // .liquid-dialog-btn-primary）。
 func TestDialogButtonStyles(t *testing.T) {
 	normal := dialogSecondaryStyleFor(false)
-	if normal.Fill != ui.Hex("#ffffff").Alpha(0.45) ||
-		normal.Border != ui.Hex("#ffffff").Alpha(0.50) ||
-		normal.Ink != ui.Hex("#475569") || normal.Shadow.A != 0 {
+	if normal.Fill != style.Hex("#ffffff").Alpha(0.45) ||
+		normal.Border != style.Hex("#ffffff").Alpha(0.50) ||
+		normal.Ink != style.Hex("#475569") || normal.Shadow.A != 0 {
 		t.Errorf("普通键常态 = %+v，应为白 .45 / 边 .50 / #475569 / 无投影", normal)
 	}
 	hover := dialogSecondaryStyleFor(true)
-	if hover.Fill != ui.Hex("#ffffff").Alpha(0.65) ||
-		hover.Border != ui.Hex("#ffffff").Alpha(0.85) ||
-		hover.Ink != ui.Hex("#1e293b") ||
-		hover.Shadow != ui.Hex("#0f172a").Alpha(0.08) {
+	if hover.Fill != style.Hex("#ffffff").Alpha(0.65) ||
+		hover.Border != style.Hex("#ffffff").Alpha(0.85) ||
+		hover.Ink != style.Hex("#1e293b") ||
+		hover.Shadow != style.Hex("#0f172a").Alpha(0.08) {
 		t.Errorf("普通键悬停 = %+v，应为白 .65 / 边 .85 / #1e293b / slate .08", hover)
 	}
 	from, to := dialogPrimaryStops(false)
-	if from != ui.Hex("#0ea5e9").Alpha(0.88) || to != ui.Hex("#38bdf8").Alpha(0.82) {
+	if from != style.Hex("#0ea5e9").Alpha(0.88) || to != style.Hex("#38bdf8").Alpha(0.82) {
 		t.Errorf("主键常态渐变 = %v → %v，应为 #0ea5e9 .88 → #38bdf8 .82", from, to)
 	}
 	from, to = dialogPrimaryStops(true)
-	if from != ui.Hex("#0ea5e9").Alpha(0.95) || to != ui.Hex("#38bdf8").Alpha(0.90) {
+	if from != style.Hex("#0ea5e9").Alpha(0.95) || to != style.Hex("#38bdf8").Alpha(0.90) {
 		t.Errorf("主键悬停渐变 = %v → %v，应为 #0ea5e9 .95 → #38bdf8 .90", from, to)
 	}
 }
@@ -105,7 +106,7 @@ func modalProbe(t *testing.T, m *Modal) *ui.Tester {
 		a.Modal = m
 		a.modalOpenedAt = time.Now().Add(-time.Second)
 	}
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	return tst
 }
@@ -388,11 +389,11 @@ func TestDialogLinkPaint(t *testing.T) {
 	cases := []struct {
 		name    string
 		hovered bool
-		ink     ui.Color
-		edge    ui.Color
+		ink     style.Color
+		edge    style.Color
 	}{
-		{"常态", false, ui.Hex("#0284c7"), ui.Hex("#0284c7").Alpha(0.30)},
-		{"悬停", true, ui.Hex("#0ea5e9"), ui.Hex("#0ea5e9").Alpha(0.60)},
+		{"常态", false, style.Hex("#0284c7"), style.Hex("#0284c7").Alpha(0.30)},
+		{"悬停", true, style.Hex("#0ea5e9"), style.Hex("#0ea5e9").Alpha(0.60)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -446,7 +447,7 @@ func TestDialogLinkHoverInk(t *testing.T) {
 		}
 		if hover {
 			// 悬停到链接中心：先移动指针，再重画一帧让 Hovered() 生效。
-			tst.Move(r.X+r.W/2, r.Y+r.H/2)
+			tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tst.Frame()
 		}
 		img := tst.Image()
@@ -541,7 +542,7 @@ func TestModalButtonOnClick(t *testing.T) {
 		},
 	}
 	a.modalOpenedAt = time.Now().Add(-time.Second)
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 
 	if err := tst.Click("立即更新"); err != nil {
@@ -583,11 +584,11 @@ func TestDialogSheenMatchesCSS(t *testing.T) {
 // 采样」的最大逐通道差。
 func dialogSheenWorstDiff(t *testing.T, w, h int) int {
 	t.Helper()
-	tst := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(float32(w), float32(h)).Background(ui.Hex("#606060")).Children(func() {
-			dialogSheen(c)
+	tst := perFrameTester(func() {
+		ui.Box().Style(style.Width(float32(w)), style.Height(float32(h)), style.Background(style.Hex("#606060"))).Children(func() {
+			dialogSheen()
 		})
-	}, w+40, h+40)
+	}, float32(w+40), float32(h+40))
 	tst.Frame()
 	img := tst.Image()
 	worst := 0
@@ -609,12 +610,13 @@ func dialogSheenWorstDiff(t *testing.T, w, h int) int {
 func TestDialogSheenCounterProof(t *testing.T) {
 	saved := dialogSheenFn
 	defer func() { dialogSheenFn = saved }()
-	dialogSheenFn = func(c *ui.Context) {
-		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Radius(18).Clip().PassThrough().Children(func() {
+	dialogSheenFn = func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Radius(18), style.Overflow(style.Clip)).PassThrough(true).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, b := range gradBands(dialogSheenStops, 4) {
-				ui.Box(c).FillWidth().Grow(1).PassThrough().
-					LinearGradient(ui.LinearGradient{From: b[0], To: b[1], Angle: 135})
+				// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{From: b[0], To: b[1], Angle: 135}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, ui.GradientFill(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Width(style.Fill), style.Grow(1), ui.GradientFill(ui.LinearGradient{From: b[0], To: b[1], Angle: 135})).PassThrough(true)
+
 			}
 		})
 	}

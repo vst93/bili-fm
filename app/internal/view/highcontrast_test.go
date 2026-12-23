@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,16 +41,16 @@ func TestThemeHighContrastTokens(t *testing.T) {
 		if !hc.HighContrast {
 			t.Fatalf("%d 点高对比后 HighContrast 应为真", hour)
 		}
-		if got := hc.PlayerTime; got != ui.Hex("#334155") {
+		if got := hc.PlayerTime; got != s.Hex("#334155") {
 			t.Errorf("%d 点高对比 --player-time-color = %v，应为 #334155", hour, got)
 		}
-		if got := hc.PlayerBorder; got != ui.Hex("#334155").Alpha(0.52) {
+		if got := hc.PlayerBorder; got != s.Hex("#334155").Alpha(0.52) {
 			t.Errorf("%d 点高对比 --player-border = %v，应为 slate .52", hour, got)
 		}
-		if got := hc.PlayerTrackBorder; got != ui.Hex("#334155").Alpha(0.58) {
+		if got := hc.PlayerTrackBorder; got != s.Hex("#334155").Alpha(0.58) {
 			t.Errorf("%d 点高对比 --player-track-border = %v，应为 slate .58", hour, got)
 		}
-		if got := hc.PlayerTrackRest; got != ui.Hex("#334155").Alpha(0.30) {
+		if got := hc.PlayerTrackRest; got != s.Hex("#334155").Alpha(0.30) {
 			t.Errorf("%d 点高对比 --player-track-rest = %v，应为 slate .3", hour, got)
 		}
 		// HC 只覆写播放栏那四个令牌：其余令牌（含 Dark 标志）原样保留。
@@ -142,10 +143,10 @@ func TestHighContrastPlayButton(t *testing.T) {
 		t.Errorf("高对比播放键常态墨 = %v，应为 #1e293b", got)
 	}
 	// 播放中悬停：(1,4,0) 高过 HC，走浅色悬停值。
-	if got := playerPlayBorder(hc, true, true); got != ui.Hex("#0284c7").Alpha(0.40) {
+	if got := playerPlayBorder(hc, true, true); got != s.Hex("#0284c7").Alpha(0.40) {
 		t.Errorf("高对比播放键悬停边 = %v，应为蓝 .40", got)
 	}
-	if got := playerPlayInk(hc, true, true); got != ui.Hex("#0369a1") {
+	if got := playerPlayInk(hc, true, true); got != s.Hex("#0369a1") {
 		t.Errorf("高对比播放键悬停墨 = %v，应为 #0369a1", got)
 	}
 }
@@ -172,13 +173,13 @@ func TestHighContrastWiredFromPreferences(t *testing.T) {
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
 	a.Dur, a.Pos, a.SeekValue, a.Volume = 200, 100, 100, 0.5
 
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.SetPreferences(ui.Preferences{HighContrast: true, TextScale: 1})
 
 	if !a.Theme.HighContrast {
 		t.Fatal("高对比偏好没流进 Theme.HighContrast")
 	}
-	if got := a.Theme.PlayerTime; got != ui.Hex("#334155") {
+	if got := a.Theme.PlayerTime; got != s.Hex("#334155") {
 		t.Errorf("高对比渲染后 Theme.PlayerTime = %v，应为 #334155", got)
 	}
 
@@ -187,7 +188,7 @@ func TestHighContrastWiredFromPreferences(t *testing.T) {
 	if a.Theme.HighContrast {
 		t.Fatal("关掉高对比后 Theme.HighContrast 仍为真")
 	}
-	if got := a.Theme.PlayerTime; got != ui.Hex("#64748b") {
+	if got := a.Theme.PlayerTime; got != s.Hex("#64748b") {
 		t.Errorf("关掉高对比后 Theme.PlayerTime = %v，应为浅色兜底 #64748b", got)
 	}
 }

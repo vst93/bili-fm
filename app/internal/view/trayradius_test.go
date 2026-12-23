@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // 窗口控制按钮组（最小化 / 关闭）的**跨窗口一致性**：主窗与迷你窗必须是同一套
@@ -86,7 +86,7 @@ func TestWindowControlTrayShared(t *testing.T) {
 // 下沿那几个像素若被圆角裁掉，露出的就是底色（不是红），据此判定角是否圆。
 func TestTrayBottomCornersRounded(t *testing.T) {
 	oldBg, oldRadius := tbTrayBg, trayRadius
-	tbTrayBg = ui.Hex("#ff0000")
+	tbTrayBg = style.Hex("#ff0000")
 	trayRadius = func() float32 { return 8 }
 	t.Cleanup(func() { tbTrayBg, trayRadius = oldBg, oldRadius })
 
@@ -98,7 +98,9 @@ func TestTrayBottomCornersRounded(t *testing.T) {
 	// 后者应是托盘底色（红）。
 	corner := img.RGBAAt(int(minRect.X)-tbWinCtrlPadX, int(minRect.Y+minRect.H)+tbWinCtrlPadY-1)
 	inside := img.RGBAAt(int(minRect.X)-tbWinCtrlPadX, int(minRect.Y+minRect.H)-2)
-	redness := func(c interface{ RGBA() (uint32, uint32, uint32, uint32) }) float64 {
+	redness := func(c interface {
+		RGBA() (uint32, uint32, uint32, uint32)
+	}) float64 {
 		r, g, b, _ := c.RGBA()
 		return float64(r>>8) - (float64(g>>8)+float64(b>>8))/2
 	}

@@ -21,11 +21,12 @@ import "github.com/egoist/mygo/ui"
 //	音量 ↑ ↓   连续步进（按住就一直加/减，与原生 range 控件一致）
 //	← →        只吃首次按下（按住不会一路跳完整个队列）
 //	空格       只吃首次按下（自动重复会把暂停/播放来回切）
-func (a *App) shortcuts(c *ui.Context, root ui.Element) {
+func (a *App) shortcuts(root ui.Element) {
 	// 空格是**开关**：自动重复会把播放/暂停来回切（按住一秒能切十来次），
 	// 所以只吃首次按下（mygo 0.8.0 的 ShortcutRepeated，等价 web 的
 	// KeyboardEvent.repeat）。
-	bindSpace(c, root, func() {
+	c := ui.Current()
+	bindSpace(root, func() {
 		if c.ShortcutRepeated() {
 			return
 		}
@@ -33,7 +34,8 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 			a.Act.TogglePlay()
 		}
 	})
-	c.OnShortcut(0, ui.KeyLeft, func() {
+	// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
+	ui.Shortcut(0, ui.KeyLeft, func() {
 		// 原版视频模式（isPlayVideo）分支里对 ← → ↑ ↓ 直接 return（「播放视频时
 		// 屏蔽快捷键」）：弹窗自己带进度/音量控件，主窗再切集/调音量会互相打架。
 		if a.VideoOpen {
@@ -47,7 +49,7 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 			a.Act.Prev()
 		}
 	})
-	c.OnShortcut(0, ui.KeyRight, func() {
+	ui.Shortcut(0, ui.KeyRight, func() {
 		if a.VideoOpen {
 			return
 		}
@@ -60,13 +62,13 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 	})
 	// 音量是**步进**：按住 ↑ ↓ 连续加减，与原生 range 控件的手感一致
 	//（mygo 文档：an action that steps while the key is held takes every key）。
-	c.OnShortcut(0, ui.KeyUp, func() {
+	ui.Shortcut(0, ui.KeyUp, func() {
 		if a.VideoOpen {
 			return
 		}
 		a.nudgeVolume(0.05)
 	})
-	c.OnShortcut(0, ui.KeyDown, func() {
+	ui.Shortcut(0, ui.KeyDown, func() {
 		if a.VideoOpen {
 			return
 		}
@@ -75,17 +77,17 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 	// 原版 lib 里的窗口快捷键（titleBar.tsx 的 keydown）：
 	// Ctrl/Cmd+W 最小化、Ctrl/Cmd+Q 退出。「快捷键」对话框里一直写着这两条，
 	// 但原生版此前只有托盘 / 菜单入口 —— 对齐上。
-	c.OnShortcut(ui.Cmd, ui.KeyW, func() {
+	ui.Shortcut(ui.Cmd, ui.KeyW, func() {
 		if a.Act.Minimize != nil {
 			a.Act.Minimize()
 		}
 	})
-	c.OnShortcut(ui.Cmd, ui.KeyQ, func() {
+	ui.Shortcut(ui.Cmd, ui.KeyQ, func() {
 		if a.Act.Quit != nil {
 			a.Act.Quit()
 		}
 	})
-	c.OnShortcut(0, ui.KeyEscape, func() {
+	ui.Shortcut(0, ui.KeyEscape, func() {
 		// 原版视频弹窗打开时 Esc 关弹窗（其余快捷键屏蔽）。
 		if a.VideoOpen {
 			if a.Act.CloseVideo != nil {
@@ -134,8 +136,8 @@ func (a *App) shortcuts(c *ui.Context, root ui.Element) {
 //
 // 文本框不受影响：编辑器在按键路由之前就吃掉了可打印字符（input.go 的
 // editor.wants 分支直接 return），所以在搜索框里按空格仍然只是打一个空格。
-func bindSpace(c *ui.Context, root ui.Element, fn func()) {
-	c.OnShortcut(0, ui.KeySpace, fn)
+func bindSpace(root ui.Element, fn func()) {
+	ui.Shortcut(0, ui.KeySpace, fn)
 	root.OnShortcut(0, ui.KeySpace, fn)
 }
 

@@ -9,12 +9,12 @@ package main
 // 透明度 / 时间微调），设置存本地 KV，重启后继续生效。
 
 import (
+	"math"
 	"runtime"
 	"strconv"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/view"
 )
@@ -61,19 +61,19 @@ func (c *controller) toggleDesktopLyrics() {
 	}
 	if !a.LyricsEnabled {
 		c.disableDesktopLyrics()
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	t := currentExtrasTrack(a)
 	if t == nil || t.Cid == 0 {
 		// 允许先打开开关；真正有播放内容/字幕后再自动显示。
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	c.ensureExtras()
 	c.retrySubtitles()
 	c.openDesktopLyricsIfReady()
-	a.Win.Update(func() {})
+	a.Update(func() {})
 }
 
 // lyricsIgnoreMouse 报告桌面字幕窗此刻是否要把指针事件穿透给下面的窗口。
@@ -91,9 +91,10 @@ func lyricsIgnoreMouse(clickThrough, config bool) bool { return clickThrough && 
 const lyricsGearSlop float32 = 6
 
 // lyricsGearShapeRect 返回「穿透时仍然可交互」的矩形（**窗口坐标**，左上为原点）：
-// 右上角的设置键再向外放一圈 slop，并夹进窗口内。
+// 右上角并排的两颗键（设置键 + 紧挨它左侧的关闭键）整体再向外放一圈 slop，
+// 并夹进窗口内。名字沿用 lyricsGearShapeRect，但它覆盖整组字幕工具键。
 //
-// 它是设置键热区的唯一几何来源：穿透时的窗口输入区域
+// 它是工具键热区的唯一几何来源：穿透时的窗口输入区域
 // （lyricsInputRegionRects，三平台都走 mygo 的 SetInputRegion）与指针判定
 // （lyricsGearHot，回退路径用）都读它。这样「哪里能点」与「哪里不穿透」永远
 // 一致 —— 不许再各写一份常量。
@@ -101,9 +102,10 @@ func lyricsGearShapeRect(w, h float32) (x, y, rw, rh float32) {
 	if w <= 0 || h <= 0 {
 		return 0, 0, 0, 0
 	}
-	x = w - view.LyricsGearInset - view.LyricsGearSize - lyricsGearSlop
+	controlsW := 2*view.LyricsGearSize + view.LyricsCloseGap
+	x = w - view.LyricsGearInset - controlsW - lyricsGearSlop
 	y = view.LyricsGearInset - lyricsGearSlop
-	rw = view.LyricsGearSize + 2*lyricsGearSlop
+	rw = controlsW + 2*lyricsGearSlop
 	rh = view.LyricsGearSize + 2*lyricsGearSlop
 	// 夹进窗口：区域允许负坐标，但窗口外的部分没有意义，夹掉更清楚。
 	if x < 0 {
@@ -181,6 +183,10 @@ func (c *controller) applyLyricsClickThrough() {
 	if a == nil || c.lyricsWin == nil {
 		return
 	}
+	if c.lyricsDragging {
+		// 拖动中整窗都要收 motion，别把输入区域收窄回去。
+		return
+	}
 	click := lyricsIgnoreMouse(a.LyricsClickThrough, a.LyricsConfig)
 	// 回退路径要知道指针在不在设置键上（在就临时取消穿透，键才点得到）。
 	// 首选路径不需要这个判断 —— 输入区域本身已经保证键可点。
@@ -194,7 +200,7 @@ func (c *controller) applyLyricsClickThrough() {
 		// 穿透关掉 / 进了设置页：窗口重新收到真实鼠标事件，`over` 可信 ——
 		// 两个轮询来的状态必须立刻清掉，否则齿轮会一直挂着（`over` 只在
 		// 指针真的在里面时才为真，这两条残留会让它常显）。
-		a.LyricsHover, a.LyricsGearHot = false, false
+		a.SetLyricsHoverState(false, false)
 	}
 }
 
@@ -270,18 +276,52 @@ func (c *controller) lyricsGearHotNow() bool {
 // 为什么不给设置键挂 mygo 的 `DragWindow()`：那条路径要求元素**没有**其它交互
 // 标志（ui/input.go 的 `interactive&^flagDragWindow == 0`），而设置键是按钮。
 //
-// 能原生拖的平台（Linux 的 GTK begin_move_drag）交给合成器，之后不再自己摆
-// （否则会和系统拖动打架）；其余平台（Windows / macOS）逐帧 SetPosition。
+// 平台分三路：
+//   - Linux X11 与 Wayland 普通 toplevel（GNOME 等没有 layer-shell）：交给
+//     GDK4 的 gdk_toplevel_begin_move，由窗口管理器 / 合成器接管拖动——X11 上
+//     app 逐帧 SetPosition 要过异步 ConfigureRequest，看起来滞后、不跟手。
+//   - Wayland layer surface（Sway/Hyprland/KDE/COSMIC 等有 gtk4-layer-shell）：
+//     合成器不允许移动 layer surface，gdk_toplevel_begin_move 是空操作；
+//     由 app 按指针在窗口里的坐标 + 当前窗口位置改 layer margin 摆位。
+//   - Windows / macOS：屏幕指针坐标可用，窗口位置由客户端说了算，按
+//     「指针屏幕坐标 − 按下时窗口左上角」逐帧 SetPosition（严格跟手）。
 func (c *controller) beginLyricsDrag() {
 	if c.lyricsWin == nil || c.lyricsDragging {
 		return
 	}
-	// 先试原生拖动：交给合成器之后指针与窗口的关系由它维护。
-	if lyricsBeginWindowDrag(c.lyricsWin) {
+	// Wayland layer surface 不试原生拖动：合成器不允许移动 layer surface，
+	// gdk_toplevel_begin_move 是空操作（还会抢走隐式 grab 之类的状态）。
+	// 记下按下点的窗口内坐标与事件序号，之后每次指针事件按「当前窗口位置 +
+	//（这次窗口内坐标 − 按下点）」摆 layer；窗口跟着指针挪后，窗口内坐标会
+	// 回到按下点，不会重复位移。原点必须是**按下点**（不是越过阈值时的点），
+	// 否则起拖前那几像素的位移会丢，窗口一上来就落后一截。
+	if lyricsLayerSurface() {
 		c.lyricsDragging = true
+		c.lyricsDraggingOwn = true
+		c.lyricsDragLayer = true
+		c.lyricsDragPX, c.lyricsDragPY = c.app.LyricsDragClickX, c.app.LyricsDragClickY
+		c.lyricsDragSeq = c.app.LyricsDragPointerSeq
+		c.lyricsDragSuspended = true
+		c.setLyricsDragInput(true)
 		return
 	}
-	// 兜底：记下指针在窗口里的位置，后续每帧让窗口跟着指针。
+	// 非 layer surface：先试原生拖动（GDK gdk_toplevel_begin_move），交给
+	// 窗口管理器 / 合成器之后指针与窗口的关系由它维护。拖动期间同样把输入
+	// 区域临时放回整窗：万一原生拖动没被接受、之后仍收到 PointerMove，
+	// 可以当场切回 app 自己摆窗口（X11）。
+	if lyricsBeginWindowDrag(c.lyricsWin, c.app.LyricsDragClickX, c.app.LyricsDragClickY) {
+		c.lyricsDragging = true
+		c.lyricsDraggingOwn = true
+		c.lyricsNativeDrag = true
+		c.lyricsDragLastMove = time.Now()
+		// 合成器拖动期间 OnMove 会连续触发；先压住逐帧落盘，松手时
+		// endLyricsDrag 统一存一次（每帧写 KV 会让拖动发涩/抽搐）。
+		c.lyricsDragSuspended = true
+		c.setLyricsDragInput(true)
+		return
+	}
+	// 其余平台 / X11：记下屏幕指针相对窗口左上角的偏移，后续每帧让窗口
+	// 跟着屏幕指针走。
 	//
 	// 基准位置优先 `Position()`；Wayland 上普通顶层窗口常常恒返回 (0,0)
 	// （见 saveLyricsPos 的同一条注释），那时才退回 KV 里记的坐标 —— 拿 (0,0)
@@ -301,12 +341,66 @@ func (c *controller) beginLyricsDrag() {
 	// 都改位置，OnMove 会把中间坐标写进 KV（Wayland 上 Position() 还恒为
 	// (0,0)，那就直接把有效坐标覆盖成 0）。松手时 endLyricsDrag 统一存一次。
 	c.lyricsDragSuspended = true
+	c.setLyricsDragInput(true)
+}
+
+// setLyricsDragInput 在拖动期间临时放开输入区域（整窗可收 motion），结束后
+// 交回 syncLyricsClickThrough 重新收敛到设置键那一块。不放开的话，穿透模式
+// 下指针一旦离开齿轮热区（窗口还没跟上时必然发生）就再也收不到 motion，
+// 窗口停在原地，用户看到的就是「不跟手」。
+func (c *controller) setLyricsDragInput(dragging bool) {
+	if c.lyricsWin == nil {
+		return
+	}
+	if dragging {
+		lyricsDragInputApply(c.lyricsWin, true)
+		c.lyricsIgnoring = false
+		c.lyricsRegionOn = false
+		return
+	}
+	c.syncLyricsClickThrough()
 }
 
 // moveLyricsDrag 是拖动中的每帧：把窗口摆到「指针位置 − 按下时的偏移」。
 // 只在 app 自己拖（lyricsDraggingOwn）时生效 —— 交给合成器的那种不用管。
 func (c *controller) moveLyricsDrag() {
 	if c.lyricsWin == nil || !c.lyricsDraggingOwn {
+		return
+	}
+	if c.lyricsNativeDrag {
+		// 交给原生拖动后仍然收到 PointerMove：窗口管理器没有接受拖动
+		// （没有 grab 指针）。X11 与 layer surface 上切回 app 自己摆窗口。
+		if !lyricsOwnDragFallback() {
+			return
+		}
+		c.lyricsNativeDrag = false
+		cursor := mygo.Screen.CursorScreenPoint()
+		x, y := c.lyricsWin.Position()
+		if x == 0 && y == 0 {
+			if kx, ky, ok := c.savedLyricsPos(c.lyricsDisplayHeight()); ok {
+				x, y = kx, ky
+			}
+		}
+		c.lyricsDragDX = cursor.X - x
+		c.lyricsDragDY = cursor.Y - y
+		c.lyricsDraggingOwn = true
+		c.lyricsDragLayer = false
+		c.setLyricsDragInput(true)
+	}
+	if c.lyricsDragLayer {
+		// 没有新的指针事件就不动：窗口已经摆到上一次指针位置了，拿旧坐标
+		// 再算一次会把同一段位移重复叠上去（越拖越飞）。
+		if seq := c.app.LyricsDragPointerSeq; seq == c.lyricsDragSeq {
+			return
+		} else {
+			c.lyricsDragSeq = seq
+		}
+		b := c.lyricsWin.Bounds()
+		dx := int(math.Round(float64(c.app.LyricsDragWindowX - c.lyricsDragPX)))
+		dy := int(math.Round(float64(c.app.LyricsDragWindowY - c.lyricsDragPY)))
+		if dx != 0 || dy != 0 {
+			c.lyricsWin.SetPosition(b.X+dx, b.Y+dy)
+		}
 		return
 	}
 	cursor := mygo.Screen.CursorScreenPoint()
@@ -318,10 +412,11 @@ func (c *controller) endLyricsDrag() {
 	if !c.lyricsDragging {
 		return
 	}
-	c.lyricsDragging, c.lyricsDraggingOwn = false, false
+	c.lyricsDragging, c.lyricsDraggingOwn, c.lyricsDragLayer, c.lyricsNativeDrag = false, false, false, false
 	c.lyricsDragSuspended = false
-	// 拖动结束：把落点写回 KV，下次打开/重启还在用户放的地方。
+	// 拖动结束：先恢复穿透输入区域，再把落点写回 KV（下次打开/重启还在用户放的地方）。
 	if c.lyricsWin != nil {
+		c.setLyricsDragInput(false)
 		c.saveLyricsPos(c.lyricsWin)
 	}
 }
@@ -365,7 +460,13 @@ func (c *controller) startLyricsClickThroughPoll() {
 func (c *controller) lyricsPollTick() {
 	mygo.RunOnMain(func() {
 		a := c.app
-		if a == nil || c.lyricsWin == nil || !a.LyricsOn {
+		if a == nil || c.lyricsWin == nil || !a.LyricsOn || c.lyricsDragging {
+			return
+		}
+		// 原生拖动（Wayland 普通 toplevel）由合成器 grab 指针，松手事件
+		// 不一定回到本窗口：窗口不再移动一段时间就收尾（恢复输入区域并落盘）。
+		if c.lyricsNativeDrag && time.Since(c.lyricsDragLastMove) > 400*time.Millisecond {
+			c.endLyricsDrag()
 			return
 		}
 		// 设置键显隐：穿透窗读不到 over，只能用屏幕坐标。
@@ -382,8 +483,9 @@ func (c *controller) lyricsPollTick() {
 			hover = c.lyricsHoverNow()
 			hot = c.lyricsGearHotNow()
 		}
-		if hover != a.LyricsHover || hot != a.LyricsGearHot {
-			a.LyricsHover, a.LyricsGearHot = hover, hot
+		// 同时推进字幕窗里的响应式信号：穿透模式下窗口收不到指针事件，
+		// 每帧构建体停在空闲，设置键显隐不能等下一次输入事件重建。
+		if a.SetLyricsHoverState(hover, hot) {
 			c.lyricsWin.Update(func() {})
 		}
 		// 回退路径：整窗穿透 + 「指针在设置键上就临时不穿透」。首选路径的
@@ -420,7 +522,7 @@ func (c *controller) toggleLyricsClickThrough() {
 	c.syncLyricsClickThrough()
 	c.syncMenuToggles()
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 }
 
@@ -530,12 +632,12 @@ func (c *controller) openDesktopLyricsIfReady() {
 		// 叠在一起就是「每次开关位置被重置」。位置/尺寸统一由本文件的
 		// KV + SetBounds 管理。
 		Hidden:  true,
-		Content: ui.View(a.LyricsShell),
+		Content: view.PerFrameViewFor(a, a.LyricsShell),
 	}
 	win := mygo.NewWindow(opts)
 	if win == nil {
 		a.LyricsOn = false
-		a.Win.Update(func() {})
+		a.Update(func() {})
 		return
 	}
 	c.lyricsWin = win
@@ -556,6 +658,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		// 逐帧拖动期间不写 KV：每一帧都会触发 OnMove，中间坐标（以及 Wayland
 		// 上恒返回的 0,0）会把有效位置覆盖掉。松手时 endLyricsDrag 存最终落点。
 		if c.lyricsDragSuspended {
+			c.lyricsDragLastMove = time.Now()
 			return
 		}
 		if c.lyricsWin == win && win.IsVisible() {
@@ -598,8 +701,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 		c.lyricsIgnoring = false
 		c.lyricsRegionOn = false
 		c.lyricsRegionW, c.lyricsRegionH = 0, 0
-		a.LyricsGearHot = false
-		a.LyricsHover = false
+		a.SetLyricsHoverState(false, false)
 		c.stopLyricsClickThroughPoll()
 		a.LyricsOn = false
 		a.LyricsConfig = false
@@ -610,7 +712,7 @@ func (c *controller) openDesktopLyricsIfReady() {
 			c.syncMenuToggles()
 		}
 		c.lyricsAutoHide = false
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	})
 	c.syncLyricsAt(a.Pos)
 }
@@ -858,9 +960,9 @@ func (c *controller) disableDesktopLyrics() {
 	a.LyricsOn = false
 	a.LyricsConfig = false
 	a.LyricsConfigAbove = false
-	a.LyricCurrent, a.LyricNext = "", ""
+	a.SetLyricsLines("", "")
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 	trimMemory()
 }
@@ -880,7 +982,7 @@ func (c *controller) hideDesktopLyrics() {
 	a.LyricsOn = false
 	a.LyricsConfig = false
 	a.LyricsConfigAbove = false
-	a.LyricCurrent, a.LyricNext = "", ""
+	a.SetLyricsLines("", "")
 	if c.lyricsWin != nil {
 		// 不销毁窗口：Linux Wayland 的 toplevel 位置由合成器管理，重建会
 		// 回到默认位置。隐藏后下一次有字幕再 ShowInactive 即可保留位置。
@@ -888,7 +990,7 @@ func (c *controller) hideDesktopLyrics() {
 		c.lyricsWin.Hide()
 	}
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 	trimMemory()
 }
@@ -994,7 +1096,7 @@ func (c *controller) resetLyricsConfig() {
 	a.LyricsOffsetRemember = view.DefaultLyricsRememberOffset
 	c.updateLyricsConfig()
 	if a.Win != nil {
-		a.Win.Update(func() {})
+		a.Update(func() {})
 	}
 }
 
@@ -1096,7 +1198,7 @@ func (c *controller) syncLyricsAt(pos float64) {
 	if cur == a.LyricCurrent && next == a.LyricNext {
 		return
 	}
-	a.LyricCurrent, a.LyricNext = cur, next
+	a.SetLyricsLines(cur, next)
 	c.lyricsWin.Update(func() {})
 }
 

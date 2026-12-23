@@ -3,6 +3,7 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -52,8 +53,8 @@ func TestPlayerBarTintWired(t *testing.T) {
 	defer func() { playerBarTint = orig }()
 
 	// 主窗：barTop = 音量键 Y − 12（栏 56 / 键 32 居中，差 12）。
-	main := func(tint ui.Color) float64 {
-		playerBarTint = func(Theme) ui.Color { return tint }
+	main := func(tint s.Color) float64 {
+		playerBarTint = func(Theme) s.Color { return tint }
 		_, tst := playerBarProbe(t, nil)
 		r, ok := tst.Find("音量")
 		if !ok {
@@ -61,18 +62,18 @@ func TestPlayerBarTintWired(t *testing.T) {
 		}
 		return barStripLuma(tst, int(r.Y)-12+4, 20, 980)
 	}
-	if clear, dark := main(ui.Transparent), main(ui.Hex("#000000")); dark >= clear {
+	if clear, dark := main(s.Transparent), main(s.Hex("#000000")); dark >= clear {
 		t.Errorf("主窗染色后播放栏应变暗：无色=%v 黑色=%v", clear, dark)
 	}
 
 	// mini：barTop = 音量键 Y − 8（栏 43 / 键 28 居中，差 8）。
-	mini := func(tint ui.Color) float64 {
-		playerBarTint = func(Theme) ui.Color { return tint }
+	mini := func(tint s.Color) float64 {
+		playerBarTint = func(Theme) s.Color { return tint }
 		a := NewApp(func() {})
 		a.Mini = true
 		a.Theme = ThemeFor(PeriodAt(12))
 		a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, miniWidth, miniHeight)
+		tst := ui.NewTester(func() { a.Shell() }, float32(miniWidth), float32(miniHeight))
 		tst.Frame()
 		r, ok := tst.Find("音量")
 		if !ok {
@@ -80,7 +81,7 @@ func TestPlayerBarTintWired(t *testing.T) {
 		}
 		return barStripLuma(tst, int(r.Y)-8+4, 20, miniWidth-20)
 	}
-	if clear, dark := mini(ui.Transparent), mini(ui.Hex("#000000")); dark >= clear {
+	if clear, dark := mini(s.Transparent), mini(s.Hex("#000000")); dark >= clear {
 		t.Errorf("mini 染色后播放栏应变暗：无色=%v 黑色=%v", clear, dark)
 	}
 }

@@ -2,9 +2,11 @@ package view
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,12 +56,12 @@ func TestDrawerFadeAnimTokens(t *testing.T) {
 // 「瞬时」返回色值：目标变化的那一帧曲线 t=0 ⇒ 返回**上一帧的颜色**；
 // 直接铺目标色会当帧跳到新值。
 func TestDrawerFadeColorTransitions(t *testing.T) {
-	colA, colB := ui.Hex("#ffffff").Alpha(0.32), ui.Hex("#0ea5e9").Alpha(0.22)
+	colA, colB := s.Hex("#ffffff").Alpha(0.32), s.Hex("#0ea5e9").Alpha(0.22)
 	cur := colA
-	var samples []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		samples = append(samples, drawerFadeColor(c, b, "probe", cur, drawerFadeAnim))
+	var samples []s.Color
+	tt := perFrameTester(func() {
+		b := ui.Box()
+		samples = append(samples, drawerFadeColor(b, "probe", cur, drawerFadeAnim))
 	}, 60, 60)
 	tt.Frame()
 	if len(samples) == 0 {
@@ -88,22 +90,22 @@ func TestDrawerFadeColorTransitions(t *testing.T) {
 // 断言钉的是原版的**基础** CSS 值（非平台覆写），所以强制按非 Linux 渲染：
 // Linux 有 body.platform-linux 那组覆写（见 platform.go / danmakuSepColors），
 // 底/边会换成不透明兜底，与基础值不同。
-func fadeProbe(t *testing.T, seed func(a *App)) map[string]ui.Color {
+func fadeProbe(t *testing.T, seed func(a *App)) map[string]s.Color {
 	t.Helper()
-	orig := drawerFadeColor
-	t.Cleanup(func() { drawerFadeColor = orig })
+	orig := drawerFadeColorLive
+	t.Cleanup(func() { drawerFadeColorLive = orig })
 	origGOOS := viewGOOS
 	viewGOOS = "darwin"
 	t.Cleanup(func() { viewGOOS = origGOOS })
-	got := map[string]ui.Color{}
-	drawerFadeColor = func(c *ui.Context, b ui.Element, key string, target ui.Color, a ui.Animation) ui.Color {
+	got := map[string]s.Color{}
+	drawerFadeColorLive = func(b ui.Element, key string, target s.Color, a ui.Animation) func() s.Color {
 		got[key] = target
-		return orig(c, b, key, target, a)
+		return orig(b, key, target, a)
 	}
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	seed(a)
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 720)
+	tst := ui.NewTester(func() { a.Shell() }, 900, 720)
 	tst.Frame()
 	return got
 }
@@ -111,6 +113,19 @@ func fadeProbe(t *testing.T, seed func(a *App)) map[string]ui.Color {
 // TestReplyRowTransitionWired 无头反证：评论行的底色 / 描边真的经过
 // drawerFadeColor（键 cm-row-bg / cm-row-border），且基态值与原版一致
 // （白 .32 底 + 白 .32 边）。删掉这两处调用（直接铺 paint）即变红。
+// fadeByKey 找键名（1.0 的行级动画键带行标识，形如 name:行），返回第一条。
+func fadeByKey(got map[string]s.Color, name string) (s.Color, bool) {
+	if v, ok := got[name]; ok {
+		return v, true
+	}
+	for k, v := range got {
+		if strings.HasPrefix(k, name+":") {
+			return v, true
+		}
+	}
+	return s.Color{}, false
+}
+
 func TestReplyRowTransitionWired(t *testing.T) {
 	got := fadeProbe(t, func(a *App) {
 		a.Drawer = DrawerDanmaku
@@ -120,14 +135,14 @@ func TestReplyRowTransitionWired(t *testing.T) {
 			Replies: []Comment{{User: "乙", Content: "楼中楼"}},
 		}}
 	})
-	if v, ok := got["cm-row-bg"]; !ok {
+	if v, ok := fadeByKey(got, "cm-row-bg"); !ok {
 		t.Fatal("评论行底色没经过 drawerFadeColor（键 cm-row-bg 未记录）")
-	} else if v != ui.Hex("#ffffff").Alpha(0.32) {
+	} else if v != s.Hex("#ffffff").Alpha(0.32) {
 		t.Errorf("评论行基态底色 = %v, want 白 .32", v)
 	}
-	if v, ok := got["cm-row-border"]; !ok {
+	if v, ok := fadeByKey(got, "cm-row-border"); !ok {
 		t.Fatal("评论行描边没经过 drawerFadeColor（键 cm-row-border 未记录）")
-	} else if v != ui.Hex("#ffffff").Alpha(0.32) {
+	} else if v != s.Hex("#ffffff").Alpha(0.32) {
 		t.Errorf("评论行基态描边 = %v, want 白 .32", v)
 	}
 }
@@ -143,12 +158,12 @@ func TestDanmakuChipTransitionWired(t *testing.T) {
 	})
 	if v, ok := got["dmg-chip-bg"]; !ok {
 		t.Fatal("弹幕胶囊底色没经过 drawerFadeColor（键 dmg-chip-bg 未记录）")
-	} else if v != ui.Hex("#ffffff").Alpha(0.48) {
+	} else if v != s.Hex("#ffffff").Alpha(0.48) {
 		t.Errorf("弹幕胶囊基态底色 = %v, want 白 .48", v)
 	}
 	if v, ok := got["dmg-chip-border"]; !ok {
 		t.Fatal("弹幕胶囊描边没经过 drawerFadeColor（键 dmg-chip-border 未记录）")
-	} else if v != ui.Hex("#ffffff").Alpha(0.52) {
+	} else if v != s.Hex("#ffffff").Alpha(0.52) {
 		t.Errorf("弹幕胶囊基态描边 = %v, want 白 .52", v)
 	}
 }
@@ -163,19 +178,19 @@ func TestDanmakuLabelAndSepTransitionWired(t *testing.T) {
 		a.Danmaku = []Danmaku{{Time: 0, Text: "哈哈"}}
 		a.Pos = -1 // 不标当前组
 	})
-	if v, ok := got["dmg-label-bg"]; !ok {
+	if v, ok := fadeByKey(got, "dmg-label-bg"); !ok {
 		t.Fatal("弹幕时间标签底色没经过 drawerFadeColor（键 dmg-label-bg 未记录）")
-	} else if v != ui.Transparent {
+	} else if v != s.Transparent {
 		t.Errorf("非当前组标签底色 = %v, want 透明", v)
 	}
-	if v, ok := got["dmg-label-ink"]; !ok {
+	if v, ok := fadeByKey(got, "dmg-label-ink"); !ok {
 		t.Fatal("弹幕时间标签墨色没经过 drawerFadeColor（键 dmg-label-ink 未记录）")
-	} else if v != ui.Hex("#334155") {
+	} else if v != s.Hex("#334155") {
 		t.Errorf("非当前组标签墨色 = %v, want #334155", v)
 	}
-	if v, ok := got["dmg-sep"]; !ok {
+	if v, ok := fadeByKey(got, "dmg-sep"); !ok {
 		t.Fatal("弹幕分组分隔线没经过 drawerFadeColor（键 dmg-sep 未记录）")
-	} else if v != ui.Hex("#64748b").Alpha(0.14) {
+	} else if v != s.Hex("#64748b").Alpha(0.14) {
 		t.Errorf("弹幕分组分隔线基态 = %v, want 灰蓝 .14", v)
 	}
 }

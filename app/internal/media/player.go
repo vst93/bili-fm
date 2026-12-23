@@ -57,8 +57,20 @@ func (p *Player) OnEnded(fn func()) { p.onEnded = fn }
 func (p *Player) OnError(fn func(error)) { p.onError = fn }
 
 // Play 开始播放一个音频地址。headers 会附加到每个请求上（B 站 CDN 需要
-// Referer 与 User-Agent）。
+// Referer 与 User-Agent）。不带地址刷新（探针 / 测试用）；播放器正常起播走
+// PlayWithRefresh。
 func (p *Player) Play(url string, headers map[string]string) error {
+	return p.play(url, headers, nil)
+}
+
+// PlayWithRefresh 同 Play，并给 remoteFile 配置一个地址刷新回调：长时间
+// 暂停 / 系统挂起后恢复，旧签名 URL 取后续 Range 可能 403/410；media 层
+// 会在同一条流水线里换新地址继续读，不打断解码进度与缓冲。
+func (p *Player) PlayWithRefresh(url string, headers map[string]string, refresh func() (string, error)) error {
+	return p.play(url, headers, refresh)
+}
+
+func (p *Player) play(url string, headers map[string]string, refresh func() (string, error)) error {
 	p.Stop()
 	// 给这次起播一个代号。建流水线要发 HTTP（几秒级），期间用户完全可能
 	// 又切了一首 —— 那时这一次的结果必须作废，否则两个 oto player 会
@@ -68,6 +80,9 @@ func (p *Player) Play(url string, headers map[string]string) error {
 	rf, err := newRemoteFile(url, headers)
 	if err != nil {
 		return err
+	}
+	if refresh != nil {
+		rf.setRefresh(refresh)
 	}
 
 	// 建流水线要发 HTTP 请求解析 MP4 头（几秒级），**绝不能握着 p.mu**：
@@ -221,6 +236,20 @@ func (p *Player) Ended() bool {
 		return false
 	}
 	return cur.ended()
+}
+
+// Err 返回当前流水线的终止错误（EOF / 解码失败 / 网络失败）；正常播放与
+// 已停止返回 nil。只供上层决定「错误流水线上点播放要重建，不是 Resume」，
+// 与 Position/Buffering 一样不拿 procMu/outMu。
+func (p *Player) Err() error {
+	p.mu.Lock()
+	cur := p.cur
+	p.mu.Unlock()
+	if cur == nil {
+		return nil
+	}
+	_, err := cur.state()
+	return err
 }
 
 // Replay 从当前曲目的开头重新播放。用于自然播完后用户再点播放：

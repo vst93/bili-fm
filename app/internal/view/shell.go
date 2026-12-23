@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/vst93/bili-fm/app/internal/imagecache"
@@ -17,106 +18,97 @@ import (
 //	主区   1fr      .home-stage（上：搜索药丸；下：封面圆盘 + 视频信息）
 //	播放栏 56px     #player（单行）
 //	抽屉   覆盖层   [data-slot="wrapper"] > section（底部滑入）
-func (a *App) Shell(c *ui.Context) {
-	// 先记下框架报的「窗口什么都没显示」（mygo 0.8.0 的 Context.WindowHidden）。
-	// **必须在 Background 提前返回之前**：框架的规矩是「视图在隐藏时构建一次、
-	// 重新显示时再构建一次，从它第一次问这个状态开始」。在这里问，隐藏/重现
-	// 各有一帧构建，后台轮询就能准确地停下来/恢复；放在返回之后就永远不会被问。
-	a.noteHidden(c.WindowHidden())
-	// 窗口什么都没显示（最小化 / 隐藏到托盘 / 在别的 Space / 被别的窗口盖住）：
-	// **整棵树都不建**。框架本来就会把不可见窗口的绘制 hold 住（ui/runtime.go 的
-	// next/holdFrame），所以省下的是「建树」这一笔 —— 实测不可见时一帧 1.02ms
-	//（可见时 21.97ms），而这 1ms 是纯浪费：画出来的东西没人看。
-	//
-	// 为什么把 `WindowHidden` 也并进来（用户 2026-11-11 的要求「看不见就别渲染」）：
-	// `a.Background` 只在 OnHide/OnMinimize 时置位，而**被别的窗口盖住、切到别的
-	// 桌面**这些情况只有框架的 WindowHidden 知道。两者都是「没人看」。
-	//
-	// 恢复显示时框架会再构建一次（它在第一次问 WindowHidden 的那一帧之后，
-	// 每次状态翻转都重建），所以这里提前返回不会让界面停在旧内容上。
-	if a.Background || a.WindowHidden {
-		return
+//
+// Shell 是主窗口的 Content。
+//
+// 1.0 迁移桥：视图从「每帧重跑」改成了保留模式（只构建一次），而本应用的整体
+// 架构仍是 0.11 的即时模式语义（状态存在 App 字段里、每帧读取、按钮回调改状态
+// 后靠下一帧重新构建体现）。这里用 ui.OnFrame 每帧递增一个版本信号，再以
+// ui.Dynamic 驱动 shellBody 每帧重建，保持迁移前（0.11）的渲染语义不变；
+// 需要 1.0 原生动画的地方（AnimateTo/AnimateColor 等）改用应用级
+// *ui.Animated 值，见 App.animFloat 等辅助方法。
+func (a *App) Shell() {
+	// 唱片跟着进度版本信号转：引擎心跳不再整窗重建（见 progresslive.go），
+	// 目标角改由这个 Watch 往前推（视图构建体之外注册一次）。
+	a.watchProgressForDisc()
+	// 全局快捷键在每帧重建体**之外**注册一次：每帧重挂要新建十来个 shortcut
+	// 与清理闭包（实测 ~300 allocs/帧，抽屉滚动时全在热点上）。回调闭包捕获
+	// 的是 *App、读的是调用时的字段，注册一次即可（迷你模式共用同一组）。
+	a.shortcuts(ui.Current().Root())
+	// 卡片矩形快照每窗口注册一次（同 shortcuts）：ui.AfterFrame 在每帧布局
+	// 与呈现之后读 Element.Bounds。视图每帧重建时元素句柄下一帧就退休了，
+	// 悬停的几何判定（cardHovered）只能读这份布局后的快照。
+	a.watchCardBounds()
+	c := ui.Current()
+	a.noteHidden(c.WindowHidden().Peek())
+	a.retainedShell()
+}
+
+// drawerChromeBookkeeping 是抽屉外壳岛（遮罩 / 面板 / 表头）的帧内收口：
+// DrawerBack 仅对选集有意义、换抽屉通知主程序回收位图，再建外壳与内嵌的
+// 正文岛。
+func (a *App) drawerChromeBookkeeping() {
+	if p, ok := a.Images.(interface{ PrunePriority() }); ok {
+		p.PrunePriority()
 	}
-	// 图片缓存的「常驻」标记按帧登记：先清掉上一帧的，再由本帧的 Retain
-	// 重新登记。否则每换一集/换一个 UP 都会永久钉住一张头像 + 一个 key，
-	// 长时间播放后缓存 LRU 失效、内存只涨不落（见 imagecache.BeginFrame）。
-	// 测试桩不实现该方法时跳过。
-	if f, ok := a.Images.(interface{ BeginFrame() }); ok {
-		f.BeginFrame()
-	}
-	// DrawerBack 只在「选集」这一层有意义：一旦当前抽屉不是选集，残留的来源
-	// 必须清掉。放在每帧开头统一收口，是因为 drawer 的关闭路径不止一条
-	// （关闭键 / Esc / 点遮罩 / 下滑关闭 / 装配层 playIndex / search 清空…），
-	// 漏掉任何一条都会让下一次从主区打开选集时错误地长出「返回上一层」，
-	// 点了还会跳到那个早就不相关的列表（issue #37 ①）。
 	if a.Drawer != DrawerParts {
 		a.DrawerBack = ""
 	}
 	// 抽屉换了：上一屏的封面位图已经不在界面上，通知主程序主动回收。
-	// 只在这里比较、不在后台 goroutine 里轮询界面字段（见 OnDrawerChange）。
 	if a.Drawer != a.drawerWatched {
 		a.drawerWatched = a.Drawer
 		if a.OnDrawerChange != nil {
 			a.OnDrawerChange()
 		}
 	}
-	// 桌面的两个无障碍偏好叠在时段令牌之上，源序是 reduced-transparency 在前、
-	// contrast 在后（见 withPreferences）。只在状态真的变了的那一帧重推整份主题
-	//（withPreferences 幂等），避免每帧无谓地写共享状态。
-	hc := c.Preferences().HighContrast
-	rt := a.ReducedTransparency()
-	if hc != a.Theme.HighContrast || rt != a.Theme.ReducedTransparency {
-		a.setTheme(a.refreshAppearance(a.Theme.withPreferences(hc, rt), a.Theme.Transparency))
+	a.drawer()
+	if a.Drawer == "" && a.drawerShown == "" {
+		// 抽屉彻底关掉：卡片句柄/矩形快照清空，避免闭抽屉时空转与残留引用。
+		clear(a.cardRects)
+		clear(a.cardBounds)
+		clear(a.cardRectUsed)
 	}
-	if a.Mini {
-		a.MiniShell(c)
-		return
+}
+
+// drawerBodyIsland 是抽屉正文岛的构建体：卡片句柄表只保留最近一屏。
+func (a *App) drawerBodyIsland(key string) {
+	if p, ok := a.Images.(interface{ PrunePriority() }); ok {
+		p.PrunePriority()
 	}
-	t := a.Theme
-	c.SetTheme(t.uiTheme())
-	a.drainToasts(c)
-	a.shortcuts(c, c.Root())
-	c.Root().Background(ui.Transparent)
-
-	// 背景：时段渐变 + 方向光晕 / 时段光罩（#root::before/::after 一块烘图）
-	// + 当前封面的氛围光（原版 #root 的 --liquid-backdrop、#root::before /
-	// ::after、.app-shell::before / ::after）。
-	ui.Column(c).Fill().Children(func() {
-		a.backdrop(c)
-		a.lightField(c)
-		a.ambient(c)
-	})
-
-	// 前景浮在背景之上。
-	ui.Column(c).Absolute().Fill().Children(func() {
-		a.titleBar(c)
-		a.homeStage(c)
-		// 播放栏整条贴底、不占流式布局：原版 #player 是 position: fixed，
-		// 主区（homeStage）因此能往下探进它背后。见 homeStage 的高度说明。
-		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Children(func() {
-			a.playerBar(c)
-		})
-		a.drawer(c)
-		a.modal(c)
-		a.toastViewport(c)
-	})
+	// 卡片句柄表只保留本帧渲染过的卡：换抽屉 / 长列表滚动后旧键不再累积。
+	if len(a.cardRects) > len(a.cardRectUsed) {
+		for k := range a.cardRects {
+			if !a.cardRectUsed[k] {
+				delete(a.cardRects, k)
+				delete(a.cardBounds, k)
+			}
+		}
+	}
+	clear(a.cardRectUsed)
+	real := a.Drawer
+	a.Drawer = key
+	a.drawerBody()
+	if a.Drawer == key {
+		a.Drawer = real
+	}
 }
 
 // backdrop 铺窗口背景：原版 `#root` 的 `background: var(--liquid-backdrop)` ——
 // 一条 **165° 的多停靠点**线性渐变，整块一次铺满（见 backdrop.go 的说明）。
-func (a *App) backdrop(c *ui.Context) {
+func (a *App) backdrop() {
 	alpha := a.Theme.backgroundOpacity()
 	period := a.Theme.Period
 	if a.Theme.Mode == "dark" {
 		period = darkBackdropPeriod(period)
 	}
-	period.Fill(ui.Box(c).FillWidth().Grow(1).Opacity(alpha))
+	// TODO(mygo 1.0): .Opacity(alpha) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	period.Fill(ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.Opacity(alpha)))
 }
 
 func darkBackdropPeriod(p Period) Period {
 	return Period{Angle: p.Angle, Stops: []gradStop{
-		{0, ui.Hex("#08111f")}, {0.28, ui.Hex("#101d31")},
-		{0.55, ui.Hex("#17253b")}, {0.78, ui.Hex("#0d192b")}, {1, ui.Hex("#07101c")},
+		{0, style.Hex("#08111f")}, {0.28, style.Hex("#101d31")},
+		{0.55, style.Hex("#17253b")}, {0.78, style.Hex("#0d192b")}, {1, style.Hex("#07101c")},
 	}}
 }
 
@@ -132,20 +124,24 @@ func darkBackdropPeriod(p Period) Period {
 // 与原版的 Linux 差异：原版 Tauri 在 Linux 上不提供迷你模式（webkit2gtk 的
 // 无边框窗口改不了尺寸），所以在那里不画迷你入口；mygo 的 Linux 后端直接驱动
 // GTK（gtkWindowResize），运行时改尺寸正常，所以三平台都画（见 miniEntryButton）。
-func (a *App) titleBar(c *ui.Context) {
+func (a *App) titleBar() {
+	c := ui.Current()
 	t := a.Theme
-	tb := c.TitleBar()
-	bar := ui.Row(c).FillWidth().Height(TitleBarHeight).Shrink(0).
-		Padding(0, 16).AlignItems(ui.Center).DragWindow()
+	// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
+	tb := c.TitleBar().Get()
+	bar := ui.Row().Style(style.Width(style.Fill), style.Height(TitleBarHeight), style.NoShrink(true), style.Padding(0, 16), style.Align(style.Center)).DragWindow()
 	// hover-to-reveal（原版 .app-title-bar 的 :hover / :focus-within）：鼠标落在
 	// 标题栏上、或里面的控件拿到焦点，整条才从 .32/.7 亮到 .82/1，并浮出顶沿投影
 	// 与一层白玻璃。
-	child, brand, edge, wash := titleBarReveal(bar.Hovered() || bar.FocusWithin())
+	barHov := app10().softHover(bar, "shell.go:171")
+	child, brand, edge, wash := titleBarReveal(barHov.Peek() || bar.FocusWithin())
 	// 品牌在窄窗隐藏（原版 titleBar.tsx：windowWidth <= 600 时 display:none）。
 	// 元素本身仍建出来（只不填子节点）——mygo 的元素 id 由「父 id + 已建子元素
 	// 个数」决定，少建一个兄弟会让后面的迷你入口换 id、丢掉悬停/焦点状态。
-	w, _ := c.Size()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	w := c.Size().Get().Width
 	showBrand := titleBarShowsBrand(w)
+	var brandEl, wcEl, actionsEl ui.Element
 	bar.Children(func() {
 		// ::before / ::after 是绝对定位的两层贴边渐变，画在子元素之下
 		//（原版 z-index 0 < 子元素 1），高度是标题栏的 170% / 140%，往下淡出。
@@ -154,8 +150,16 @@ func (a *App) titleBar(c *ui.Context) {
 		// mygo 的元素 id 由「父 id + 已在建的子元素个数」决定，少建一个兄弟会
 		// 让它后面所有兄弟换 id —— 焦点/悬停/动画状态会跟着丢。原版 CSS 里这两层
 		// 也是常驻的（只是 opacity 0）。
-		titleBarLayer(c, "tb-edge", titleBarEdgeStops, TitleBarHeight*1.7, edge)
-		titleBarLayer(c, "tb-wash", titleBarWashStops, TitleBarHeight*1.4, wash)
+		edgeEl := titleBarRevealLayer("tb-edge", titleBarEdgeStops, TitleBarHeight*1.7, edge, bar, barHov, func(active bool) float32 {
+			_, _, edge, _ := titleBarReveal(active)
+			return edge
+		})
+		washEl := titleBarRevealLayer("tb-wash", titleBarWashStops, TitleBarHeight*1.4, wash, bar, barHov, func(active bool) float32 {
+			_, _, _, wash := titleBarReveal(active)
+			return wash
+		})
+		_ = edgeEl
+		_ = washEl
 		mac := viewGOOS == "darwin"
 		// 品牌：macOS 居中（红绿灯在左），Windows/Linux 靠左 + 设置在旁
 		// （原版 .title-bar-brand 的 isMac 分支）。≤600px 时隐藏（原版如此）。
@@ -163,44 +167,53 @@ func (a *App) titleBar(c *ui.Context) {
 		// 整块走 .title-bar-brand 的 .7/1，而不是外层子元素的 .32/.82；
 		// 设置按钮在品牌里面（原版 DOM 如此），所以也跟着 .7/1。
 		brandBox := func(grow, settings bool) {
-			box := ui.Row(c).AlignItems(ui.Center)
+			box := ui.Row().Style(style.Align(style.Center))
+			brandEl = box
 			// `.title-bar-brand` 的不透明度（.70 ↔ 1）跟着 `> *` 那条 transition
 			// 一起走 0.24s。
-			box.Opacity(titleBarFade(box, "tb-brand", brand))
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			box.Style(ui.LiveOpacity(titleBarFadeLive(box, "tb-brand", brand)))
 			if grow {
-				box.Grow(1)
+				// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
+				box.Style(style.Grow(1))
 			} else {
-				box.Shrink(0)
+				// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
+				box.Style(style.Shrink(0))
 			}
 			box.Children(func() {
 				if !showBrand {
 					return
 				}
 				if Logo != nil {
-					ui.Image(c, Logo).Size(24, 24)
+					ui.Image(Logo).Style(style.Width(24), style.Height(24))
 				}
 				// 原版 `text-sm`（14px），字重继承 `.app-title-bar { font-weight: 500 }`
 				// （品牌 <span> 与「设置」<button> 都在这条规则下，两边同一个 500）。
 				// 此前品牌写 600、设置钮默认 400：`#settings-entry` 与品牌同字号却差
 				// 两级字重，CJK 字形的墨迹落点被拉低 1~1.5px，摆在同一行里看上去
 				// 「设置钮往下沉」（用户报的 Linux 上标题栏没对齐）。两边统一 500。
-				ui.Text(c, "bili-FM").FontSize(14).FontWeight(titleBarFontWeight).TextColor(t.Ink)
+				// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("bili-FM").Style(style.FontSize(14), style.FontWeight(style.Weight(titleBarFontWeight)), style.TextColor(t.Ink))
 				if settings {
-					a.settingsButton(c)
+					a.settingsButton()
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if mac {
-			ui.Box(c).Width(tb.Left).Shrink(0)
-			ui.Box(c).Grow(1)
+			// TODO(mygo 1.0): .Width(tb.Left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(tb.Left), style.NoShrink(true))
+			ui.Box().Style(style.Grow(1))
 			brandBox(false, false)
-			ui.Box(c).Grow(1)
+			ui.Box().Style(style.Grow(1))
 		} else {
-			ui.Box(c).Width(tb.Left).Shrink(0)
+			// TODO(mygo 1.0): .Width(tb.Left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(tb.Left), style.NoShrink(true))
 			brandBox(false, true)
-			ui.Box(c).Grow(1)
+			ui.Box().Style(style.Grow(1))
 		}
-		actions := ui.Row(c).Gap(4).Shrink(0).AlignItems(ui.Center)
+		actions := ui.Row().Style(style.Gap(4), style.NoShrink(true), style.Align(style.Center))
+		actionsEl = actions
 		// `.app-title-bar > *` 的不透明度（.32 ↔ .82）走 0.24s 过渡。
 		// 隐身键开启时给本行的静息不透明度加一个下限（见 tbIncognitoRestInk）：
 		// 原版 `.app-title-bar > *` 静息只到 .32，而这一行现在**只装隐身键**，
@@ -210,7 +223,8 @@ func (a *App) titleBar(c *ui.Context) {
 		if a.Incognito && childTarget < tbIncognitoRestInk {
 			childTarget = tbIncognitoRestInk
 		}
-		actions.Opacity(titleBarFade(actions, "tb-child", childTarget))
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		actions.Style(ui.LiveOpacity(titleBarFadeLive(actions, "tb-child", childTarget)))
 		actions.Children(func() {
 			// 迷你模式入口（原 #switch-window-mode，ZoomInternal 图标）：用户
 			// 2026-10-18 要求「看看 Linux 下能不能恢复迷你模式」。原版 Tauri 在
@@ -221,13 +235,13 @@ func (a *App) titleBar(c *ui.Context) {
 			//
 			// 形态对齐原版：30×30、图标 15px、常态透明 + 图标 72%，悬停玻璃底 +
 			// 图标转蓝，按下 scale(.94)（`.app-title-bar-btn` 那套）。
-			a.miniEntryButton(c)
+			a.miniEntryButton()
 			// 隐身模式开关放在这里（右侧动作区，**一切平台、一切窗宽都常驻**）：
 			// 它会影响所有列表/播放的云端进度同步，用户明确否掉了「藏在设置菜单/
 			// 历史抽屉二级入口」的方案，要求常驻可见、一次点击可达、状态一眼可见。
 			// actions 行每帧无条件建出（不像品牌行会在 ≤600px 隐藏），且它就在
 			// 原生窗口控件左侧，位置稳定、不易误触。
-			a.incognitoToggle(c)
+			a.incognitoToggle()
 		})
 		// 自绘窗口控件（最小化 / 关闭）：原版 titleBar.tsx 在**非 macOS** 上始终
 		// 自绘这两颗键（Tauri 的 decorations:false，前端 .app-title-bar-actions
@@ -244,27 +258,31 @@ func (a *App) titleBar(c *ui.Context) {
 		// 根本不提供标题栏，跟着不画就等于**重新引入**用户 2026-10-17 报告 ③
 		// 的回归（「Wayland 下合成器不给原生按钮 → 关闭/最小化消失」）。
 		// 无边框窗口必须自绘这两颗键，决定权不在桌面布局上。
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !mac && tb.Right <= 0 {
 			// 间距/内边距逐值对齐原版 #wds-handle-group（titleBar.tsx:411）：
 			// `flex items-center gap-1 px-1 py-0.5` —— Tailwind gap-1 = 4px、
 			// px-1 = 左右各 4px、py-0.5 = 上下各 2px。此前写的是 Gap(1)（1px）
 			// 且没有 px-1，两颗键几乎贴在一起、右侧也比原版少 4px。
-			wc := ui.Row(c).Gap(tbWinCtrlGap).Padding(tbWinCtrlPadY, tbWinCtrlPadX).Shrink(0).AlignItems(ui.Center)
+			wc := ui.Row().Style(style.Gap(tbWinCtrlGap), style.Padding(tbWinCtrlPadY, tbWinCtrlPadX), style.NoShrink(true), style.Align(style.Center))
+			wcEl = wc
 			// 组高 = 键 30 + py-0.5 4 = 34（下边框 1px 由框架画在高度之外，
 			// 合计 35 —— 与原版内容撑高同值）。36px 的栏里居中后上下各留 0.5。
-			wc.Height(tbWinCtrlSize + 2*tbWinCtrlPadY)
+			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+			wc.Style(style.Height(tbWinCtrlSize + 2*tbWinCtrlPadY))
 			titleBarCtrlTray(wc, trayRadius())
 			// 与 actions 行同一层探用 titleBarFade 走 0.32 ↔ 0.82 的
 			// hover-to-reveal（原版 `.app-title-bar > *`）；按钮自身那层
 			// 0.72 ↔ 1 由 titleBarButtonStyle 给（`.app-title-bar-btn`）。
-			wc.Opacity(titleBarFade(wc, "tb-wc", child))
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			wc.Style(ui.LiveOpacity(titleBarFadeLive(wc, "tb-wc", child)))
 			wc.Children(func() {
-				a.windowControlButton(c, "tb-min", "最小化", iconMinus, false, func() {
+				a.windowControlButton("tb-min", "最小化", iconMinus, false, func() {
 					if a.Act.Minimize != nil {
 						a.Act.Minimize()
 					}
 				})
-				a.windowControlButton(c, "tb-close", "隐藏窗口", iconClose, true, func() {
+				a.windowControlButton("tb-close", "隐藏窗口", iconClose, true, func() {
 					// 原版关闭键调 hide_window（隐藏到托盘），不是退出应用——
 					// 与 mygo 的 OnClose（关窗=隐藏到托盘）同一条路径。
 					if a.Act.HideWindow != nil {
@@ -273,7 +291,26 @@ func (a *App) titleBar(c *ui.Context) {
 				})
 			})
 		} else {
-			ui.Box(c).Width(tb.Right).Shrink(0)
+			// TODO(mygo 1.0): .Width(tb.Right) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(tb.Right), style.NoShrink(true))
+		}
+	})
+	ap := app10()
+	ui.Watch(func() bool { return barHov.Get() || bar.FocusWithin() }, func(_, _ bool) {
+		active := barHov.Peek() || bar.FocusWithin()
+		child, brand, _, _ := titleBarReveal(active)
+		childTarget := child
+		if a.Incognito && childTarget < tbIncognitoRestInk {
+			childTarget = tbIncognitoRestInk
+		}
+		if brandEl.Valid() {
+			titleBarFadeUpdate(ap, brandEl, "tb-brand", brand)
+		}
+		if actionsEl.Valid() {
+			titleBarFadeUpdate(ap, actionsEl, "tb-child", childTarget)
+		}
+		if wcEl.Valid() {
+			titleBarFadeUpdate(ap, wcEl, "tb-wc", child)
 		}
 	})
 }
@@ -284,24 +321,43 @@ func (a *App) titleBar(c *ui.Context) {
 // 整棵子树（含分带）都要 PassThrough：它们盖在标题栏按钮之上，只要有哪一层
 // 参与命中测试，标题栏里按下的就是它（或者它的祖先 —— 带 DragWindow 的那一行），
 // 按钮就再也点不到了。
-func titleBarLayer(c *ui.Context, key string, stops []gradStop, height, opacity float32) {
-	titleBarLayerFn(c, key, stops, height, opacity)
+func titleBarLayer(key string, stops []gradStop, height, opacity float32) {
+	titleBarLayerFn(key, stops, height, opacity)
 }
 
 // titleBarLayerFn 是 titleBarLayer 的实际绘制（测试可换成旧的「4 条带拼法」）。
-var titleBarLayerFn = func(c *ui.Context, key string, stops []gradStop, height, opacity float32) {
-	box := ui.Box(c).Absolute().Left(0).Right(0).Top(0).Height(height).PassThrough()
+// titleBarRevealLayer 是 hover-to-reveal 版的渐变层（常驻，无重建）：
+// 初始 opacity 由调用方给，之后随标题栏 hover / focus 更新持久动画目标。
+func titleBarRevealLayer(key string, stops []gradStop, height, opacity float32, bar ui.Element, hov *ui.Signal[bool], targetFor func(bool) float32) ui.Element {
+	box := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Height(height)).PassThrough(true)
+	box.Style(ui.LiveOpacity(titleBarFadeLive(box, key, opacity)))
+	box.Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: gradStops(stops)})).PassThrough(true)
+	})
+	if hov != nil {
+		ap := app10()
+		ui.Watch(func() bool { return hov.Get() || bar.FocusWithin() }, func(_, _ bool) {
+			active := hov.Peek() || bar.FocusWithin()
+			titleBarFadeUpdate(ap, box, key, targetFor(active))
+		})
+	}
+	return box
+}
+
+var titleBarLayerFn = func(key string, stops []gradStop, height, opacity float32) {
+	box := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Height(height)).PassThrough(true)
 	// 整层的不透明度走 0.24s 过渡（原版 `transition: opacity 0.24s ease`），
 	// 鼠标进出标题栏时白玻璃与顶沿投影是淡入淡出，不是硬切。
-	box.Opacity(titleBarFade(box, key, opacity))
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	box.Style(ui.LiveOpacity(titleBarFadeLive(box, key, opacity)))
 	// 一条**多停靠点**渐变整块铺满（`ui.LinearGradient.Stops`），不再按 4 条
 	// 等高带拼。180° 纯垂直下拼法的误差本来就小（实测最坏 2 灰阶，因为渐变线
 	// 与带边垂直，逐带重投影只在带内保留比例），但两处 135° 的同类层误差达
 	// **38 灰阶 / 0.68 alpha**（见 dialogSheen / loginSheen），所以统一走真停靠点：
 	// 一处写法、一处测试口径，也就不再有「某个角度下才出问题」的暗礁。
 	box.Children(func() {
-		ui.Box(c).Fill().PassThrough().
-			LinearGradient(ui.LinearGradient{Angle: 180, Stops: gradStops(stops)})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: gradStops(stops)})).PassThrough(true)
+
 	})
 }
 
@@ -315,12 +371,11 @@ const settingsIconPadX float32 = 6
 
 // settingsIconNudge 是齿轮图标的**光学**上移量（DIP）。
 //
-// 图标居中在 28 高的键面上，而齿轮图形的墨迹在 48 画布里偏下（外圈 4..44、
-// 中心 24 略低于几何中心），直接居中会比左侧品牌名低约 1.5px。品牌名是拉丁
-// 文本（内置 Inter，三平台度量一致），所以这个位移可以按它标定 —— 无头实测
-// 四档缩放下与品牌墨迹中心的残差 ≤0.5px（此前文字版按本机中文字体钉死位移，
-// 换平台就漂，正是用户报的「设置键没对齐」）。
-const settingsIconNudge float32 = 0.75
+// 图标居中在 28 高的键面上；品牌名是拉丁文本（内置 Inter），它的墨迹中心
+// 随框架的文字度量变化：mygo v1.0.0-beta.15 起 Linux 改为 GTK 4 无 hinting
+// 排版后，Inter 的墨迹与图标几何中心几乎重合，位移从 0.75 收到 0.125 ——
+// 无头实测四档缩放下与品牌墨迹中心的残差 ≤0.5px。
+const settingsIconNudge float32 = 0.125
 
 // settingsButton 是标题栏里的「设置」下拉（原版非 macOS 平台的 #settings-entry）：
 // 关于应用 / 快捷键 / 检查更新 / 退出应用。它是 .title-bar-brand 的子元素，所以
@@ -331,33 +386,42 @@ const settingsIconNudge float32 = 0.75
 // 悬停底色被 `.app-title-bar button:hover { … !important }` 顶成 --glass-bg-hover。
 //
 // 下拉面板不是系统菜单，是原版手搓的液态玻璃面板（见 settingsMenu）。
-func (a *App) settingsButton(c *ui.Context) {
+func (a *App) settingsButton() {
 	t := a.Theme
 	// 键面按图标尺寸收窄：原版那枚是文字「设置」（px-2 撑出宽度）。改用齿轮后
 	// 内容只有一枚 16px 图标，左右再各留 8px 就比原版宽出一截，和品牌名的间距
 	// 也跟着变大。给一个方形键面（28×28，与原版按钮高度一致）。
-	b := ui.ButtonBase(c.Key("settings")).Height(28).Padding(0, settingsIconPadX).Radius(4).
-		Margin(0, 0, 0, 8).Center().Label("设置").Tooltip("设置")
+	b := ui.ButtonBase().Key("settings").Style(style.Height(28), style.Padding(0, settingsIconPadX), style.Radius(4), style.Margin(0, 0, 0, 8), style.Align(style.Center), style.Justify(style.Center)).Label("设置").Tooltip("设置")
 	// 原版 #settings-entry 是 `aria-haspopup="menu" aria-expanded={showMenu}` 的
 	// button：无障碍上是一个「打开菜单、当前是否展开」的菜单键。mygo 对应
 	// RoleMenuButton + Expanded(a.ShowSettings)（两者都让 Windows 给
 	// ExpandCollapsePattern、macOS 读 AXExpanded）。
 	b.Role(ui.RoleMenuButton).Expanded(a.ShowSettings)
-	if b.Hovered() || a.ShowSettings {
-		// `.app-title-bar button` 的 `background-color 0.18s ease`：悬停底色淡入，
-		// 不再「啪」地跳出来（设置键自己不设 opacity，它跟着品牌那层 0.24s 走）。
-		b.Background(b.AnimateColor("tb-btn-bg", t.GlassHover, navIconBgAnim))
-	} else {
-		b.Background(b.AnimateColor("tb-btn-bg", ui.Transparent, navIconBgAnim))
+	ap := app10()
+	hov, prs := titleBarSignals(b)
+	targetFor := func(on bool) style.Color {
+		if on || a.ShowSettings {
+			return t.GlassHover
+		}
+		return style.Transparent
 	}
+	target := targetFor(hov.Peek())
+	v := ap.elAnimColorLive(b, "tb-btn-bg", "", target, navIconBgAnim)
+	if reduceMotion() {
+		v.Jump(target)
+	}
+	b.Style(style.Background(func() style.Color { return v.Get() }))
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		nt := targetFor(on)
+		vv := ap.elAnimColorLive(b, "tb-btn-bg", "", nt, navIconBgAnim)
+		if reduceMotion() {
+			vv.Jump(nt)
+		}
+	})
 	// #settings-entry 也是 `.app-title-bar button`，同样有 ::after 那层三条
 	// 阴影（悬停 0.18s 淡入 / 移开淡出）。此前原生版只换了底色、漏了这层高光。
-	titleBarBtnHighlight(b, false, b.Hovered())
-	// 原版 .app-title-bar button:hover 的左上角径向聚光（.settings-entry 也是
-	// .app-title-bar 里的 button，按下换居中光）。
-	if l, ok := titleBarBtnLight(b.Pressed(), b.Hovered()); ok {
-		l.draw(b, 4)
-	}
+	titleBarBtnHighlight(b, false, hov.Peek())
+	titleBarBtnLightLive(b, hov, prs, 4)
 	b.Children(func() {
 		// 齿轮图标，不再用文字「设置」。
 		//
@@ -371,20 +435,23 @@ func (a *App) settingsButton(c *ui.Context) {
 		//
 		// 尺寸 16（IconPark 的 48 画布等比缩放：描边 4 → 1.33px），与品牌名同高
 		// 一档；颜色取主题墨色，与文字一致。
-		ui.Icon(c, iconSetting).Size(settingsIconSize, settingsIconSize).TextColor(t.Ink).Translate(0, -settingsIconNudge)
+		// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+		ui.Icon(iconSetting).Style(style.Width(settingsIconSize), style.Height(settingsIconSize), style.TextColor(t.Ink), style.Translate(0, -settingsIconNudge))
 	})
 	// 点击开合（原版 toggleMenu）；面板由 PopoverBase 放进 Overlay，画在最上层。
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.ShowSettings, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		a.ShowSettings = !a.ShowSettings
-	}
-	a.settingsMenu(c, b)
+	})
+	a.settingsMenu(b)
 }
 
 // windowControlButton 画出标题栏窗口控制区的一颗键（见 titleBar 的窗口控件分支）。
 // close 为真时悬停图标转暖红（原版 `.app-title-bar button.app-title-bar-close:hover`
 // 的 #e11d48 + 玫红底）。
-func (a *App) windowControlButton(c *ui.Context, key, label string, ic *ui.SVG, close bool, fn func()) {
-	a.windowControlButtonSized(c, key, label, ic, close, tbWinCtrlSize, 14, fn)
+func (a *App) windowControlButton(key, label string, ic *ui.SVG, close bool, fn func()) {
+	a.windowControlButtonSized(key, label, ic, close, tbWinCtrlSize, 14, fn)
 }
 
 // titleBarCtrlTray 给窗口控制键组铺上原版 `#wds-handle-group` 的**内凹玻璃托盘**
@@ -400,11 +467,14 @@ func (a *App) windowControlButton(c *ui.Context, key, label string, ic *ui.SVG, 
 // 浮起的键。radius 由调用点给（主窗与迷你窗共用 trayRadius() —— 两处本就是
 // 同一套窗控按钮组，只有键尺寸不同）。
 func titleBarCtrlTray(el ui.Element, radius float32) {
-	el.Background(tbTrayBg).
-		BorderWidth(0, 1, 1, 1).BorderColor(tbTrayBorder).
-		Radius(0, 0, radius, radius).
-		InsetShadow(0, 2, 4, 0, tbTrayInk).
-		InsetShadow(0, -1, 0, 0, tbTrayRim)
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	el.Style(style.Background(tbTrayBg), style.BorderWidth(0, 1, 1, 1), style.BorderColor(tbTrayBorder), style.Radius(0, 0, radius, radius), style.Shadow(
+		style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: tbTrayInk, Inset: true},
+		style.BoxShadow{X: 0, Y: -1, Blur: 0, Spread: 0, Color: tbTrayRim, Inset: true}))
 }
 
 // windowControlButtonSized 是 windowControlButton 的可调尺寸版：迷你模式的
@@ -412,41 +482,47 @@ func titleBarCtrlTray(el ui.Element, radius float32) {
 // .app-title-bar-btn` 把两颗键收到 20×20、图标 12（主窗是 30×30 / 14）。
 // 除了尺寸，其余样式（悬停玻璃底 + 蓝图标、关闭键暖红、按压缩放、::after 三条
 // 阴影、左上角聚光、焦点环）与主窗完全同一套。
-func (a *App) windowControlButtonSized(c *ui.Context, key, label string, ic *ui.SVG, close bool, size, iconSize float32, fn func()) {
+func (a *App) windowControlButtonSized(key, label string, ic *ui.SVG, close bool, size, iconSize float32, fn func()) {
 	t := a.Theme
-	b := titleBarIconButton(c, key, label).Size(size, size)
-	// 两颗键都是非开关的动作键，所以「激活」态传给 false；悬停/按下/聚焦由
-	// titleBarButtonStyle + 下面两条覆写处理。
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, b.Hovered(), b.Pressed(), false)
-	focus := b.FocusVisible()
-	if focus {
-		ink, opacity = t.Blue, 1
-		if !b.Hovered() {
-			bg = ui.Transparent
+	b := titleBarIconButton(key, label).Style(style.Width(size), style.Height(size))
+	hov, prs := titleBarSignals(b)
+	stateFor := func(h, p bool) (bg, ink style.Color, opacity float32) {
+		bg, ink, opacity, _ = titleBarButtonStyle(t, false, h, p, false)
+		focus := b.FocusVisible()
+		if focus {
+			ink, opacity = t.Blue, 1
+			if !h {
+				bg = style.Transparent
+			}
 		}
+		if close && (h || p) {
+			ink = style.Hex("#e11d48")
+			bg = style.Hex("#e11d48").Alpha(0.10)
+		}
+		return
 	}
-	// 关闭键暖红悬停（原版特异度 (2,2,1) 且 !important，压过通用的悬停蓝）：
-	// 图标 #e11d48、底色 rgba(225,29,72,.10)。
-	if close && (b.Hovered() || b.Pressed()) {
-		ink = ui.Hex("#e11d48")
-		bg = ui.Hex("#e11d48").Alpha(0.10)
-	}
-	b.Background(bg).Opacity(opacity)
-	if focus {
-		b.InsetShadow(0, 1, 1, 0, t.Highlight)
-	}
-	titleBarBtnHighlight(b, false, b.Hovered())
-	if l, ok := titleBarBtnLight(b.Pressed(), b.Hovered()); ok {
-		l.draw(b, RadiusSmall)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		h, p, focus := hov.Get(), prs.Get(), b.FocusVisible()
+		bg, _, opacity := stateFor(h, p)
+		attrs := []style.Attr{style.Background(bg), style.Opacity(opacity)}
+		if focus {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
+		}
+		return style.Of(attrs...)
+	}))
+	titleBarBtnHighlight(b, false, hov.Peek())
+	titleBarBtnLightLive(b, hov, prs, RadiusSmall)
 	pressScale(b)
 	b.Children(func() {
-		ui.Icon(c, ic).Size(iconSize, iconSize).TextColor(ink)
+		ui.Icon(ic).Style(style.Width(iconSize), style.Height(iconSize), style.Dynamic(func() style.Attr {
+			_, ink, _ := stateFor(hov.Get(), prs.Get())
+			return style.TextColor(ink)
+		}))
 	})
 	focusOutline(b, RadiusSmall, focusGlow)
-	if b.Clicked() {
+	b.OnClick(func() {
 		fn()
-	}
+	})
 }
 
 // miniEntryButton 是标题栏右侧的「切换到迷你模式」入口（原 #switch-window-mode）。
@@ -457,36 +533,54 @@ func (a *App) windowControlButtonSized(c *ui.Context, key, label string, ic *ui.
 //
 // 形态：30×30、图标 15px（原版 `<ZoomInternal size="15">`）、常态透明 + 图标 72%，
 // 悬停玻璃底 + 图标转蓝，按下 scale(.94)。
-func (a *App) miniEntryButton(c *ui.Context) {
+func (a *App) miniEntryButton() {
 	t := a.Theme
-	b := titleBarIconButton(c, "switch-mode", "切换到迷你模式")
-	bg, ink, opacity, _ := titleBarButtonStyle(t, false, b.Hovered(), b.Pressed(), false)
-	focus := b.FocusVisible()
-	if focus {
-		ink, opacity = t.Blue, 1
-		if !b.Hovered() {
-			bg = ui.Transparent
+	b := titleBarIconButton("switch-mode", "切换到迷你模式")
+	hov, prs := titleBarSignals(b)
+	stateFor := func(h, p bool) (bg, ink style.Color, opacity float32) {
+		bg, ink, opacity, _ = titleBarButtonStyle(t, false, h, p, false)
+		focus := b.FocusVisible()
+		if focus {
+			ink, opacity = t.Blue, 1
+			if !h {
+				bg = style.Transparent
+			}
 		}
+		return
 	}
-	b.Background(bg).Opacity(opacity)
-	if focus {
-		b.InsetShadow(0, 1, 1, 0, t.Highlight)
-	}
-	titleBarBtnHighlight(b, false, b.Hovered())
-	if l, ok := titleBarBtnLight(b.Pressed(), b.Hovered()); ok {
-		l.draw(b, RadiusSmall)
-	}
+	b.Style(style.Dynamic(func() style.Attr {
+		h, p, focus := hov.Get(), prs.Get(), b.FocusVisible()
+		bg, _, opacity := stateFor(h, p)
+		attrs := []style.Attr{style.Background(bg), style.Opacity(opacity)}
+		if focus {
+			attrs = append(attrs, style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}))
+		}
+		return style.Of(attrs...)
+	}))
+	titleBarBtnHighlight(b, false, hov.Peek())
+	titleBarBtnLightLive(b, hov, prs, RadiusSmall)
 	pressScale(b)
-	b.Children(func() { ui.Icon(c, iconMini).Size(15, 15).TextColor(ink) })
+	b.Children(func() {
+		ui.Icon(iconMini).Style(style.Width(15), style.Height(15), style.Dynamic(func() style.Attr {
+			_, ink, _ := stateFor(hov.Get(), prs.Get())
+			return style.TextColor(ink)
+		}))
+	})
 	focusOutline(b, RadiusSmall, focusGlow)
-	if b.Clicked() && a.Act.SetMini != nil {
-		a.Act.SetMini(true)
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+
+		if a.Act.SetMini != nil {
+			a.Act.SetMini(true)
+
+		}
+
+	})
 }
 
 // titleBarIconButton 是标题栏右侧动作区里图标键的公共壳（尺寸/圆角/无障碍）。
-func titleBarIconButton(c *ui.Context, key, label string) ui.Element {
-	return ui.ButtonBase(c.Key(key)).Size(30, 30).Radius(RadiusSmall).Center().
+func titleBarIconButton(key, label string) ui.Element {
+	return ui.ButtonBase().Key(key).Style(style.Width(30), style.Height(30), style.Radius(RadiusSmall), style.Align(style.Center), style.Justify(style.Center)).
 		Label(label).Tooltip(label)
 }
 
@@ -524,31 +618,31 @@ var (
 	// ::before 第一层：`linear-gradient(180deg, rgba(255,255,255,.14),
 	// rgba(255,255,255,.03) 58%, rgba(255,255,255,.12))`
 	ambientBeforeSheenStops = []gradStop{
-		{0, ui.RGBA(255, 255, 255, 0.14)},
-		{0.58, ui.RGBA(255, 255, 255, 0.03)},
-		{1, ui.RGBA(255, 255, 255, 0.12)},
+		{0, style.RGBA(255, 255, 255, 0.14)},
+		{0.58, style.RGBA(255, 255, 255, 0.03)},
+		{1, style.RGBA(255, 255, 255, 0.12)},
 	}
 	// ::before 第二层：`radial-gradient(ellipse 72% 62% at 50% 46%,
 	// transparent, rgba(241,245,249,.08) 58%, rgba(241,245,249,.24))`
 	ambientBeforeVignetteStops = []gradStop{
-		{0, ui.RGBA(241, 245, 249, 0)},
-		{0.58, ui.RGBA(241, 245, 249, 0.08)},
-		{1, ui.RGBA(241, 245, 249, 0.24)},
+		{0, style.RGBA(241, 245, 249, 0)},
+		{0.58, style.RGBA(241, 245, 249, 0.08)},
+		{1, style.RGBA(241, 245, 249, 0.24)},
 	}
 	// ::after 第一层：`linear-gradient(180deg, rgba(248,251,255,.22),
 	// rgba(248,251,255,.07) 34%, rgba(248,251,255,.09) 72%, rgba(248,251,255,.16))`
 	ambientAfterSheenStops = []gradStop{
-		{0, ui.RGBA(248, 251, 255, 0.22)},
-		{0.34, ui.RGBA(248, 251, 255, 0.07)},
-		{0.72, ui.RGBA(248, 251, 255, 0.09)},
-		{1, ui.RGBA(248, 251, 255, 0.16)},
+		{0, style.RGBA(248, 251, 255, 0.22)},
+		{0.34, style.RGBA(248, 251, 255, 0.07)},
+		{0.72, style.RGBA(248, 251, 255, 0.09)},
+		{1, style.RGBA(248, 251, 255, 0.16)},
 	}
 	// ::after 第二层：`radial-gradient(ellipse 70% 64% at 50% 46%,
 	// transparent, rgba(248,251,255,.05) 66%, rgba(248,251,255,.14))`
 	ambientAfterVignetteStops = []gradStop{
-		{0, ui.RGBA(248, 251, 255, 0)},
-		{0.66, ui.RGBA(248, 251, 255, 0.05)},
-		{1, ui.RGBA(248, 251, 255, 0.14)},
+		{0, style.RGBA(248, 251, 255, 0)},
+		{0.66, style.RGBA(248, 251, 255, 0.05)},
+		{1, style.RGBA(248, 251, 255, 0.14)},
 	}
 )
 
@@ -614,7 +708,7 @@ func ambientSheenGradient(stops []gradStop, k float32) ui.LinearGradient {
 // **::before**，`.app-shell::after`（那一层整窗白洗光 + 径向暗角）在任何开关
 // 组合下都照常铺 —— 原生版把 ::after 也一起关掉了，所以「封面背景」关闭后
 // 整窗比原版干净一档（少了 ::after 的 .22→.16 白洗光）。现在 ::after 无条件画。
-func (a *App) ambient(c *ui.Context) {
+func (a *App) ambient() {
 	// 目标不透明度就是 ::before 这一层的 opacity：常态 .31、texture-basic .35、
 	// ambient-off 0（globals.css:1605 的组合选择器只为压过 texture-basic 的
 	// 特异性，取值仍是 0）。
@@ -625,9 +719,16 @@ func (a *App) ambient(c *ui.Context) {
 	if !a.Ambient {
 		target = 0
 	}
-	box := ui.Box(c).Absolute().Fill().PassThrough()
-	opacity := box.AnimateTo("ambient", target, ambientFadeAnim)
-	box.Opacity(a.Theme.backgroundOpacity())
+	box := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true)
+	// 氛围光不透明度过渡走 paint-only 的持久动画值：DrawOver 读 Peek，
+	// Effect 变化时 Repaint，过渡期间只重绘不重建整窗。
+	opacityAnim := app10().elPoseAnim(box, "ambient", "", target, ambientFadeAnim)
+	if reduceMotion() {
+		opacityAnim.Jump(target)
+	}
+	opacity := opacityAnim.Peek()
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	box.Style(ui.LiveOpacity(a.Theme.backgroundOpacity()))
 	if a.Theme.Mode == "dark" {
 		opacity *= 0.3
 	}
@@ -648,12 +749,24 @@ func (a *App) ambient(c *ui.Context) {
 		}
 	}
 	box.DrawOver(func(p *ui.Painter, box ui.Rect) {
-		if bmp != nil && opacity > ambientVisible {
-			ambientBefore(p, box, bmp, opacity, sheen)
+		op := opacityAnim.Peek()
+		if a.Theme.Mode == "dark" {
+			op *= 0.3
+		}
+		if bmp != nil && op > ambientVisible {
+			sh := sheen
+			if op != ambientOpacity && op != ambientOpacityBasic {
+				sh = ambientSheenGradient(ambientBeforeSheenStops, op)
+			}
+			ambientBefore(p, box, bmp, op, sh)
 		}
 		if a.Theme.Mode != "dark" {
 			ambientAfter(p, box)
 		}
+	})
+	ui.Effect(func() {
+		opacityAnim.Get()
+		box.Repaint()
 	})
 }
 
@@ -683,7 +796,7 @@ func ambientBefore(p *ui.Painter, box ui.Rect, bmp *ui.Bitmap, opacity float32, 
 			X: pre.X + (pre.W-iw)*ambientCoverPosX,
 			Y: pre.Y + (pre.H-ih)*ambientCoverPosY,
 			W: iw, H: ih,
-		}, ui.ImageOptions{Tint: ui.RGBA(255, 255, 255, opacity)})
+		}, ui.ImageOptions{Tint: style.RGBA(255, 255, 255, opacity)})
 		paintAmbientVignette(p, pre, ambientBeforeVignetteBmp(), 0.72, 0.62, opacity)
 		p.FillGradient(pre, sheen, 0)
 	})
@@ -707,7 +820,7 @@ func paintAmbientVignette(p *ui.Painter, box ui.Rect, bmp *ui.Bitmap, rxPct, ryP
 	cy := box.Y + box.H*ambientVignetteCY
 	rx, ry := box.W*rxPct, box.H*ryPct
 	p.ImageRegion(bmp, ui.Rect{}, ui.Rect{X: cx - rx, Y: cy - ry, W: 2 * rx, H: 2 * ry},
-		ui.ImageOptions{Tint: ui.RGBA(255, 255, 255, opacity)})
+		ui.ImageOptions{Tint: style.RGBA(255, 255, 255, opacity)})
 }
 
 // homeStage 是标题栏与播放栏之间的主区（.home-stage）：
@@ -727,12 +840,16 @@ func paintAmbientVignette(p *ui.Painter, box ui.Rect, bmp *ui.Bitmap, rxPct, ryP
 // 少算标题栏那 36px（主区 508）会把整块顶上去 18px —— 用户实测反馈的
 // 「UP 主离搜索框太近、右栏组件位置不对」就是这个。
 // 对应地播放栏不再参与流式布局（Shell 把它整条套进贴底的 absolute 盒里）。
-func (a *App) homeStage(c *ui.Context) {
-	w, h := c.Size()
+func (a *App) homeStage() {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	l := homeLayoutFor(w)
-	ui.Column(c).FillWidth().Height(h-PlayerBarHeight).Shrink(0).
-		Padding(l.StagePadY, l.StagePadX, 0, l.StagePadX).Children(func() {
-		a.searchBar(c, l)
-		a.nowPlaying(c, l)
+	// TODO(mygo 1.0): .Height(h - PlayerBarHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Padding(l.StagePadY) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(style.Width(style.Fill), style.Height(h-PlayerBarHeight), style.NoShrink(true), style.Padding(l.StagePadY, l.StagePadX, 0, l.StagePadX)).Children(func() {
+		a.island(islandHomeSearch, true, a.homeSearchKey, func() { a.searchBar(l) })
+		a.island(islandHomeInfo, true, a.homeInfoKey, func() { a.nowPlaying(l) })
 	})
 }

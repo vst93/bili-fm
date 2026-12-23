@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,7 +16,7 @@ func settingsProbe(t *testing.T, hour int) (*App, *ui.Tester) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(hour))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	return a, tst
 }
@@ -150,7 +151,7 @@ func TestSettingsMenuHover(t *testing.T) {
 	// 采样点取条目右侧 6px 处（文字靠左，这里只有底色）。
 	sx, sy := int(r.X+r.W-6), int(r.Y+r.H/2)
 	rest := grayAt(tst.Image(), sx, sy)
-	tst.Move(r.X+r.W-6, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W - 6, Y: r.Y + r.H/2})
 	tst.Frame()
 	hover := grayAt(tst.Image(), sx, sy)
 	t.Logf("条目右侧像素 静息=%d 悬停=%d", rest, hover)
@@ -164,7 +165,7 @@ func TestSettingsMenuHover(t *testing.T) {
 func TestSettingsMenuClosesOnOutsidePress(t *testing.T) {
 	_, tst := settingsProbe(t, 12)
 	menuRects(t, tst)
-	tst.ClickAt(500, 400)
+	tst.ClickAt(ui.Point{X: 500, Y: 400})
 	tst.Frame()
 	if _, ok := tst.Find("关于应用"); ok {
 		t.Fatal("点弹层外后面板没关")
@@ -222,7 +223,9 @@ func TestSettingsMenuIncognitoGone(t *testing.T) {
 	// 动作条目只有一个渲染点。写「前缀」而不是整行：文案色后来又包了一层
 	// a.Theme.text(...)，整行字面量会随着样式调整过期（本条就因此在 HEAD 上
 	// 一直假红）。
-	if count := strings.Count(flat, "ui.Text(c,label).FontSize(14)"); count != 1 {
+	// 动作条目与开关行各有一处 Text(label)，但开关行的文案是 13px；
+	// 只数 14px 的那一处（动作条目）。
+	if count := strings.Count(flat, "ui.Text(label).Style(s.FontSize(14)"); count != 1 {
 		t.Errorf("设置菜单条目渲染点 %d 处，应恰好 1 处（面板里不应再挂隐身行）", count)
 	}
 }
@@ -230,10 +233,10 @@ func TestSettingsMenuIncognitoGone(t *testing.T) {
 // TestIncognitoSharedVisual 钉住所有入口共用同一套开关视觉：incognitoInk 是唯一
 // 事实源（图标 + 墨色），历史抽屉与标题栏常驻键都读它。
 func TestIncognitoSharedVisual(t *testing.T) {
-	if got := incognitoInk(true); got != ui.Hex("#0e7490") {
+	if got := incognitoInk(true); got != s.Hex("#0e7490") {
 		t.Errorf("incognitoInk(true) = %v，应为 #0e7490", got)
 	}
-	if got := incognitoInk(false); got != ui.Hex("#64748b") {
+	if got := incognitoInk(false); got != s.Hex("#64748b") {
 		t.Errorf("incognitoInk(false) = %v，应为 #64748b", got)
 	}
 	drawer := flattenNoComments(t, "drawer.go")
@@ -250,7 +253,8 @@ func TestIncognitoSharedVisual(t *testing.T) {
 // 那颗同一语义），读屏用户能听到开/关。
 func TestIncognitoToggleA11y(t *testing.T) {
 	flat := flattenNoComments(t, "settingsmenu.go")
-	if !srcHas(flat, `ui.ButtonBase(c.Key("tb-incognito")).Size(30,30).Radius(RadiusSmall).Center().Label("隐身模式").Tooltip(incognitoTip(a.Incognito)).Role(ui.RoleSwitch).Checked(a.Incognito)`) {
+	if !srcHas(flat, strings.Join(strings.Fields(
+		`ui.ButtonBase().Key("tb-incognito").Style(s.Width(30), s.Height(30), s.Radius(RadiusSmall), s.Align(s.Center), s.Justify(s.Center)).Label("隐身模式").Tooltip(incognitoTip(a.Incognito)).Role(ui.RoleSwitch).Checked(a.Incognito)`), "")) {
 		t.Error("标题栏隐身键没有 Role(ui.RoleSwitch) + Checked(a.Incognito)")
 	}
 }
@@ -332,7 +336,6 @@ func TestSettingsMenuVideoItemsMoved(t *testing.T) {
 	}
 	tst.Frame()
 	gone := []string{
-		"设置：原生视频播放",
 		"设置：弹幕",
 		"弹幕设置",
 		"弹幕设置：不透明度 50%",
@@ -345,8 +348,9 @@ func TestSettingsMenuVideoItemsMoved(t *testing.T) {
 			t.Errorf("主窗设置菜单里仍有 %q（应只在视频窗设置面板里）", label)
 		}
 	}
-	// 主窗自己的偏好还在（这一次别把它们一起删了）。
-	for _, label := range []string{"设置：桌面字幕", "设置：字幕鼠标穿透", "设置：弹幕热力", "设置：顺着听"} {
+	// 主窗自己的偏好还在（这一次别把它们一起删了）。「原生视频播放」放回
+	// 主窗菜单：回退 WebView 后视频窗没有齿轮面板，需要有地方切回原生。
+	for _, label := range []string{"设置：桌面字幕", "设置：字幕鼠标穿透", "设置：弹幕热力", "设置：原生视频播放", "设置：顺着听"} {
 		if _, ok := tst.Find(label); !ok {
 			t.Errorf("主窗设置菜单缺了主窗自己的开关 %q（现有：%v）", label, tst.Texts())
 		}
@@ -387,7 +391,7 @@ func TestSettingsMenuShortWindowScrolls(t *testing.T) {
 	for _, h := range []int{300, 340} {
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
-		tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, h)
+		tst := ui.NewTester(func() { a.Shell() }, 800, float32(h))
 		tst.Frame()
 		if err := tst.Click("设置"); err != nil {
 			t.Fatalf("h=%d 点设置键失败：%v", h, err)
@@ -415,10 +419,10 @@ func TestSettingsMenuShortWindowScrolls(t *testing.T) {
 				h, before, panel, fullH)
 		}
 		// 滚到底。
-		tst.Move(panel.X+panel.W/2, panel.Y+panel.H/2)
+		tst.MoveTo(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2})
 		tst.Frame()
 		for i := 0; i < 8; i++ {
-			tst.Wheel(panel.X+panel.W/2, panel.Y+panel.H/2, 0, 100)
+			tst.Wheel(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 100, false, 0)
 			tst.Advance(200 * time.Millisecond)
 		}
 		last, ok := accessVisibleRect(tst, "设置：顺着听")

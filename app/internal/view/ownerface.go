@@ -3,6 +3,7 @@ package view
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,28 +51,28 @@ func ownerFacePaintFor(hovered bool) ownerFacePaint {
 		return ownerFacePaint{
 			Scale: 1.06,
 			Shadows: []shadowSpec{
-				{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.30)}, // 蓝环 .3
-				{0, 8, 18, 0, ui.Hex("#0ea5e9").Alpha(0.18)}, // 蓝影 .18
+				{0, 0, 0, 1, s.Hex("#0ea5e9").Alpha(0.30)},  // 蓝环 .3
+				{0, 8, 18, 0, s.Hex("#0ea5e9").Alpha(0.18)}, // 蓝影 .18
 			},
 		}
 	}
 	return ownerFacePaint{
 		Scale: 1,
 		Shadows: []shadowSpec{
-			{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.18)}, // 蓝环 .18
-			{0, 4, 12, 0, shadowInk.Alpha(0.10)},        // 墨影 .1
+			{0, 0, 0, 1, s.Hex("#0ea5e9").Alpha(0.18)}, // 蓝环 .18
+			{0, 4, 12, 0, shadowInk.Alpha(0.10)},       // 墨影 .1
 		},
 	}
 }
 
 // ownerFaceBorder 是头像的 1.5px 白 .7 描边（原版 #video-owner-face）。
-func ownerFaceBorder() ui.Color { return ui.Hex("#ffffff").Alpha(0.70) }
+func ownerFaceBorder() s.Color { return s.Hex("#ffffff").Alpha(0.70) }
 
 // ownerFaceFocusShadows 是头像拿到键盘焦点时的 box-shadow（原版
 // `#video-owner-face:focus-visible`）：2px 蓝环 + 淡墨影，整组替换悬停那两道。
 func ownerFaceFocusShadows() []shadowSpec {
 	return []shadowSpec{
-		{0, 0, 0, 2, ui.Hex("#0284c7")},      // 0 0 0 2px var(--studio-blue)
+		{0, 0, 0, 2, s.Hex("#0284c7")},       // 0 0 0 2px var(--studio-blue)
 		{0, 4, 12, 0, shadowInk.Alpha(0.10)}, // 0 4px 12px rgba(15,23,42,.1)
 	}
 }
@@ -111,9 +112,9 @@ func ownerGlassGradient() ui.LinearGradient {
 	return ui.LinearGradient{
 		Angle: 180,
 		Stops: []ui.GradientStop{
-			{Color: ui.Hex("#ffffff").Alpha(0.22), At: 0},
-			{Color: ui.Hex("#ffffff").Alpha(0.06), At: 0.45},
-			{Color: ui.Hex("#0ea5e9").Alpha(0.06), At: 1},
+			{Color: s.Hex("#ffffff").Alpha(0.22), At: 0},
+			{Color: s.Hex("#ffffff").Alpha(0.06), At: 0.45},
+			{Color: s.Hex("#0ea5e9").Alpha(0.06), At: 1},
 		},
 	}
 }
@@ -123,12 +124,28 @@ func ownerGlassGradient() ui.LinearGradient {
 // 外加原版两道 inset（上缘白高光、下缘墨影，画在渐变之上）。
 //
 // 声明成 var 便于测试换桩退回旧的两层画法做反证。
-var ownerGlassOverlay = func(c *ui.Context, hovered bool) {
-	glass := ui.Box(c).Absolute().Left(0).Top(0).
-		Size(ownerGlassSize, ownerGlassSize).Radius(RadiusPill).PassThrough()
-	glass.Opacity(glass.AnimateTo("owner-glass-fade",
-		ownerGlassOpacity(hovered), ownerGlassFadeAnim))
-	glass.LinearGradient(ownerGlassGradient())
-	glass.InsetShadow(0, 1, 2, 0, ui.Hex("#ffffff").Alpha(0.60))
-	glass.InsetShadow(0, -1, 2, 0, shadowInk.Alpha(0.08))
+var ownerGlassOverlay = func(hovered *ui.Signal[bool]) {
+	ap := app10()
+	glass := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(ownerGlassSize), s.Height(ownerGlassSize), s.Radius(RadiusPill)).PassThrough(true)
+	// 初始目标读 Peek（保留式信息岛不在悬停时重建）；悬停翻转由下面的
+	// Watch 更新持久动画目标 —— 只重绘，不重建信息岛（原先在构建体里
+	// hovered.Get() 是未订阅读：保留式岛下悬停根本不会触发目标更新）。
+	target := ownerGlassOpacity(hovered.Peek())
+	fade := ap.elPoseAnim(glass, "owner-glass-fade", "", target, ownerGlassFadeAnim)
+	if reduceMotion() {
+		fade.Jump(target)
+	}
+	glass.Style(ui.LiveOpacity(fade))
+	glass.Style(ui.GradientFill(ownerGlassGradient()))
+	// 两条内影必须一次写：1.0 的阴影是一个属性，分两次 Style 会只剩后一条。
+	glass.Style(s.Shadow(
+		s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.Hex("#ffffff").Alpha(0.60), Inset: true},
+		s.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
+	ui.Watch(func() bool { return hovered.Get() }, func(on, _ bool) {
+		t := ownerGlassOpacity(on)
+		f := ap.elPoseAnim(glass, "owner-glass-fade", "", t, ownerGlassFadeAnim)
+		if reduceMotion() {
+			f.Jump(t)
+		}
+	})
 }

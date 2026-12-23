@@ -2,13 +2,11 @@ package view
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/vst93/bili-fm/app/internal/imagecache"
 )
 
 // 抽屉（原版是 HeroUI 的 Drawer，样式在 globals.css 里被整体覆写）：
@@ -73,11 +71,22 @@ var (
 // 桌面要求减少动态效果时，原版对评论行 / 弹幕胶囊 / 时间标签 / 分组行写了
 // `transition: none`（globals.css 的 prefers-reduced-motion 块），所以这里
 // 直接铺目标色（当帧到位）。
-var drawerFadeColor = func(c *ui.Context, b ui.Element, key string, target ui.Color, a ui.Animation) ui.Color {
-	if reduceMotion(c) {
+var drawerFadeColor = func(b ui.Element, key string, target style.Color, a ui.Animation) style.Color {
+	if reduceMotion() {
 		return target
 	}
-	return b.AnimateColor(key, target, a)
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
+	return animColorValue(key, target, a)
+}
+
+// drawerFadeColorLive 是 drawerFadeColor 的 paint-only 版本：返回 func() style.Color
+// 交给颜色属性，过渡期间只重绘不重建整窗。
+var drawerFadeColorLive = func(b ui.Element, key string, target style.Color, a ui.Animation) func() style.Color {
+	if reduceMotion() {
+		return func() style.Color { return target }
+	}
+	v := app10().elAnimColorLive(b, key, "", target, a)
+	return func() style.Color { return v.Get() }
 }
 
 // drawerSnap 是抽屉下滑手势的落点（ui.Draggable 的 Snap）：松手时位置在上半
@@ -169,9 +178,17 @@ func drawerAnimOffset(moving, closing bool, start, now time.Time, h float32) (of
 }
 
 // 同一时刻只有一个抽屉打开（App.Drawer）。
-func (a *App) drawer(c *ui.Context) {
+// drawerSlideObs 是松手后弹簧的 Watch compute 快照（位置 + 是否落定）。
+// 两者都要订阅：落定时 y 可能不再变，靠 settled 翻面触发收尾。
+type drawerSlideObs struct {
+	y       float32
+	settled bool
+}
+
+func (a *App) drawer() {
 	// 关抽屉时 a.Drawer 被清空，但面板不能瞬间消失：先进入退场（用最后显示
 	// 的 key 继续渲染，面板下滑 + 遮罩淡出），停稳后再真正移出视图。
+	c := ui.Current()
 	if a.Drawer == "" {
 		if a.drawerShown == "" {
 			a.drawerOpenKey = ""
@@ -196,7 +213,15 @@ func (a *App) drawer(c *ui.Context) {
 			// 退场动画走完：面板已经滑到窗口外，这一帧起真正移出视图。放在构建
 			// 之前，省掉最后一帧的整窗重绘。
 			a.drawerShown, a.drawerClosing = "", false
-			a.drawerOpenKey, a.drawerOffset = "", ui.Point{}
+			a.drawerOpenKey = ""
+			if a.drawerExitTimer != nil {
+				a.drawerExitTimer()
+				a.drawerExitTimer = nil
+			}
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
+			}
+			a.drawerOffset.Set(ui.Point{})
 			return
 		}
 	} else {
@@ -205,7 +230,9 @@ func (a *App) drawer(c *ui.Context) {
 	// 渲染用的 key：退场时用最后显示的那个。
 	key := pick(a.Drawer == "", a.drawerShown, a.Drawer)
 
-	_, winH := c.Size()
+	// 窗口尺寸的订阅由抽屉岛的 key（drawerChromeKey / drawerKey 里的
+	// rt.sizeR.Get()）负责；这里只是读本帧快照，不重复订阅。
+	winH := c.Size().Peek().Height
 	// min(92vh, 100vh - 54px)：54 是播放栏高度，抽屉不盖住它。
 	h := min(winH*0.92, winH-54)
 
@@ -213,7 +240,10 @@ func (a *App) drawer(c *ui.Context) {
 	// 退场时不参与（key 用 drawerShown）。
 	if !a.drawerClosing {
 		if a.Drawer != a.drawerOpenKey {
-			a.drawerOffset = ui.Point{}
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
+			}
+			a.drawerOffset.Set(ui.Point{})
 		}
 		_, a.drawerOpenKey, a.drawerEnterAt =
 			drawerEnterStep(a.Drawer, a.drawerOpenKey, a.drawerEnterAt, c.Now())
@@ -225,14 +255,56 @@ func (a *App) drawer(c *ui.Context) {
 	if a.drawerClosing {
 		startAt = a.drawerExitAt
 	}
-	moving := !startAt.IsZero() && c.Now().Sub(startAt) < drawerIn
-	offset, animating := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
-	if animating {
-		c.AnimationFrame()
+	if a.drawerSlide == nil {
+		a.drawerSlide = ui.NewAnimatedDetached(0, ui.Smooth)
 	}
-	overlay := ui.Box(c).Absolute().Fill()
-	overlay.Background(ui.Hex("#0f172a").Alpha(0.12))
-	var dragY float32
+	moving := !startAt.IsZero() && c.Now().Sub(startAt) < drawerIn
+	// 入退场位移：持久动画值按时间戳起跳（easeOutCubic = ui.EaseOut），
+	// 面板 Bottom 与遮罩不透明度用 style.Dynamic 跟随它和拖拽信号，
+	// 220ms 过渡期间只布局/重绘，不再逐帧重建整窗。
+	if a.drawerAnim == nil {
+		a.drawerAnim = ui.NewAnimatedDetached(0, ui.Animation{})
+	}
+	if a.drawerAnimStart != startAt || a.drawerAnimClosing != a.drawerClosing || a.drawerAnimH != h {
+		a.drawerAnimStart, a.drawerAnimClosing, a.drawerAnimH = startAt, a.drawerClosing, h
+		cur, _ := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
+		target := float32(0)
+		if a.drawerClosing {
+			target = h
+		}
+		if moving {
+			remaining := startAt.Add(drawerIn).Sub(c.Now())
+			if remaining <= 0 {
+				a.drawerAnim.Jump(target)
+			} else {
+				a.drawerAnim.Jump(cur)
+				a.drawerAnim.Animate(target, ui.Animation{Duration: remaining, Ease: ui.EaseOut})
+			}
+		} else {
+			a.drawerAnim.Jump(target)
+		}
+		if a.drawerClosing && a.drawerExitTimer == nil {
+			a.drawerExitTimer = c.After(drawerIn+time.Millisecond, func() {
+				a.shellQueueLocal(islandDrawer)
+				a.Update(func() {})
+			})
+		}
+	}
+	if !a.drawerClosing && a.drawerExitTimer != nil {
+		a.drawerExitTimer()
+		a.drawerExitTimer = nil
+	}
+	offset, _ := drawerAnimOffset(moving, a.drawerClosing, startAt, c.Now(), h)
+	_ = offset
+	overlay := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
+	// 遮罩跟着面板位置直接改不透明度：贴底 12%、滑到底 0%。
+	overlay.Style(style.Dynamic(func() style.Attr {
+		off := a.drawerAnim.Get()
+		if a.drawerOffset != nil {
+			off += a.drawerOffset.Get().Y
+		}
+		return style.Background(style.Hex("#0f172a").Alpha(0.12 * drawerFade(off, h)))
+	}))
 	overlay.Children(func() {
 		// One shared blur sits behind the entire drawer. A thin tinted veil,
 		// directional sheen and rim provide depth without stacking opaque fills.
@@ -249,37 +321,48 @@ func (a *App) drawer(c *ui.Context) {
 		// （既有的残留差异）。改成「上边 1px 布局边 + 全圈 1px 不占布局的聚光
 		// 描边」（paintPlayerRim 画的就是 --liquid-rim；面板面积大，走其中的
 		// 定向光带分支），正文宽度与原版逐值对齐。
-		panel := ui.Column(c).Absolute().Left(0).Right(0).Bottom(-offset).Height(h).
-			Radius(18, 18, 0, 0).Label("内容抽屉").
-			Clip().
+		// TODO(mygo 1.0): .Bottom(-offset) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Bottom(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .BorderColor(a.Theme.GlassBorder) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .InsetShadow(a.Theme.Highlight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		panel := ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(h), style.Overflow(style.Clip), style.BorderColor(a.Theme.GlassBorder), style.Shadow(style.BoxShadow{X:
+
+		// `::after`：整圈 1px 聚光描边（原版 inset:0 + padding 1px + mask
+		// exclude，不占布局）。::after 没有 opacity 覆写 ⇒ 整圈 1；面板面积大，
+		// 走 paintPlayerRim 的定向光带分支。
+
+		0, Y: 1, Blur: 1, Spread: 0, Color: a.Theme.Highlight, Inset: true}, style.BoxShadow{X: 0, Y: -16, Blur: 50, Spread: 0, Color: shadowInk.Alpha(0.08)}), style.BorderWidth(1, 0, 0, 0), style.Radius(18, 18, 0, 0)).Label("内容抽屉").
 			Material(cssGlassLayer(drawerBlurRadius, a.Theme.panelFill(), a.Theme.glassSheen(), a.Theme.glassSheenFade())).
-			BorderWidth(1, 0, 0, 0).BorderColor(a.Theme.GlassBorder).
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				// `::after`：整圈 1px 聚光描边（原版 inset:0 + padding 1px + mask
-				// exclude，不占布局）。::after 没有 opacity 覆写 ⇒ 整圈 1；面板面积大，
-				// 走 paintPlayerRim 的定向光带分支。
 				paintPlayerRim(p, r, 18, 0.65)
-			}).
-			InsetShadow(0, 1, 1, 0, a.Theme.Highlight).
-			Shadow(0, -16, 50, 0, shadowInk.Alpha(0.08))
+			})
+
 		// v0.4.5 的 Draggable：按住面板空白处（表头、边距——正文的滚动区是
 		// 更内层的交互元素，不会抢走手势）往下拖，松手弹回或被甩到底关闭。
 		// 偏移叠在布局位移之上。
 		// Rigid：向上拖到 0 就停住，不能再被橡胶带拉出负偏移（用户报
 		// 「表头可以按住往上拖」）。向下仍然可拖到 h 关闭；Bounds 的
 		// 0..h 与原版「只往下滑」一致。
-		panel.Draggable(&a.drawerOffset, ui.DraggableOptions{
-			Axis:   ui.Vertical,
-			Rigid:  true,
-			Bounds: &ui.Rect{Y: 0, H: h},
-			Snap:   drawerSnap(h),
-		})
+		// 拖拽自己做而不用 ui.Draggable：视图每帧重建，Draggable 的手势状态挂在
+		// 元素上，重建后手势就断了（按下与第一次移动之间就换了一棵树）。
+		// 面板带 Key：按压按 Key 跨重建收养（fork 的 pressOrphanKey），移动事件
+		// 会继续送到新元素上的同一个 handler。
+		panel.Style(style.Dynamic(func() style.Attr {
+			off := a.drawerAnim.Get()
+			if a.drawerOffset != nil {
+				off += a.drawerOffset.Get().Y
+			}
+			return style.Bottom(-off)
+		}))
+		a.drawerDragPanel(panel, h)
 		// 正文按 key 渲染（退场时 a.Drawer 已空，临时摆回最后显示的 key）。
 		real := a.Drawer
 		a.Drawer = key
 		panel.Children(func() {
-			a.drawerHeader(c)
-			a.drawerBody(c)
+			a.drawerHeader()
+			a.island(islandDrawerBody, true, a.drawerKey, func() {
+				a.drawerBodyIsland(key)
+			})
 		})
 		// 只有渲染期间没人动过 a.Drawer 时才把临时的 key 摆回原值。
 		// 若表头 / 正文的动作改了它（最典型的是点关闭键 a.Drawer = ""，
@@ -290,18 +373,63 @@ func (a *App) drawer(c *ui.Context) {
 		}
 		// DragOffset 是本帧面板实际显示的偏移（跟手 / 回弹途中都算），
 		// 叠在布局位移之上，用它让遮罩跟着下滑变淡。
-		dragY = offset + panel.DragOffset().Y
-		if !a.drawerClosing && drawerDismissed(a.drawerOffset.Y, h, panel.Transitioning()) {
+		// TODO(mygo 1.0): DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]
+		// drawerOffset 由 openDrawer 建立；直接摆状态跑抽屉（测试）时可能还
+		// 没有它。
+		var dragOff float32
+		if a.drawerSlideBusy && a.drawerSlide != nil {
+			dragOff = a.drawerSlide.Peek()
+		} else if a.drawerOffset != nil {
+			dragOff = a.drawerOffset.Peek().Y
+		}
+		// TODO(mygo 1.0): .Transitioning() returns a ui.Reader[bool] in 1.0: read it with Get in a binding
+		trans := panel.Transitioning()
+		// 不在任何过渡里的元素（例如手动摆好状态、直接跑抽屉的测试）拿到的
+		// reader 是 nil：当作没有过渡。
+		transitioning := trans != nil && trans.Peek()
+		if !a.drawerClosing && !a.drawerSlideBusy && drawerDismissed(dragOff, h, transitioning) {
 			// 拖拽已经把它滑出去了，下一帧走退场收尾（offset 保持，别弹回）。
 			a.closeDrawer()
 		}
 	})
-	// 遮罩跟着面板位置直接改不透明度（不再用 AnimatePose 的 Fade：那会把遮罩
-	// 也打上 transform 的慢路径）：贴底 12%、滑到底 0%。
-	overlay.Background(ui.Hex("#0f172a").Alpha(0.12 * drawerFade(dragY, h)))
+	if a.drawerSlideBusy && a.drawerSlide != nil && a.drawerSlide.Settled() {
+		a.drawerSlideBusy = false
+		slideY := a.drawerSlide.Peek()
+		if a.drawerOffset != nil {
+			a.drawerOffset.Set(ui.Point{X: 0, Y: slideY})
+		}
+		if slideY >= h-0.5 && !a.drawerClosing {
+			a.closeDrawer()
+		}
+	}
+	// 松手后的弹簧把位置镜像回 drawerOffset（面板/遮罩都绑它）：Watch 的
+	// compute 跟 drawerSlide，apply（非 owned 作用域，允许写信号）逐帧写回，
+	// 落定后清 busy 并在需要时走退场——全程不重建整窗，也不依赖下一帧重建
+	// 才收尾。原先用 Effect 在计算体里同时写信号 / 收尾，框架会报 owned write。
+	ui.Watch(
+		func() drawerSlideObs {
+			return drawerSlideObs{y: a.drawerSlide.Get(), settled: a.drawerSlide.Settled()}
+		},
+		func(cur, _ drawerSlideObs) {
+			if !a.drawerSlideBusy {
+				return
+			}
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
+			}
+			a.drawerOffset.Set(ui.Point{X: 0, Y: cur.y})
+			if cur.settled {
+				a.drawerSlideBusy = false
+				if cur.y >= h-0.5 && !a.drawerClosing {
+					a.closeDrawer()
+				}
+				a.shellQueueLocal(islandDrawer)
+				a.Update(func() {})
+			}
+		})
 	// 点覆盖层空白处关闭（面板在它上面，点面板不会关）。退场中不再响应。
-	if !a.drawerClosing && overlay.Clicked() {
-		a.closeDrawer()
+	if !a.drawerClosing {
+		overlay.OnClick(func() { a.closeDrawer() })
 	}
 }
 
@@ -311,17 +439,103 @@ const drawerHeaderFillAlpha = 0.20
 // drawerHeader 是抽屉头部（`[data-slot="wrapper"] > section > header`）：
 // 高 48、右侧留 44 给绝对定位的关闭键、下边框 1px rgba(100,116,139,0.14)。
 // 表头里放：抽屉自己的 tab（或标题）+ 刷新键。
-func (a *App) drawerHeader(c *ui.Context) {
+// drawerDragPanel 给抽屉面板挂头部拖拽：向下拖到一定比例松手关闭，向上
+// 被 Rigid 钳在 0（用户确认「向下拖动关闭倒是还可以」）。
+func (a *App) drawerDragPanel(panel ui.Element, h float32) {
+	panel.Key("drawer-panel")
+	panel.OnPointer(func(ev ui.PointerEvent) {
+		now := ui.Current().Now()
+		switch ev.Kind {
+		case ui.PointerPress:
+			if a.drawerSlideBusy && a.drawerSlide != nil {
+				y := a.drawerSlide.Peek()
+				a.drawerSlide.Stop()
+				a.drawerSlideBusy = false
+				if a.drawerOffset != nil {
+					a.drawerOffset.Set(ui.Point{X: 0, Y: y})
+				}
+			}
+			a.drawerDragFrom = ev.Window.Y
+			if a.drawerOffset != nil {
+				a.drawerDragBase = a.drawerOffset.Peek().Y
+			} else {
+				a.drawerDragBase = 0
+			}
+			a.drawerDragLastY, a.drawerDragLastAt = ev.Window.Y, now
+			a.drawerDragVel = 0
+			a.drawerDragging = true
+		case ui.PointerMove:
+			if !a.drawerDragging || ev.Button != 0 {
+				return
+			}
+			y := a.drawerDragBase + (ev.Window.Y - a.drawerDragFrom)
+			y = min(max(y, 0), h)
+			if dt := now.Sub(a.drawerDragLastAt).Seconds(); dt > 0 {
+				a.drawerDragVel = (ev.Window.Y - a.drawerDragLastY) / float32(dt)
+			}
+			a.drawerDragLastY, a.drawerDragLastAt = ev.Window.Y, now
+			if a.drawerOffset == nil {
+				a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
+			}
+			a.drawerOffset.Set(ui.Point{X: 0, Y: y})
+		case ui.PointerRelease, ui.PointerCancel:
+			if !a.drawerDragging {
+				return
+			}
+			a.drawerDragging = false
+			cur := a.drawerDragBase
+			if a.drawerOffset != nil {
+				cur = a.drawerOffset.Peek().Y
+			}
+			// 与 main 的 ui.Draggable{Snap: drawerSnap(h)} 同一条：松手位置按
+			// 甩出的速度投影后再取最近落点（0 弹回 / h 甩下去），走 Smooth 弹簧。
+			// 与 ui.Draggable 同一条速度判定：松手前静止超过 50ms 视为没甩；
+			// 甩出速度封顶 8000 DIP/s。
+			vel := a.drawerDragVel
+			if now.Sub(a.drawerDragLastAt) > 50*time.Millisecond {
+				vel = 0
+			}
+			if vel > 8000 {
+				vel = 8000
+			} else if vel < -8000 {
+				vel = -8000
+			}
+			target := a.drawerDragBase
+			if ev.Kind == ui.PointerRelease {
+				projected := ui.Project(cur, vel)
+				target = drawerSnap(h)(ui.Point{X: 0, Y: projected}).Y
+			}
+			if a.drawerSlide != nil {
+				a.drawerSlide.Stop()
+				a.drawerSlide.Jump(cur)
+				a.drawerSlide.Animate(target, ui.Animation{Spring: ui.SpringOptions{
+					Duration: 500 * time.Millisecond,
+					Velocity: vel,
+				}})
+				a.drawerSlideBusy = true
+			} else {
+				if a.drawerOffset == nil {
+					a.drawerOffset = ui.NewSignal(ui.Point{}).OwnedWrite()
+				}
+				a.drawerOffset.Set(ui.Point{X: 0, Y: target})
+				if target >= h-0.5 && !a.drawerClosing {
+					a.closeDrawer()
+				}
+			}
+		}
+	})
+}
+
+func (a *App) drawerHeader() {
 	t := a.Theme
 	// HeroUI 的 DrawerHeader/DrawerBody 都是 px-6（24），所以表头左边距
 	// 与正文一致；右侧 44 给绝对定位的关闭键让位。
 	//
 	// A light veil keeps the header in the same translucent pane as its content.
-	ui.Row(c).FillWidth().Height(48).Shrink(0).Padding(0, 44, 0, 24).
-		Gap(8).AlignItems(ui.Center).
-		Background(t.glassVeil(ui.Hex("#ffffff").Alpha(drawerHeaderFillAlpha), "#1c2c42", .24)).
+	// TODO(mygo 1.0): .Background(t.glassVeil(style.Hex("#ffffff").Alpha(drawerHeaderFillAlpha), "#1c2c42", .24)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(style.Width(style.Fill), style.Height(48), style.NoShrink(true), style.Padding(0, 44, 0, 24), style.Gap(8), style.Align(style.Center), style.Background(t.glassVeil(style.Hex("#ffffff").Alpha(drawerHeaderFillAlpha), "#1c2c42", .24))).
 		Children(func() {
-			a.drawerTabs(c)
+			a.drawerTabs()
 			// 原版 drawer header 默认类是 flex + px-6 py-4（无 justify / 无弹性占位），
 			// 组件又不加 spacer，所以表头内容全部靠左排（刷新键紧跟在 tab 后面，
 			// 不是被推到右边）。收藏抽屉例外：横向滚动的收藏夹 tab 自己 flex:1，
@@ -342,7 +556,7 @@ func (a *App) drawerHeader(c *ui.Context) {
 				}
 				st := refreshKeyStateFor(a.Drawer, a.HistTab,
 					histLoading, a.DanmakuLoading || extraLoading, a.RepliesLoading)
-				a.headerButtonOff(c, "drawer-refresh", st.Label, iconRefresh, refreshSize, ui.Hex("#333333"), st.Spin, st.Spinner, func() {
+				a.headerButtonOff("drawer-refresh", st.Label, iconRefresh, refreshSize, style.Hex("#333333"), st.Spin, st.Spinner, func() {
 					if a.Act.Reload != nil {
 						a.Act.Reload()
 					}
@@ -350,26 +564,31 @@ func (a *App) drawerHeader(c *ui.Context) {
 			}
 			// 原版历史抽屉的顺序是「tab」「刷新」「隐身」，隐身开关在刷新键右边。
 			if a.Drawer == "history" && a.HistTab == HistHistory {
-				a.incognitoSwitch(c)
+				a.incognitoSwitch()
 			}
 		})
 	// 分割线：灰蓝暗线 + 下方 1px 白高光，模拟玻璃截面（原版 header 的
 	// border-bottom + box-shadow 两层）。
-	ui.Box(c).FillWidth().Height(2).Shrink(0).Children(func() {
-		ui.Box(c).FillWidth().Height(1).Shrink(0).Background(ui.Hex("#64748b").Alpha(0.14))
-		ui.Box(c).FillWidth().Height(1).Shrink(0).Background(pick(t.Mode == "dark", t.Highlight, ui.Hex("#ffffff").Alpha(0.40)))
+	ui.Box().Style(style.Width(style.Fill), style.Height(2), style.NoShrink(true)).Children(func() {
+		// TODO(mygo 1.0): .Background(style.Hex("#64748b").Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(style.Hex("#64748b").Alpha(0.14)))
+		// TODO(mygo 1.0): .Background(pick(t.Mode == "dark", t.Highlight, style.Hex("#ffffff").Alpha(0.40))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true), style.Background(pick(t.Mode == "dark", t.Highlight, style.Hex("#ffffff").Alpha(0.40))))
 	})
 
 	// 关闭键浮在右上角（原版是绝对定位的 close 按钮）。圆角是 HeroUI 按钮默认的
 	// md（8），不是工具键的 6；材质与并排的动作键同一套（headerAction）。
-	ui.Box(c).Absolute().Right(10).Top(8).Children(func() {
-		b := ui.ButtonBase(c.Key("drawer-close")).Size(32, 32).Radius(8).Center().
+	ui.Box().Style(style.Position(style.Absolute), style.Right(10), style.Top(8)).Children(func() {
+		b := ui.ButtonBase().Key("drawer-close").Style(style.Width(32), style.Height(32), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).
 			Label("关闭").Tooltip("关闭")
-		t.headerAction(c, b, false, 8)
-		b.Children(func() { ui.Icon(c, iconClose).Size(14, 14).TextColor(t.Muted) })
-		if b.Clicked() {
+		t.headerAction(b, false, 8)
+		b.Children(func() {
+			// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconClose).Style(style.Width(14), style.Height(14), style.TextColor(t.Muted))
+		})
+		b.OnClick(func() {
 			a.closeDrawer()
-		}
+		})
 	})
 }
 
@@ -389,15 +608,22 @@ func searchDrawerTitle(query string) string {
 }
 
 // drawerTabs 画抽屉表头左边的部分：列表抽屉是 tab，其余是一个标题。
-func (a *App) drawerTabs(c *ui.Context) {
+func (a *App) drawerTabs() {
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch a.Drawer {
 	case DrawerSearch:
 		// 原版 searchList 表头：「搜索」标题 + 排序 tab。
 		// 抽屉会盖住主窗的搜索药丸，标题里带上关键词：翻结果时不用关抽屉
 		// 也知道自己在看哪次搜索（浮窗里尤其重要）。
-		ui.Text(c, searchDrawerTitle(a.Query)).FontSize(14).FontWeight(600).SingleLine().
-			TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0).MaxWidth(220)
-		a.tabs(c, "sort", []tabItem{
+		if a.querySig == nil {
+			a.querySig = ui.NewSignal(a.Query).OwnedWrite()
+		}
+		title := func() string {
+			_ = a.querySig.Get()
+			return searchDrawerTitle(a.Query)
+		}
+		ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true), style.MaxWidth(220))
+		a.tabs("sort", []tabItem{
 			{Key: SortTotal, Label: "综合"},
 			{Key: SortClick, Label: "最多播放"},
 			{Key: SortUpdate, Label: "最新发布"},
@@ -406,7 +632,7 @@ func (a *App) drawerTabs(c *ui.Context) {
 			a.reload()
 		})
 	case "popular":
-		a.tabs(c, "rec", []tabItem{
+		a.tabs("rec", []tabItem{
 			{Key: RecHot, Label: "热门"},
 			{Key: RecRecommend, Label: "推荐"},
 		}, a.RecTab, func(k string) {
@@ -414,7 +640,7 @@ func (a *App) drawerTabs(c *ui.Context) {
 			a.reload()
 		})
 	case "history":
-		a.tabs(c, "hist", []tabItem{
+		a.tabs("hist", []tabItem{
 			{Key: HistHistory, Label: "观看历史"},
 			{Key: HistWatchLater, Label: "稍后再看"},
 		}, a.HistTab, func(k string) {
@@ -426,117 +652,135 @@ func (a *App) drawerTabs(c *ui.Context) {
 	case "favorite":
 		// 原版 collectList 表头文案「收藏列表」（14/600 #334155，字重由 header 的
 		// 全局规则统一给出）。
-		ui.Text(c, "收藏列表").FontSize(14).FontWeight(600).SingleLine().
-			TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0)
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("收藏列表").Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true))
 		// 原版表头**不判空**：收藏夹还没回来（或一个都没有）时照样画左右滚动键
 		// 与（空的）胶囊容器，空态只出现在正文里（.history-empty-tip）。之前这里
 		// 直接换成一行「暂无收藏内容」，既和正文的空态重复，也把两个滚动键藏掉了。
-		a.collectScrollBtn(c, "collect-left", "向左滚动", -200)
-		ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Height(32).
-			TrackScroll(&a.CollectScroll).Children(func() {
+		a.collectScrollBtn("collect-left", "向左滚动", -200)
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0), style.Height(32)).
+			Key("scroll:collect").TrackScroll(a.CollectScroll).Children(func() {
 			// 收藏夹胶囊一排也是 HeroUI 的 <Tabs aria-label="收藏夹切换">：
 			// 整排是 role=tablist + FocusGroup，每颗胶囊是 role=tab + aria-selected。
-			ui.Row(c).Gap(6).AlignItems(ui.Center).
-				Role(ui.RoleTabList).FocusGroup(ui.Horizontal).Label("收藏夹切换").
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).
+				Role(tabListRole()).FocusGroup(ui.Horizontal).Label("收藏夹切换").
 				Children(func() {
 					var els []ui.Element
 					for _, f := range a.Folders {
-						els = append(els, a.folderTab(c, f))
+						els = append(els, a.folderTab(f))
 					}
 					tabArrowSelect(els, func(i int) { a.selectFolderByIndex(i) })
 				})
 		})
-		a.collectScrollBtn(c, "collect-right", "向右滚动", 200)
+		a.collectScrollBtn("collect-right", "向右滚动", 200)
 	case "feed":
-		ui.Text(c, "动态列表").FontSize(14).FontWeight(600).SingleLine().TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0)
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("动态列表").Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true))
 	case DrawerUp:
-		a.upHeader(c)
+		a.upHeader()
 	case DrawerParts:
 		// 用户 issue #37 ①：从列表抽屉点进来的选集，表头最前面放一个返回键
 		//（回到上一层列表，并保留它离开时的滚动位置）。
 		if a.DrawerBack != "" {
-			a.headerButton(c, "parts-back", "返回上一层列表", iconLeft, 18, ui.Hex("#888888"), func() {
+			a.headerButton("parts-back", "返回上一层列表", iconLeft, 18, style.Hex("#888888"), func() {
 				a.backToDrawer()
 			})
 		}
-		a.partsHeader(c)
+		a.partsHeader()
 	case DrawerDanmaku:
-		a.danmakuTabs(c)
+		a.danmakuTabs()
 	case DrawerPlaylist:
-		a.playlistTabs(c)
+		a.playlistHeader()
 	case DrawerSeries:
-		ui.Text(c, a.seriesLabel()).FontSize(14).FontWeight(600).SingleLine().
-			TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0)
-		// 旧版的「播放全部」：把整个合集当队列从第一条开始放。
-		// 原版 seriesList 的按钮有二态：列表为空或正在拉取时禁用
-		//（isDisabled / isLoading），拉取中画 Spinner 替代播放图标。
+		// 合集抽屉表头：合集名 + 「添加到：X」目标芯片 + 「全部添加」。
+		// 原版这里是「播放全部」；本 fork 统一播放列表后改为把合集全部加入
+		// 当前添加目标（不自动起播，提示条里给「去播放」）。
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.seriesLabel()).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true), style.MinWidth(0), style.Ellipsis("…"))
+		a.addTargetChip()
 		spinner, enabled := seriesPlayAllSpec(a.SeriesPlayAllPending,
 			len(a.ListFor(DrawerSeries).Cards) > 0)
-		if b := ui.ButtonBase(c.Key("series-play-all")).Height(32).Padding(0, 12).
-			Radius(Radius).Center().Label("播放全部").Tooltip("播放合集中的全部视频"); true {
-			b.Disabled(!enabled)
-			a.Theme.headerAction(c, b, false, Radius)
+		tip := fmt.Sprintf("将合集中的全部视频添加到《%s》", a.AddTargetName())
+		b := ui.ButtonBase().Key("series-add-all").Style(style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label("全部添加").Tooltip(tip)
+		// 禁用键不挂 tooltip（与其它禁用键同一约定）。
+		b.Disabled(!enabled)
+		{
+			a.Theme.headerAction(b, false, Radius)
 			b.Children(func() {
-				ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Gap(5), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 					if spinner {
-						// 原版 isLoading 时 HeroUI 画 Spinner 替代 <Play />。
-						ui.Spinner(c).Size(16, 16).TextColor(a.Theme.text(ui.Hex("#2563eb")))
+						// 拉取在途：转圈 + 禁用（沿用原版 isLoading 形态）。
+						ui.Spinner().Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(style.Hex("#2563eb"))))
 					} else {
-						// 原版 <Play fill="#666" size={16} theme="filled" />：灰色圆盘
-						// + 挖白三角（逐色 Image）。
-						ui.Image(c, iconPlayFilled).Size(16, 16).TextColor(a.Theme.text(ui.Hex("#666666")))
+						// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#666666"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Icon(iconAdd).Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(style.Hex("#666666"))))
 					}
-					ui.Text(c, "播放全部").FontSize(12).TextColor(a.Theme.text(ui.Hex("#475569")))
+					// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#475569"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("全部添加").Style(style.FontSize(12), style.TextColor(a.Theme.text(style.Hex("#475569"))))
 				})
 			})
-			if b.Clicked() && enabled && a.Act.SeriesPlayAll != nil {
-				a.Act.SeriesPlayAll()
-			}
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			b.OnClick(func() {
+
+				if enabled && a.Act.SeriesPlayAll != nil {
+					a.Act.SeriesPlayAll()
+
+				}
+
+			})
 		}
 	default:
-		ui.Text(c, a.drawerTitle()).FontSize(14).FontWeight(600).SingleLine().
-			TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0)
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.drawerTitle()).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true))
 	}
 }
 
 // upHeader 是 UP 空间抽屉的表头（原版 upVideoList.tsx）：
 // 「{名字}」的空间 + 关注 / 已关注 + 视频 / 合集 tab。
-func (a *App) upHeader(c *ui.Context) {
+func (a *App) upHeader() {
 	// 原版 upVideoList 表头：「name」的空间（14/600 #334155，见 header 全局规则）
 	// + 粉丝数（12 default-500）+ 关注键（min-w 70、图标 14）。
-	ui.Text(c, fmt.Sprintf("「%s」的空间", a.UpName)).FontSize(14).FontWeight(600).
-		SingleLine().MaxWidth(200).TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0)
+	// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#334155"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Textf("「%s」的空间", a.UpName).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(200), style.TextColor(a.Theme.text(style.Hex("#334155"))), style.NoShrink(true))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.UpFans > 0 {
-		ui.Text(c, "粉丝 "+fanCount(a.UpFans)).FontSize(12).SingleLine().
-			TextColor(a.Theme.text(ui.Hex("#71717a"))).Shrink(0)
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#71717a"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("粉丝 "+fanCount(a.UpFans)).Style(style.FontSize(12), style.SingleLine(true), style.TextColor(a.Theme.text(style.Hex("#71717a"))), style.NoShrink(true))
 	}
 
 	label, spinner := upFollowSpec(a.UpFollowPending, a.UpFollowed)
-	b := ui.ButtonBase(c.Key("up-follow")).MinWidth(70).Height(32).Padding(0, 12).
-		Radius(Radius).Center().Label(label).Tooltip(label)
+	b := ui.ButtonBase().Key("up-follow").Style(style.MinWidth(70), style.Height(32), style.Padding(0, 12), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label(label).Tooltip(label)
 	// 原版关注键在「查关注状态 / 关注请求在途」时禁用（isCheckingFollow /
 	// isFollowingLoading）：挡住连点，避免 follow 与 unfollow 各发一次。
 	b.Disabled(a.UpFollowPending)
-	a.Theme.headerAction(c, b, false, Radius)
+	a.Theme.headerAction(b, false, Radius)
 	b.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if spinner {
 			// 原版 <Spinner size="sm" />：转圈替代图标 + 文案。
-			ui.Spinner(c).Size(16, 16).TextColor(a.Theme.text(ui.Hex("#2563eb")))
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#2563eb"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Spinner().Style(style.Width(16), style.Height(16), style.TextColor(a.Theme.text(style.Hex("#2563eb"))))
 			return
 		}
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 			// 原版：关注态是 Close #666 + 默认字色；未关注是 Add + text-primary。
-			ui.Icon(c, pick(a.UpFollowed, iconFollowed, iconFollow)).Size(14, 14).
-				TextColor(a.Theme.text(pick(a.UpFollowed, ui.Hex("#666666"), ui.Hex("#2563eb"))))
-			ui.Text(c, label).FontSize(14).
-				TextColor(a.Theme.text(pick(a.UpFollowed, ui.Hex("#3f3f46"), ui.Hex("#2563eb"))))
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(a.UpFollowed, style.Hex("#666666"), style.Hex("#2563eb")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(pick(a.UpFollowed, iconFollowed, iconFollow)).Style(style.Width(14), style.Height(14), style.TextColor(a.Theme.text(pick(a.UpFollowed, style.Hex("#666666"), style.Hex("#2563eb")))))
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(pick(a.UpFollowed, style.Hex("#3f3f46"), style.Hex("#2563eb")))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(style.FontSize(14), style.TextColor(a.Theme.text(pick(a.UpFollowed, style.Hex("#3f3f46"), style.Hex("#2563eb")))))
 		})
 	})
-	if b.Clicked() && !a.UpFollowPending && a.Act.ToggleFollow != nil {
-		a.Act.ToggleFollow()
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
 
-	a.tabs(c, "up", []tabItem{
+		if !a.UpFollowPending && a.Act.ToggleFollow != nil {
+			a.Act.ToggleFollow()
+
+		}
+
+	})
+
+	a.tabs("up", []tabItem{
 		{Key: UpTabVideos, Label: "视频"},
 		{Key: UpTabSeries, Label: "合集"},
 	}, a.UpTab, func(k string) {
@@ -600,8 +844,10 @@ const (
 )
 
 // windowWidth 是这一帧的窗口宽度（DIP）——抽屉里的媒体查询断点按视口宽度判定。
-func windowWidth(c *ui.Context) float32 {
-	w, _ := c.Size()
+func windowWidth() float32 {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
+	w := c.Size().Get().Width
 	return w
 }
 
@@ -662,56 +908,64 @@ func historyRefreshLabel(tab string) string {
 // incognitoInk 是隐身开关的墨色（图标 / 文字 / 轨道都用它）：开启时青
 // #0e7490，关闭时 #64748b。原版 `.history-incognito-switch[data-active="true"]`
 // 把图标与文字都改成青色。
-func incognitoInk(on bool) ui.Color {
-	return pick(on, ui.Hex("#0e7490"), ui.Hex("#64748b"))
+func incognitoInk(on bool) style.Color {
+	return pick(on, style.Hex("#0e7490"), style.Hex("#64748b"))
 }
 
 // incognitoTrack 画开关右端的小轨道（原版 .history-incognito-track /
 // .history-incognito-thumb）：27×16（padding 2、圆角 999、内凹影）、
 // 滑块 12，打开时右移 11。抽屉表头与设置菜单里那颗开关共用它。
-func incognitoTrack(c *ui.Context, on bool) {
-	ui.Box(c).Width(27).Height(16).Shrink(0).Radius(RadiusPill).Padding(2).
-		InsetShadow(0, 1, 2, 0, ui.Hex("#0f172a").Alpha(0.10)).
-		Background(pick(on, ui.Hex("#0891b2"), ui.Hex("#64748b").Alpha(0.32))).
+func incognitoTrack(on bool) {
+	// TODO(mygo 1.0): .InsetShadow(style.Hex("#0f172a").Alpha(0.10)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Background(pick(on, style.Hex("#0891b2"), style.Hex("#64748b").Alpha(0.32))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(style.Width(27), style.Height(16), style.NoShrink(true), style.Radius(RadiusPill), style.Padding(2), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.10), Inset: true}), style.Background(pick(on, style.Hex("#0891b2"), style.Hex("#64748b").Alpha(0.32)))).
 		Children(func() {
-			ui.Box(c).Size(12, 12).Radius(RadiusPill).Background(ui.Hex("#ffffff")).
-				Margin(0, 0, 0, pick(on, float32(11), float32(0)))
+			ui.Box().Style(style.Width(12), style.Height(12), style.Radius(RadiusPill), style.Background(style.Hex("#ffffff")), style.Margin(0, 0, 0, pick(on, float32(11), float32(0))))
 		})
 }
 
 // 32 高、图标 + 文字 + 一个小轨道。打开后不读也不写云端进度。
-func (a *App) incognitoSwitch(c *ui.Context) {
+func (a *App) incognitoSwitch() {
 	// 原版 .history-incognito-switch：min-width 92、高 32、gap 7、padding 0 8、
 	// 圆角 8、1px 边 rgba(100,116,139,.2)、底 rgba(255,255,255,.34)，
 	// 内高光 + 淡投影；开启时转青（#0e7490 / 底 rgba(207,250,254,.5)）。
 	// ≤520 时原版把 min-width 收到 66 并隐藏文字标签（只剩图标 + 轨道）。
-	minW, showLabel := incognitoLayout(windowWidth(c))
+	minW, showLabel := incognitoLayout(windowWidth())
 	// 原版这颗键是 `role="switch"` + `aria-checked={isIncognitoMode}`：读屏用户
 	// 需要听到开关的「开/关」状态。mygo 对应 RoleSwitch + Checked(on)（两者都读
 	// 同一个 a.Incognito，与图标 filled/outline、轨道色、底色同源）。
-	b := ui.ButtonBase(c.Key("incognito")).MinWidth(minW).Height(32).Padding(0, 8).
-		Radius(Radius).Role(ui.RoleSwitch).Label("隐身").Tooltip(incognitoTip(a.Incognito)).
+	// TODO(mygo 1.0): .MinWidth(minW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MinWidth(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	b := ui.ButtonBase().Key("incognito").Style(style.MinWidth(minW), style.Height(32), style.Padding(0, 8), style.Radius(Radius)).Role(ui.RoleSwitch).Label("隐身").Tooltip(incognitoTip(a.Incognito)).
 		Checked(a.Incognito)
 	// 与表头其它动作键同一套材质与按压 / 焦点环。开启态**不**铺选中底色
 	//（用户 2026-10-18 晚间 ②：那块青色底太突兀）—— 状态只由图标墨色
 	//（incognitoInk）与图标 filled 表达，三个入口（标题栏 / 设置菜单 / 这里）
 	// 同一套视觉。
-	a.Theme.headerAction(c, b, false, Radius)
+	a.Theme.headerAction(b, false, Radius)
 	ink := incognitoInk(a.Incognito)
 	b.Children(func() {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, pick(a.Incognito, iconMaskFilled, iconMask)).Size(15, 15).TextColor(a.Theme.text(ink))
+		ui.Row().Style(style.Gap(7), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(pick(a.Incognito, iconMaskFilled, iconMask)).Style(style.Width(15), style.Height(15), style.TextColor(a.Theme.text(ink)))
 			// .history-incognito-label：12px / 650 / line-height 1；≤520 时不画
 			//（原版 display:none，min-width 同步收到 66）。
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if showLabel {
-				ui.Text(c, "隐身").FontSize(12).FontWeight(650).TextColor(a.Theme.text(ink))
+				// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("隐身").Style(style.FontSize(12), style.FontWeight(650), style.TextColor(a.Theme.text(ink)))
 			}
-			incognitoTrack(c, a.Incognito)
+			incognitoTrack(a.Incognito)
 		})
 	})
-	if b.Clicked() && a.Act.ToggleIncognito != nil {
-		a.Act.ToggleIncognito()
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+
+		if a.Act.ToggleIncognito != nil {
+			a.Act.ToggleIncognito()
+
+		}
+
+	})
 }
 
 // seriesLabel 是合集抽屉的标题（旧版显示「名字 (条数)」）。
@@ -774,14 +1028,14 @@ type tabItem struct {
 
 // drawerTabInk 是 tab 的文字色：常态 #475569、悬停（未选中）#334155、
 // 选中 #0369a1。
-func drawerTabInk(active, hovered bool) ui.Color {
+func drawerTabInk(active, hovered bool) style.Color {
 	switch {
 	case active:
-		return ui.Hex("#0369a1")
+		return style.Hex("#0369a1")
 	case hovered:
-		return ui.Hex("#334155")
+		return style.Hex("#334155")
 	}
-	return ui.Hex("#475569")
+	return style.Hex("#475569")
 }
 
 // drawerTabAnim 是 tab 状态切换的过渡：原版 `[data-slot="tab"]` 的
@@ -810,6 +1064,37 @@ var drawerTabGlass = func(b ui.Element, rimOpacity float32) ui.Element {
 	})
 }
 
+// drawerTabGlassLive 同 drawerTabGlass，但聚光边不透明度由持久动画值驱动：
+// Draw 读 Peek，Effect 在 rim 变化时 Repaint（只重绘，不重建整窗）。
+var drawerTabGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element {
+	b = b.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintBakedSheen(p, r, Radius, sheenGlassBaked)
+		if v := rim.Peek(); v > 0 {
+			paintPlayerRim(p, r, Radius, v)
+		}
+	})
+	ui.Effect(func() {
+		rim.Get()
+		b.Repaint()
+	})
+	return b
+}
+
+// tabListRole 是抽屉 tab 排（也用于收藏夹一排 / 导入导出切换）的无障碍角色。
+//
+// GTK 4.24 的 at-spi selection 代码把任何 role=tab list 的 accessible 当成
+// GtkNotebook 的 tab list（IS_NOTEBOOK_TAB_LIST），在我们的非 GtkWidget 对象上
+// 调 gtk_widget_get_parent 会一直刷 Gtk-CRITICAL critical（框架注释也记了这条
+// GTK 缺陷）。Linux 上换成带 aria-label 的 RoleGroup：键盘 FocusGroup 与每颗
+// RoleTab 的选中态都不变，只是避开 GTK 的 notebook 误判；其余平台保持
+// RoleTabList。
+func tabListRole() ui.AccessRole {
+	if isLinux() {
+		return ui.RoleGroup
+	}
+	return ui.RoleTabList
+}
+
 // tabs 是一排胶囊 tab（原版抽屉表头的 HeroUI Tabs）：
 // 高 32、内边距 0 14、圆角 8、字号 13/600；选中态填充更实、文字变蓝。
 // 无障碍（原版 <Tabs aria-label=…>）：整排是一个 `role=tablist` 的
@@ -817,13 +1102,13 @@ var drawerTabGlass = func(b ui.Element, rimOpacity float32) ui.Element {
 // （HeroUI Tabs 的 arrows 选择语义）；每颗 tab 是 `role=tab`，选中态带
 // `aria-selected`。此前整排只是一个裸 Row：读屏看不到「这是一组 tab」、
 // 也不知道哪一颗被选中，键盘也只能逐个 Tab。
-func (a *App) tabs(c *ui.Context, group string, items []tabItem, selected string, onSelect func(string)) {
+func (a *App) tabs(group string, items []tabItem, selected string, onSelect func(string)) {
 	var els []ui.Element
-	list := ui.Row(c).Gap(6).Shrink(0).AlignItems(ui.Center).
-		Role(ui.RoleTabList).FocusGroup(ui.Horizontal).Label(tabListLabel(group))
+	list := ui.Row().Style(style.Gap(6), style.NoShrink(true), style.Align(style.Center)).
+		Role(tabListRole()).FocusGroup(ui.Horizontal).Label(tabListLabel(group))
 	list.Children(func() {
 		for _, it := range items {
-			els = append(els, a.tab(c, group, it, it.Key == selected, onSelect))
+			els = append(els, a.tab(group, it, it.Key == selected, onSelect))
 		}
 	})
 	// HeroUI <Tabs> 默认 keyboardActivation="automatic"：左右方向键不仅移动
@@ -887,14 +1172,13 @@ func tabListLabel(group string) string {
 	return "选项"
 }
 
-func (a *App) tab(c *ui.Context, group string, it tabItem, active bool, onSelect func(string)) ui.Element {
+func (a *App) tab(group string, it tabItem, active bool, onSelect func(string)) ui.Element {
 	// 原版 header 是单行 flex：tab 不参与收缩（globals.css:4055 的
 	// `header [data-slot="base"]:has([data-slot="tabList"]) { flex: 0 0 auto }`
 	// 与 `[data-slot="tab"] { white-space: nowrap }`）——长标签（如条数变大后的
 	// 「我的列表(12345)」）会把 tab 挤窄、文字折行。这里按钮 Shrink(0)、文字
 	// SingleLine，宽度随标签内容快速变化，永不换行。
-	b := ui.ButtonBase(c.Key("tab-"+group+"-"+it.Key)).Height(32).Padding(0, 14).
-		Shrink(0).Radius(Radius).Center().Label(it.Label).
+	b := ui.ButtonBase().Key("tab-"+group+"-"+it.Key).Style(style.Height(32), style.Padding(0, 14), style.NoShrink(true), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label(it.Label).
 		// 原版是 HeroUI 的 [data-slot="tab"]（role=tab + aria-selected）。
 		// mygo 对应 RoleTab + Checked（选中态 → AccessChecked，即 aria-selected）。
 		// 放进上面的 role=tablist + FocusGroup 里，左右方向键就能来回选。
@@ -903,46 +1187,66 @@ func (a *App) tab(c *ui.Context, group string, it tabItem, active bool, onSelect
 	// ::before 洗光 + ::after 聚光描边；悬停 / 选中 / 按下各自换色抬起。
 	// 原版 `header [data-slot="tab"]:active { transform: none !important }`——
 	// tab 按下不缩放（与小键 / 导航键不同），所以这里不加按压姿势。
-	b = a.Theme.headerTab(c, b, active)
+	hov := app10().softHover(b, "drawer.go:939")
+	b = a.Theme.headerTab(b, active)
 	// 原版 tab 的文字色带 `transition: color 0.2s ease`：选中 #0369a1，
 	// 悬停（未选中）#334155，常态 #475569。
-	ink := headerFade(c, b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim)
+	inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, hov.Peek()), drawerTabAnim)
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		headerFadeLive(b, "tab-ink", drawerTabInk(active, on), drawerTabAnim)
+	})
+	ink := func() style.Color { return a.Theme.text(inkAnim.Get()) }
 	b.Children(func() {
 		if it.Icon != nil {
 			// 原版是 flex items-center gap-1（4px）+ 14px 图标。
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, it.Icon).Size(14, 14).TextColor(a.Theme.text(ink))
-				ui.Text(c, it.Label).FontSize(13).FontWeight(600).TextColor(a.Theme.text(ink)).SingleLine()
+			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+				ui.Icon(it.Icon).Style(style.Width(14), style.Height(14), style.TextColor(ink))
+				ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 			})
 			return
 		}
-		ui.Text(c, it.Label).FontSize(13).FontWeight(600).TextColor(a.Theme.text(ink)).SingleLine()
+		ui.Text(it.Label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
 	})
-	if b.Clicked() && !active {
-		onSelect(it.Key)
-	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+
+		if !active {
+			onSelect(it.Key)
+
+		}
+
+	})
 	return b
 }
 
 // folderTab 是一个收藏夹 tab（原版显示「标题 (条数)」）。
-func (a *App) folderTab(c *ui.Context, f Folder) ui.Element {
+func (a *App) folderTab(f Folder) ui.Element {
 	active := f.ID == a.FolderID
 	label := fmt.Sprintf("%s (%d)", f.Title, f.Count)
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("folder-%d", f.ID))).Height(32).Padding(0, 14).
-		Shrink(0).Radius(Radius).Center().Label(label).
+	b := ui.ButtonBase().Key(fmt.Sprintf("folder-%d", f.ID)).Style(style.Height(32), style.Padding(0, 14), style.NoShrink(true), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label(label).
 		// 同普通 tab：HeroUI 的 [data-slot="tab"] 是 role=tab + aria-selected。
 		Role(ui.RoleTab).Checked(active)
 	// 收藏夹 tab 也是 HeroUI 的 `[data-slot="tab"]`（只在 .collect-tabs-scroll
 	// 里横向滚动），材质与普通 tab 完全一致。
-	b = a.Theme.headerTab(c, b, active)
-	b.Children(func() {
-		ui.Text(c, label).FontSize(13).Bold().SingleLine().MaxWidth(180).
-			TextColor(a.Theme.text(headerFade(c, b, "tab-ink", drawerTabInk(active, b.Hovered()), drawerTabAnim)))
+	hov := app10().softHover(b, "drawer.go:974")
+	b = a.Theme.headerTab(b, active)
+	inkAnim := headerFadeLive(b, "tab-ink", drawerTabInk(active, hov.Peek()), drawerTabAnim)
+	ui.Watch(func() bool { return hov.Get() }, func(on, _ bool) {
+		headerFadeLive(b, "tab-ink", drawerTabInk(active, on), drawerTabAnim)
 	})
-	if b.Clicked() && !active {
-		a.FolderID = f.ID
-		a.reload()
-	}
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.MaxWidth(180), style.TextColor(func() style.Color { return a.Theme.text(inkAnim.Get()) }))
+	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	b.OnClick(func() {
+
+		if !active {
+			a.FolderID = f.ID
+			a.reload()
+
+		}
+
+	})
 	return b
 }
 
@@ -961,8 +1265,8 @@ func (a *App) selectFolderByIndex(i int) {
 // headerButton 是抽屉表头的图标按钮（原版是 variant="light" 的小按钮）。
 // 原版各按钮的图标尺寸/颜色并不统一：刷新 20px #333、定位/播放模式/清空
 // 18px #888，弹幕抽屉的刷新是 18px。材质统一走 Theme.headerAction。
-func (a *App) headerButton(c *ui.Context, key, label string, ic *ui.SVG, size float32, ink ui.Color, fn func()) {
-	a.headerButtonOff(c, key, label, ic, size, ink, false, false, fn)
+func (a *App) headerButton(key, label string, ic *ui.SVG, size float32, ink style.Color, fn func()) {
+	a.headerButtonOff(key, label, ic, size, ink, false, false, fn)
 }
 
 // headerButtonOff 同 headerButton，但可置为加载形态。对应原版抽屉表头里
@@ -980,26 +1284,28 @@ func (a *App) headerButton(c *ui.Context, key, label string, ic *ui.SVG, size fl
 // 两种形态都属 HeroUI <Button>：禁用不透明度是框架 token opacity-disabled
 // （= .5），不是 `.nav-icon-btn:disabled` 的 .34。框架对禁用节点会再乘 .5，
 // 所以这里不写元素不透明度（默认 1 → 绘制 .5）；**不能**沿用 disableNav。
-func (a *App) headerButtonOff(c *ui.Context, key, label string, ic *ui.SVG, size float32, ink ui.Color, spin, spinner bool, fn func()) {
-	b := ui.ButtonBase(c.Key(key)).Size(32, 32).Radius(Radius).Center().Label(label).Tooltip(label)
+func (a *App) headerButtonOff(key, label string, ic *ui.SVG, size float32, ink style.Color, spin, spinner bool, fn func()) {
+	b := ui.ButtonBase().Key(key).Style(style.Width(32), style.Height(32), style.Radius(Radius), style.Align(style.Center), style.Justify(style.Center)).Label(label).Tooltip(label)
 	b.Disabled(spin || spinner)
-	a.Theme.headerAction(c, b, false, Radius)
+	a.Theme.headerAction(b, false, Radius)
 	b.Children(func() {
 		if spinner {
 			// 原版 Spinner size="sm"（HeroUI button.sm → spinner sm），w-5 h-5。
 			// 起个名字给辅助技术（也是无头测试认它的锚点：HeroUI 的 Spinner
 			// 同样带 role=status）。
-			ui.Spinner(c).Size(20, 20).TextColor(a.Theme.text(ink)).Label("加载中")
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Spinner().Style(style.Width(20), style.Height(20), style.TextColor(a.Theme.text(ink))).Label("加载中")
 			return
 		}
-		icon := ui.Icon(c, ic).Size(size, size).TextColor(a.Theme.text(ink))
-		if refreshKeySpin(spin, reduceMotion(c)) {
-			spinRefreshIcon(icon, b.Loop("spin", refreshSpinPeriod, ui.Linear))
+		// TODO(mygo 1.0): .TextColor(a.Theme.text(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		icon := ui.Icon(ic).Style(style.Width(size), style.Height(size), style.TextColor(a.Theme.text(ink)))
+		if refreshKeySpin(spin, reduceMotion()) {
+			spinRefreshIcon(icon, loop("drawer-spin", refreshSpinPeriod, ui.Linear))
 		}
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		fn()
-	}
+	})
 }
 
 // refreshKeyState 是抽屉表头刷新键这一帧的形态（对应原版两种不同的按钮实现，
@@ -1027,8 +1333,11 @@ func refreshKeySpin(spinning, reduce bool) bool {
 
 // spinRefreshIcon 给历史刷新图标套上自转（进度 0→1 转满一圈）。拆成 var
 // 便于测试观察接线：减少动态效果下这一层不该被调到。
-var spinRefreshIcon = func(icon ui.Element, progress float32) {
-	icon.Rotate(spinDegrees(true, progress))
+var spinRefreshIcon = func(icon ui.Element, phase *ui.Animated) {
+	// 旋转交给 LivePose：Loop 只驱动这一个元素的 pose，不重建整棵主窗。
+	icon.Style(ui.LivePose(func() style.Transform {
+		return style.Transform{Rotate: spinDegrees(true, phase.Get())}
+	}))
 }
 
 // refreshKeyStateFor 按当前抽屉给出刷新键的形态：
@@ -1090,62 +1399,55 @@ func (a *App) drawerTitle() string {
 //
 // 卡片列表（搜索/分区/动态等）与弹幕列表都用 mygo 的虚拟化 ui.List 自带
 // 滚动（只建可见行）；其余内容不多，统一套一层 ui.Scroll。
-func (a *App) drawerBody(c *ui.Context) {
+func (a *App) drawerBody() {
 	l := a.ListFor(a.Drawer)
-	// 「滚动时锁住上浮」的帧首闸门：默认松开，下面哪个含卡片的滚动容器
-	// 在滚，就把它按住（滚动停下当帧自动恢复，见 scrollHold）。
-	a.scrollHoldHeld = false
+	// 「滚动时锁住上浮」的帧首闸门：卡片网格的锁由 AfterFrame 观察器维护
+	// （滚动不重建正文），其余网格 / 列表在下面各自的构建里更新。
+	switch {
+	case a.usesCardGrid():
+		a.scrollHoldHeld = l.liftHold.holding()
+	case a.Drawer == DrawerParts:
+		a.scrollHoldHeld = a.partsHold.holding()
+	case a.Drawer == DrawerPlaylist:
+		a.scrollHoldHeld = a.playlistHold.holding()
+	case a.Drawer == DrawerDanmaku && a.DanmakuTab == TabSubtitle:
+		a.scrollHoldHeld = l.liftHold.holding()
+	default:
+		a.scrollHoldHeld = false
+	}
 	if a.Drawer == DrawerDanmaku {
 		switch a.DanmakuTab {
 		case TabDanmaku:
 			// 弹幕 tab 自己用虚拟化 ui.List 当滚动容器（见 danmakuBody）。
-			a.danmakuBody(c)
+			a.danmakuBody()
 		case TabChapters:
-			a.chaptersBody(c)
+			a.chaptersBody()
 		case TabSubtitle:
-			a.subtitlesBody(c)
+			a.subtitlesBody()
 		default:
 			// 评论文本不多但行高不一：repliesBody 自己用虚拟化 ui.List 当滚动容器
 			//（见 repliesBody）。
-			a.repliesBody(c)
+			a.repliesBody()
 		}
 		return
 	}
-	// 卡片网格：虚拟化列表自己滚，顺带负责到底翻页。
+	// 卡片网格：虚拟化列表自己滚，顺带负责到底翻页（滚动/预取/翻页由
+	// observeCardGridScroll 在布局后观察，滚动本身不重建正文）。
 	if a.usesCardGrid() {
-		// 退场时不再翻页（内容马上就看不见了）。
-		if a.listBody(c) && !a.drawerClosing && a.Act.LoadMore != nil {
-			first, last := l.Grid.Visible()
-			rows := a.gridRows(c)
-			// 离开底部（用户向上滚，last 不再覆盖末行）就重新武装。不能用
-			// ScrollState.Scrolling：它只表示 ScrollTo 动画，滚轮/惯性期间
-			// 一直是 false。封顶滑窗下总行数不变、last 始终等于 rows-1，
-			// 所以闩锁会一直按住，直到用户真的把视口移开底部。
-			// 离开底部（用户向上滚）就重新武装。另外列表整屏放得下
-			// （first==0 且最后一行已在视野）时也要继续翻页把屏幕填满：
-			// 高窗口下第一页可能只有几排，不能因为「还在底部」就停住。
-			if last < rows-1 || (first == 0 && last >= rows-1) {
-				l.autoLoadLatched = false
-			}
-			// canAutoLoadMore 还会拦住「上一次翻页失败 / 在加载中」的情况。
-			if canAutoLoadMore(l, first, last, rows) && !l.autoLoadLatched {
-				l.autoLoadLatched = true
-				a.Act.LoadMore()
-			}
-		}
+		a.listBody()
 		return
 	}
 
 	// 选集也是三列卡片网格，同样用虚拟化 ui.List（只是不翻页）。
 	if a.Drawer == DrawerParts {
-		a.partsBody(c)
+		a.partsBody()
 		return
 	}
 
 	// 播放列表记录行也用虚拟化 ui.List（可能上百条，逐行全建会把上百张
 	// 缩略图每帧抢缓存、互相挤出 LRU，用户报「左侧图标不显示」）。
 	if a.Drawer == DrawerPlaylist {
-		a.playlistBody(c)
+		a.playlistBody()
 		return
 	}
 
@@ -1154,12 +1456,12 @@ func (a *App) drawerBody(c *ui.Context) {
 	// 注意 TrackScroll 是双向绑定：容器每帧从这个状态读位置、滚动时写回。
 	// 所以必须传**稳定地址**（List 常驻在 map 里），不能按值拷进出 ——
 	// 拷贝会让容器每帧被旧位置拽回去，表现为触摸板/滚轮滚不动。
-	a.holdScrollBody(c, l)
-	ui.Scroll(c).FillWidth().Grow(1).Padding(8, 24).TrackScroll(&l.Scroll).Children(func() {
+	a.holdScrollBody(l)
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1), style.Padding(8, 24)).Key(scrollKey("plain", l)).TrackScroll(l.Scroll).Children(func() {
 		switch a.Drawer {
 		case DrawerUp:
 			// UP 空间有两个 tab：视频是卡片列表（上面已处理），合集是一排胶囊。
-			a.seriesListBody(c)
+			a.seriesListBody()
 		}
 	})
 }
@@ -1179,70 +1481,65 @@ func (a *App) usesCardGrid() bool {
 
 // gridRows 是当前卡片网格的行数（每行 gridColsFor 张）。宽度断点见
 // cardGridBreakpoint：窄窗两列时行数翻倍，翻页判定必须跟着变。
-func (a *App) gridRows(c *ui.Context) int {
+func (a *App) gridRows() int {
 	n := len(a.list().Cards)
-	cols := gridColsFor(windowWidth(c))
+	cols := gridColsFor(windowWidth())
 	return (n + cols - 1) / cols
 }
 
 // seriesListBody 是 UP 空间的「合集」tab（原版 upVideoList.tsx 的合集列表）：
 // 一排下拉的合集胶囊，点一个就进那个合集。
-func (a *App) seriesListBody(c *ui.Context) {
+func (a *App) seriesListBody() {
 	switch {
 	case a.list().Loading && len(a.SeriesList) == 0:
-		a.emptyState(c, "加载中…")
+		a.emptyState("加载中…")
 		return
 	case len(a.SeriesList) == 0:
-		a.emptyState(c, "暂无合集视频")
+		a.emptyState("暂无合集视频")
 		return
 	}
 	// 原版 UP 空间的合集 tab：纵向排列的卡片（flex flex-col gap-2），
 	// 每张卡片 padding 8，标题 14px bold 两行截断 + 「N 个视频」12px default-500。
-	ui.Column(c).Gap(8).Children(func() {
+	ui.Column().Style(style.Gap(8)).Children(func() {
 		for _, s := range a.SeriesList {
-			a.seriesChip(c, s)
+			a.seriesChip(s)
 		}
 	})
 }
 
 // seriesChip 是一个合集胶囊：封面缩略图 + 「名字 (条数)」。
-func (a *App) seriesChip(c *ui.Context, s Series) {
+func (a *App) seriesChip(s Series) {
 	t := a.Theme
 	active := s.ID == a.SeriesID
 	// 原版是抽屉里的 Card（与视频卡片同一套半透明填充），当前合集加 2px 主色边。
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("series-%d", s.ID))).FillWidth().
-		Padding(8).Radius(12).AlignItems(ui.Start)
-	// 与列表卡片同一套半透明填充（不是 Backdrop 真玻璃）+ 当前项 2px 主色边。
-	switch {
-	case active:
-		b.Background(ui.Hex("#006FEE").Alpha(0.18)).
-			Border(2, ui.Hex("#006FEE"))
-	case b.Hovered():
-		b.Background(t.GlassHover).
-			Border(1, ui.Hex("#0369a1").Alpha(0.60)).
-			Shadow(0, 10, 28, 0, ui.Hex("#0f172a").Alpha(0.12))
-	default:
-		b.Background(t.Glass).
-			Border(1, t.GlassBorder).
-			InsetShadow(0, 1, 1, 0, t.Highlight).
-			Shadow(0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.04))
+	b := ui.ButtonBase().Key(fmt.Sprintf("series-%d", s.ID)).Style(style.Width(style.Fill), style.Padding(8), style.Radius(12), style.Align(style.Start))
+	// 与列表卡片同一套半透明填充（不是 Backdrop 真玻璃）+ 当前项 2px 主色边；
+	// 悬停态交给引擎状态，不请岛重建。
+	if active {
+		b.Style(style.Background(style.Hex("#006FEE").Alpha(0.18)), style.BorderWidth(2), style.BorderColor(style.Hex("#006FEE")))
+	} else {
+		b.Style(style.Background(t.Glass), style.BorderWidth(1), style.BorderColor(t.GlassBorder),
+			style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04)}),
+			style.Hover(style.Background(t.GlassHover), style.BorderWidth(1), style.BorderColor(style.Hex("#0369a1").Alpha(0.60)),
+				style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.12)})))
 	}
 	b.Children(func() {
-		ui.Column(c).FillWidth().Children(func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
 			// <b className="line-clamp-2 text-sm">：14px bold、两行截断。
 			//
 			// Balance（mygo 0.8.0）：合集标题常常是「[合集] 某位 UP 主的所有
 			// 翻唱投稿」这种一长串，两行截断时按自然断行会出现「第一行顶满、
 			// 第二行只剩两三个字」—— 观感上像标题被裁掉了。balance 让两行长度
 			// 接近，读起来完整。
-			ui.Text(c, s.Title).FontSize(14).FontWeight(700).
-				TextColor(t.Ink).MaxLines(2).Balance()
+			// TODO(mygo 1.0): .TextColor(t.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(s.Title).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(t.Ink), style.MaxLines(2), style.Balance(true))
 			// <p className="text-xs text-default-500 mt-1">。
-			ui.Text(c, fmt.Sprintf("%d 个视频", s.Count)).FontSize(12).
-				Margin(4, 0, 0, 0).TextColor(a.Theme.text(ui.Hex("#71717a")))
+			// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#71717a"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Textf("%d 个视频", s.Count).Style(style.FontSize(12), style.Margin(4, 0, 0, 0), style.TextColor(a.Theme.text(style.Hex("#71717a"))))
 		})
 	})
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.SeriesID, a.SeriesName, a.DrawerBack, a.Drawer, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		a.SeriesID = s.ID
 		a.SeriesName = s.Title
 		// 换到列表抽屉：选集那一层的来源不再有意义（issue #37 ①）。
@@ -1251,2866 +1548,5 @@ func (a *App) seriesChip(c *ui.Context, s Series) {
 		if a.Act.SelectSeries != nil {
 			a.Act.SelectSeries(s.ID)
 		}
-	}
-}
-
-// ---------------------------------------------------------------- 列表抽屉
-
-// cardGridBreakpoint 是原版所有列表抽屉网格的 Tailwind `sm` 断点
-// （min-width: 640px）。原版抽屉里的网格一律是
-// `gap-2 grid grid-cols-2 sm:grid-cols-3`（searchList / collectList /
-// recommendList / upVideoList / feedList / historyList / seriesList /
-// pageList 全都是这一行），骨架屏 .list-skeleton-grid 用的也是同一对
-// （globals.css 里单独写了一条 `@media (min-width: 640px)`）。Tailwind 的
-// `sm:` 判定的是**视口**宽度（不是容器宽度），所以这里取窗口宽度：窄窗两列、
-// ≥640 三列。
-const cardGridBreakpoint = 640
-
-// gridColsFor 返回卡片网格的列数：<640 两列、≥640 三列（原版 sm 断点）。
-func gridColsFor(winW float32) int {
-	if winW < cardGridBreakpoint {
-		return 2
-	}
-	return 3
-}
-
-// listBody 是搜索结果 / 分区 / UP 视频 / 合集等卡片网格。返回是否画了真正的
-// 卡片（供 drawerBody 决定要不要检查翻页；骨架/空态不算）。
-func (a *App) listBody(c *ui.Context) bool {
-	l := a.list()
-	switch {
-	case l.Loading && len(l.Cards) == 0:
-		// 原版只有 searchList / collectList / recommendList 三处 import 了
-		// ListSkeleton（见 skeletonDrawers），其余卡片网格抽屉首载渲染的是空
-		// 网格。这里同源：只有这三个抽屉铺骨架屏，其余留空（空态仍由下一分支
-		// 在加载完成后给出）。
-		a.scrollBody(c, l, func() {
-			if skeletonFor(a.Drawer) {
-				a.skeletonGrid(c)
-			}
-		})
-		return false
-	case len(l.Cards) == 0:
-		a.scrollBody(c, l, func() { a.emptyState(c, a.emptyHint()) })
-		return false
-	}
-	a.cardGrid(c, l)
-	return true
-}
-
-// scrollBody 把短小的内容（骨架屏 / 空态）套一层 ui.Scroll。
-func (a *App) scrollBody(c *ui.Context, l *List, body func()) {
-	a.holdScrollBody(c, l)
-	ui.Scroll(c).FillWidth().Grow(1).Padding(8, 24).TrackScroll(&l.Scroll).
-		Children(body)
-}
-
-// holdScrollBody 观测普通 ui.Scroll 容器的滚动（评论 / 骨架屏等），滚动
-// 中按住上浮锁。ScrollTo 动画或偏移变化都算「在滚」。
-func (a *App) holdScrollBody(c *ui.Context, l *List) {
-	if !scrollHoldEnabled {
-		return
-	}
-	locked, needFrame := l.liftHold.observe(float64(l.Scroll.Y), true)
-	if l.Scroll.Scrolling() {
-		locked, needFrame = true, true
-	}
-	if needFrame {
-		c.AnimationFrame()
-	}
-	a.scrollHoldHeld = a.scrollHoldHeld || locked
-}
-
-// holdListScroll 观测虚拟化 ui.List（卡片网格 / 选集网格 / 播放列表）的
-// 滚动。滚轮/拖拽的偏移在事件里已同步写回 ScrollState（ui.scrollBy →
-// state.scrollTo），本帧构建就能读到；再叠上首行号，把 List 自己重排
-// （行高变化改锚点）引起的偏移变化也一并算进去。首行号左移 20 位与偏移
-// 拼成一个 float64：偏移精度不受首行大小影响（float32 会在长列表里丢掉
-// 个位数的慢速滚动）。
-func (a *App) holdListScroll(c *ui.Context, hold *scrollHold, st *ui.ListState, sc *ui.ScrollState, shown bool) {
-	if !scrollHoldEnabled {
-		return
-	}
-	offset := float64(0)
-	if shown {
-		first, _ := st.Visible()
-		offset = float64(first)*1048576 + float64(sc.Y)
-	}
-	locked, needFrame := hold.observe(offset, shown)
-	if sc.Scrolling() {
-		locked, needFrame = true, true
-	}
-	if needFrame {
-		c.AnimationFrame()
-	}
-	a.scrollHoldHeld = a.scrollHoldHeld || locked
-}
-
-// anchorAfterHeadTrim 消费 List.Trimmed：封顶后 setCards 从头部裁掉了
-// 若干卡片，列表总高度可能不变（追加多少裁多少），若不补偿，ui.List 仍以为
-// 视口在底部，用户看到的是「加载一页后立即停住」。这里把列表显式滚回
-// 「原来的首行 − 被裁掉的行数」，让视口停在用户刚才看的内容上，新页留在
-// 下方；用户继续下滑才触发下一页。
-//
-// Trimmed 已由 main.setCards 对齐到 cardRetentionAlign（2/3 列的公倍数），
-// 所以 drop/cols 一定是整行。调用发生在 ui.List 之前，属于本帧的布局请求，
-// 不会被「滚到底」的 end 请求覆盖。
-func (a *App) anchorAfterHeadTrim(st *ui.ListState, l *List, cols int) {
-	dropped := l.Trimmed
-	if dropped <= 0 || cols <= 0 {
-		return
-	}
-	l.Trimmed = 0
-	rows := dropped / cols
-	if rows <= 0 {
-		return
-	}
-	first, _ := st.Visible()
-	target := first - rows
-	if target < 0 {
-		target = 0
-	}
-	st.ScrollTo(target, ui.Start)
-	// 本帧 drawerBody 在 listBody 之后还会读一次 Visible（拿到的是上一帧
-	// 的底部位置）；先按住闩锁，避免在 ScrollTo 生效前又发一页。下一帧
-	// 视口已经上移，last < rows-1 会自动松开。
-	l.autoLoadLatched = true
-}
-
-// cardGrid 用 mygo 的虚拟化 ui.List 画卡片网格（列数按窗口宽度的 sm 断点，见
-// gridColsFor）：每个 List 行是一排最多 cols 张卡，行高由框架量（卡片封面
-// 100 + 单行标题，所以每排等高）。
-//
-// 之前这里是 ui.Column 逐行构建：滚动时视图每帧重建，会把**所有**卡片（含
-// 几百张）连同各自的材质一起重建——这是「订阅/动态」等列表滚动卡顿的根因
-// （与上一轮弹幕列表恢复 ui.List 同一机制，见 danmakuBody）。ui.List 只建
-// 可见的几排。
-func (a *App) cardGrid(c *ui.Context, l *List) {
-	st, cards := &l.Grid, l.Cards
-	// 列数按窗口宽度的 sm 断点（原版 grid-cols-2 sm:grid-cols-3）。
-	cols := gridColsFor(windowWidth(c))
-	rows := (len(cards) + cols - 1) / cols
-	// 翻页失败时在网格末尾多铺一行「加载失败，点击重试」（原版 historyList
-	// 的 .history-load-more-retry）——它是列表的最后一个虚拟行，跟着一起滚。
-	extra := 0
-	if l.LoadErr {
-		extra = 1
-	}
-	// 行键取首张卡的 bvid：翻页追加 / 滑动窗口裁掉头部时锚点不跳。
-	//
-	// 必须从 l.Cards 现读，不能闭包捕获本帧的 cards 切片：列表在构建前会先
-	// 用上一帧留下的 Key 对齐锚点（ui.ListState.sync），而翻页/裁头发生在
-	// 两帧之间。捕获旧切片时它仍按旧内容找键，永远停在原来的行号 —— 封顶后
-	// 表现为「滚到底只加载一页，之后必须上滚再下滚才有反应」。现读后 sync
-	// 能按新内容把锚点从被裁掉的头部平移，视口留在原内容上，用户继续下滑
-	// 才会触发下一页。
-	st.Key = func(r int) any {
-		cur := l.Cards
-		if i := r * cols; i < len(cur) && cur[i].Bvid != "" {
-			return cur[i].Bvid
-		}
-		if l.LoadErr && r == (len(cur)+cols-1)/cols {
-			return "loaderr:" + a.Drawer
-		}
-		return r
-	}
-	a.anchorAfterHeadTrim(st, l, cols)
-	a.prefetchCardCovers(c, st, &l.prefetch, cards, cols)
-	a.holdListScroll(c, &l.liftHold, st, &l.GridScroll, true)
-	ui.List(c, st, rows+extra, func(r int) {
-		if r == rows {
-			a.loadMoreRetry(c, l)
-			return
-		}
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-			start := r * cols
-			end := min(start+cols, len(cards))
-			for j := start; j < end; j++ {
-				a.card(c, j)
-			}
-			for j := end; j < start+cols; j++ {
-				ui.Box(c).Grow(1).Basis(0)
-			}
-		})
-	}).FillWidth().Grow(1).Gap(8).Padding(8, 24).TrackScroll(&l.GridScroll).
-		// 卡片网格靠「滚到底自动翻页」，用户得能看出还剩多少 —— 框架的滚动条
-		// 默认只在悬停时出现，翻页时拇指一闪一闪看不出位置。
-		KeepScrollbars(true)
-}
-
-// canAutoLoadMore 报告卡片网格这一帧该不该自动翻页：有更多、不在加载中、
-// 上一次翻页没失败，且已经看到列表末尾（最后一行进了视野）。抽成纯函数便于单测。
-//
-// 不再要求 `first > 0`：高窗口下 UP 空间第一页 20 条（7 排）可能整屏放得下，
-// 列表根本滚不动；此时最后一行已在视野里，正该继续拉下一页把屏幕填满。
-// 短列表不会因此无限请求——装配层在「本页没有新卡片」时会把 HasMore 关掉
-// （见 main.go 的 setCards/added 与各 load 函数）。
-//
-// `LoadErr` 是这里的核心闸门：mygo 的翻页是在渲染里触发的，而渲染每帧都跑，
-// 所以一次失败若不记下来，下一帧就会立刻重发，变成请求/提示风暴。
-func canAutoLoadMore(l *List, first, last, rows int) bool {
-	if !l.HasMore || l.Loading || l.LoadErr || rows <= 0 {
-		return false
-	}
-	return last >= rows-1
-}
-
-// loadMoreRetry 是网格末尾的「加载失败，点击重试」行（原版
-// .history-load-more-retry：整宽、rose 淡底 + rose 细边、13px #be123c）。
-func (a *App) loadMoreRetry(c *ui.Context, l *List) {
-	b := ui.ButtonBase(c.Key("list-load-retry")).FillWidth().Height(38).
-		Margin(10, 0, 4, 0).Radius(10).Center().
-		Label("加载失败，点击重试").Tooltip("加载失败，点击重试")
-	b.Background(ui.Hex("#f43f5e").Alpha(0.06)).
-		Border(1, ui.Hex("#f43f5e").Alpha(0.20))
-	if b.Hovered() {
-		b.Background(ui.Hex("#f43f5e").Alpha(0.12))
-	}
-	b.Children(func() {
-		ui.Text(c, "加载失败，点击重试").FontSize(13).
-			TextColor(a.Theme.text(ui.Hex("#be123c")))
 	})
-	// 加载中不重复触发；点一次清掉错误态再重试（同原版按钮）。
-	if b.Clicked() && !l.Loading {
-		l.LoadErr = false
-		// 用户明确点了重试：把「一次到底只翻一页」的闩锁也松开，这一页
-		// 成功后仍停在底部时按正常规则重新判断（否则重试成功也会被闩锁挡住）。
-		l.autoLoadLatched = false
-		if a.Act.LoadMore != nil {
-			a.Act.LoadMore()
-		}
-	}
-}
-
-// initialCardRows 是列表还没布局过时预取的初始行数。一屏约放 5 行（1400×900
-// 抽屉展开后），给 6 留点余量。
-const initialCardRows = 6
-
-// prefetchCardCovers 只给可见行（外加几行 overscan）的卡片请求封面，
-// 同时把上一帧预取、本帧已滚出窗口的封面请求取消（原版浏览器对滚出
-// loading=lazy 视口的图取消加载；见 imagecache.Cancel —— 只退排队的，
-// 已在途的照常入库，将来滚回来直接命中）。
-//
-// 从前 renderCard 在构建时直接 Bitmap()：而 mygo 的 List 在行高还没量到之前，
-// 用主题 Space(8)（默认 Spacing 4 → 32px）当估计（mygo ui/list.go:381 的
-// heights.def），所以抽屉刚开、一屏实际只放得下 ~5 行时，它会先建 30+ 行，
-// 于是一次请求 90+ 张封面并立刻并发 decode/上传。这里把「请求」和「构建」拆开：
-// 构建只 Get（读缓存），请求只按上一帧的可见窗口发。首帧还没布局
-// （Visible 返回 0,-1）时只预取头几行，绝不铺开屏外的图。
-//
-// 可见行先 Touch 再 Bitmap：抓取队列优先服务当前可见的图，滚动时新可见的
-// 卡片不会被先到的屏外预取插队（原版浏览器 loading=lazy 的可见优先语义）。
-func (a *App) prefetchCardCovers(c *ui.Context, st *ui.ListState, gate *prefetchGate, cards []Card, cols int) {
-	a.prefetchWindowCovers(c, st, gate, len(cards), cols,
-		func(i int) string { return cards[i].Cover })
-}
-
-// prefetchPartCovers 是选集网格版的封面预取（同一套窗口，封面地址走 partCover）。
-func (a *App) prefetchPartCovers(c *ui.Context, st *ui.ListState, gate *prefetchGate, parts []Part, cols int) {
-	a.prefetchWindowCovers(c, st, gate, len(parts), cols,
-		func(i int) string { return a.partCover(parts[i]) })
-}
-
-// prefetchWindowCovers 是两个网格预取的公共实现：本帧窗口内的图 Touch（可见
-// 行）+ Bitmap（发起/命中），上一帧在窗口内、本帧已滚出的 Cancel 退队。
-// cols 是这一帧的网格列数（见 gridColsFor）——行→卡片下标的换算必须与
-// cardGrid / partsGrid 的构建用同一个值，否则窄窗下预取窗口会错位。
-//
-// gate 非 nil 时只在窗口连续两帧一致后发请求：快速滚动期间只 Touch/Cancel，
-// 不把途经的每一屏都排进抓取队列（慢网下这些请求会把可见图堵在 16 个并发
-// 名额后面，滚停后才一张张回来，表现为「图片疯狂闪动加载」）。gate 为 nil
-// 是给单测直接调用预取算法的路径（不做节流）。
-func (a *App) prefetchWindowCovers(c *ui.Context, st *ui.ListState, gate *prefetchGate, n, cols int, cover func(int) string) {
-	first, last := prefetchWindow(st, n, cols)
-	prevFirst, prevLast := 0, 0
-	if gate != nil {
-		prevFirst, prevLast = gate.previous()
-	}
-	visFirst, visLast := visibleCards(st, n, cols)
-	for i := visFirst; i < visLast; i++ {
-		a.Images.Touch(cover(i), imagecache.WidthCard)
-	}
-	stable := gate == nil || gate.stable(first, last)
-	if stable {
-		for i := first; i < last; i++ {
-			a.Images.Bitmap(cover(i), imagecache.WidthCard)
-		}
-	} else if c != nil {
-		// 窗口刚变化：主动再求一帧，让「变化 → 稳定」的第二帧一定到来。
-		// 否则抽屉首帧的预估窗口与布局后的真实窗口差一次时，列表布局本身
-		// 不会再求帧（Visible 没变），预取就永远等不到 stable。
-		c.AnimationFrame()
-	}
-	// 滚出窗口的请求始终取消（包括滚动中）：只遍历**上一帧预取窗口**，
-	// 不再每帧扫 N 张卡。选集抽屉可能有上千个分 P，旧写法展开时每帧
-	// 都要对全部 N 做一次 Cancel/封面地址计算，正是展开卡顿的来源之一。
-	if gate == nil {
-		a.cancelOffscreen(n, first, last, cover)
-	} else {
-		a.cancelRange(n, prevFirst, prevLast, first, last, cover)
-	}
-}
-
-// cancelOffscreen 把滚出预取窗口的封面请求退队。窗口为空（len==0）时视为
-// 「没有请求过」，不取消 —— 切抽屉/换列表的空窗口一帧里所有封面都会被退，
-// 而新列表的 Bitmap 还没来得及发。
-func (a *App) cancelOffscreen(n, first, last int, cover func(int) string) {
-	if n == 0 || last <= first {
-		return
-	}
-	for i := 0; i < n; i++ {
-		if i < first || i >= last {
-			a.Images.Cancel(cover(i), imagecache.WidthCard)
-		}
-	}
-}
-
-// cancelRange 只取消上一个预取窗口里、已经离开新窗口的请求。
-func (a *App) cancelRange(n, prevFirst, prevLast, first, last int, cover func(int) string) {
-	for i := prevFirst; i < prevLast && i < n; i++ {
-		if i < first || i >= last {
-			a.Images.Cancel(cover(i), imagecache.WidthCard)
-		}
-	}
-}
-
-// visibleCards 把上一帧的可见**行**换算成卡片下标区间 [first, last)。
-// 未布局过（Visible 返回 0,-1）时按初始几行算。
-func visibleCards(st *ui.ListState, n, cols int) (first, last int) {
-	firstRow, lastRow := st.Visible()
-	if lastRow < firstRow {
-		firstRow, lastRow = 0, initialCardRows-2
-	}
-	return min(n, max(0, firstRow)*cols), min(n, (lastRow+1)*cols)
-}
-
-// prefetchWindow 返回网格列表应当预取的卡片下标区间 [first, last)。
-// 未布局（Visible 返回 0,-1）时只覆盖初始几行；布局后覆盖可见行上下各一行。
-func prefetchWindow(st *ui.ListState, n, cols int) (first, last int) {
-	firstRow, lastRow := st.Visible()
-	if lastRow < firstRow {
-		// 还没布局过：只预取预估的首屏。lastRow 是闭区间上界。
-		firstRow, lastRow = 0, initialCardRows-1
-	}
-	first = max(0, firstRow-1) * cols
-	last = min(n, (lastRow+2)*cols)
-	return first, last
-}
-
-// skeletonItems 是骨架屏占位卡的总数。原版 ListSkeleton 的 `rows` 默认 6，
-// 三个调用点（searchList / collectList / recommendList）都用默认值，即**固定
-// 6 张**——不是「按列数铺满行数」。所以三列时是 2 排、两列时是 3 排；此前原生版
-// 写死 `for row := 0; row < 3`，宽窗（≥640 三列）下多铺了一整排（9 张 vs 原版 6 张）。
-const skeletonItems = 6
-
-// skeletonDrawers 是原版 ListSkeleton 的**调用点**：searchList / collectList /
-// recommendList（main:src/components/listSkeleton.tsx 只被这三个文件 import）。
-// 其余卡片网格抽屉（动态 feed / 历史 history / UP 空间 up / 合集 series）首载
-// 渲染的是空网格，不铺骨架屏。键与 Sections / DrawerSearch 同源。
-var skeletonDrawers = map[string]bool{
-	DrawerSearch: true, // searchList
-	"favorite":   true, // collectList
-	"popular":    true, // recommendList（热门与推荐）
-}
-
-// skeletonFor 报告某个抽屉首载是否该铺骨架屏（原版 ListSkeleton 的调用点）。
-func skeletonFor(drawer string) bool { return skeletonDrawers[drawer] }
-
-// skeletonRows 返回骨架屏的行数：把 skeletonItems 张卡按 cols 张一排铺开。
-func skeletonRows(winW float32) int {
-	cols := gridColsFor(winW)
-	return (skeletonItems + cols - 1) / cols
-}
-
-// skeletonEase 是原版 `.list-skeleton-item { animation: list-skeleton-pulse
-// 1.4s ease-in-out infinite }` 的 CSS 曲线。CSS 的 `ease-in-out` 是
-// cubic-bezier(0.42, 0, 0.58, 1)；mygo 的 ui.EaseInOut 是标准三次 in-out，
-// 与它在 1/8 周期处相差约 0.03 不透明度（0.578 vs 0.608）。直接用框架的
-// CubicBezier 逐字对齐原版曲线。
-var skeletonEase = ui.CubicBezier(0.42, 0, 0.58, 1)
-
-// skeletonPulse 把一次脉冲周期里的线性进度（0→1）换算成骨架卡片的不透明度，
-// 对齐原版 `.list-skeleton-item` 的 `animation: list-skeleton-pulse 1.4s
-// ease-in-out infinite`：keyframes 0%/100% → .55、50% → 1，且分段走 CSS
-// `ease-in-out`（所以是「缓入缓出的三角波」，不是线性三角波）。
-func skeletonPulse(ph float64) float64 {
-	tri := 1 - abs(2*ph-1) // 0 → 1 → 0 的三角波
-	return 0.55 + 0.45*float64(skeletonEase(float32(tri)))
-}
-
-// skeletonGrid 是列表加载中的骨架屏（原版 ListSkeleton）：灰底占位卡片。
-func (a *App) skeletonGrid(c *ui.Context) {
-	// 原版 .list-skeleton-*：卡片底 rgba(255,255,255,.4)、封面 16:10 圆角 8、
-	// 两行文本条（12px 圆角 6，第二行 60% 宽），opacity 1.4s 脉冲。
-	cover := ui.Hex("#64748b").Alpha(0.16)
-	line := ui.Hex("#64748b").Alpha(0.16)
-	card := ui.Hex("#ffffff").Alpha(0.40)
-	// 骨架屏与真卡片共用同一个 sm 断点：.list-skeleton-grid 基线是
-	// repeat(2, 1fr)，globals.css 单独写一条 @media (min-width: 640px) 才变三列。
-	cols := gridColsFor(windowWidth(c))
-	rows := skeletonRows(windowWidth(c))
-	n := 0
-	// 原版 `.list-skeleton-grid` 带 `aria-hidden="true"`（纯装饰，对读屏隐藏）。
-	// mygo 没有 aria-hidden，但有等价的 `RoleNone`（“把元素本身从无障碍树里
-	// 拿掉，保留子元素”）：骨架元素本来就都是无标签的裸 Box，子元素也不会被
-	// 读屏播报，这里再显式给容器标一个装饰态。
-	ui.Column(c).Gap(8).Role(ui.RoleNone).Children(func() {
-		for row := 0; row < rows; row++ {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-				for j := 0; j < cols && n < skeletonItems; j++ {
-					n++
-					// 原版是 1.4s 的 opacity 脉冲（.list-skeleton-pulse：
-					// 0.55 ↔ 1，ease-in-out）。用 Loop 的线性进度驱动。
-					item := ui.Column(c.Key(fmt.Sprintf("skel-%d-%d", row, j))).
-						Grow(1).Basis(0).Padding(8).Radius(12).Background(card).Gap(0)
-					ph := float64(item.Loop("skel", 1400*time.Millisecond, ui.Linear))
-					item.Opacity(float32(skeletonPulse(ph)))
-					item.Children(func() {
-						ui.Box(c).FillWidth().AspectRatio(16.0 / 10.0).Radius(8).
-							Background(cover)
-						ui.Box(c).FillWidth().Height(12).Margin(8, 0, 0, 0).Radius(6).
-							Background(line)
-						ui.Box(c).WidthPercent(60).Height(12).Margin(8, 0, 0, 0).
-							Radius(6).Background(line)
-					})
-				}
-			})
-		}
-	})
-}
-
-// emptyHint 是列表为空时的提示。需要登录的分区（以及「推荐」这种未登录必空的 tab）
-// 提示去登录，而不是让用户看白屏。
-func (a *App) emptyHint() string {
-	if a.needsLogin() {
-		return "这个分区需要登录，点右上角头像扫码登录"
-	}
-	// 空态文案对齐原版各列表组件。
-	switch a.Drawer {
-	case DrawerSearch:
-		return "没有找到相关视频"
-	}
-	if s := a.CurrentSection(); s.Key == a.Drawer {
-		switch a.Drawer {
-		case "favorite":
-			return "暂无收藏内容"
-		case "feed":
-			return "暂无动态内容"
-		case "history":
-			if a.HistTab == HistWatchLater {
-				return "暂无稍后再看视频"
-			}
-			return "暂无观看历史"
-		case "popular":
-			if a.RecTab == RecRecommend {
-				return "暂无推荐内容"
-			}
-			return "暂无热门内容"
-		}
-	}
-	if a.Drawer == DrawerUp {
-		if a.UpTab == UpTabSeries {
-			return "暂无合集视频"
-		}
-		return "该UP主暂无视频"
-	}
-	// 点进某个合集后的空态（原版 seriesList 的 role="status" 文案）——
-	// 此前漏了这一支，回落到通用「没有内容」。
-	if a.Drawer == DrawerSeries {
-		return "暂无合集视频"
-	}
-	return "没有内容"
-}
-
-// needsLogin 返回当前抽屉的内容是否因为未登录而拿不到。
-func (a *App) needsLogin() bool {
-	if a.LoggedIn {
-		return false
-	}
-	switch a.Drawer {
-	case DrawerSearch:
-		return false
-	case "popular":
-		// 热门不需要登录；推荐接口未登录时返回空。
-		return a.RecTab == RecRecommend
-	case DrawerUp:
-		// UP 主的视频列表走动态接口、合集列表接口都要登录，未登录时拿不到。
-		return true
-	}
-	return a.CurrentSection().NeedLogin
-}
-
-// cardElementKey 是卡片的稳定身份：只用 Bvid，绝不带 index。列表超过
-// maxRetainedCards 后每次翻页都会从头部裁掉一页，同一个视频的 index 会变；
-// 带 index 的 key 会让整屏卡片在每页加载时被判定为「新元素」重新挂载，
-// 用户看到的就是快速滚动到八九页后卡片闪烁/重排。没有 Bvid 的占位项才退回
-// index。
-func cardElementKey(index int, bvid string) string {
-	if bvid != "" {
-		return "card-" + bvid
-	}
-	return fmt.Sprintf("card-%d", index)
-}
-
-// card 是一张列表卡片：封面 + 时长角标 + 标题 + meta 行（原版 ListCard）。
-func (a *App) card(c *ui.Context, index int) {
-	card := a.list().Cards[index]
-	// bvid 单独取出来：下面的 Cover2 闭包只能捕获它，**别捕获 card 本身**。
-	// 捕获整张卡会让 Card（~340 字节，11 个 string + 一个 Track）逃逸到堆上，
-	// 而卡片是每帧每张都重建的（无头 profile 里这一行占总分配量 ~9%）。
-	bvid := card.Bvid
-	playing := a.Current() != nil && bvid != "" && a.Current().Bvid == bvid
-	spec := cardSpec{
-		Key:      cardElementKey(index, bvid),
-		Cover:    card.Cover,
-		Title:    card.Title,
-		Badge:    card.Badge,
-		Duration: card.Duration,
-		Active:   playing,
-		Playing:  playing,
-		Lazy:     true,
-		// 三列比例：作者 40% / 播放量 30% / 发布时间 30%；卡片窄了从末尾
-		// 依次隐藏（阈值与原版的容器查询一致）。
-		Fields: [cardFieldsMax]cardField{
-			{Kind: fieldAuthor, Text: card.Up},
-			{Kind: fieldViews, Text: card.Views, DanmakuIcon: card.ViewsDanmaku},
-			{Kind: fieldPubdate, Text: card.Pubdate},
-			{Kind: fieldExtra, Text: card.Extra},
-		},
-		NFields: cardFieldsMax,
-		OnClick: func() {
-			// 与原版一致：点卡片只是打开选集面板，不直接起播。
-			if a.Act.OpenCard != nil {
-				a.Act.OpenCard(index)
-			}
-		},
-	}
-	// 「稍后再看」列表在封面上多一个移除键（原版 historyList）。
-	if a.Drawer == "history" && a.HistTab == HistWatchLater && card.Track.Aid != 0 {
-		aid := card.Track.Aid
-		spec.Cover2 = func(c *ui.Context) {
-			// 请求中的置灰防连点（原版 pendingAids）。
-			pending := a.WLRemovePending != nil && a.WLRemovePending[aid]
-			b := ui.ButtonBase(c.Key("wl-remove-"+bvid)).
-				Size(wlRemoveSize, wlRemoveSize).Radius(wlRemoveRadius).
-				Center().Label("从稍后再看移除").Tooltip("从稍后再看移除")
-			// 原版 .watchlater-remove-btn:disabled 是 opacity .55（绝对值）。mygo
-			// 0.8.0 的 `DimDisabled(false)` 关掉框架对禁用节点的减半，所以可以真正
-			// 用框架的 Disabled（此前 .55 会被压到 .275、补不回来，只能自己挡
-			// 交互，见 disabled.go 的总说明）。
-			// 原版 .watchlater-remove-btn:disabled 同时把 transform 归零，所以
-			// 悬停放大在请求中也关掉。
-			b.Absolute().Right(wlRemoveInset).Top(wlRemoveInset)
-			setDisabledOpacity(b, pending, wlRemoveOpacity(pending))
-			b.Background(wlRemoveFill(b.Hovered() && !pending)).
-				Border(1, wlRemoveBorder())
-			// 原版 `.watchlater-remove-btn:focus-visible`：`outline: 2px solid
-			// rgba(14,165,233,.62); outline-offset: 2px`。
-			focusOutline(b, wlRemoveRadius, focusSky62)
-			// 悬停放大 1.04（原版 :hover transform: scale(1.04)）；禁用时不放大。
-			b.AnimatePose(ui.Pose{Scale: wlRemoveScale(b.Hovered() && !pending)},
-				ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
-			b.Children(func() {
-				ui.Icon(c, iconClose).Size(wlRemoveIconSize, wlRemoveIconSize).
-					TextColor(a.Theme.text(wlRemoveInk(b.Hovered())))
-			})
-			if b.Clicked() && !pending && a.Act.RemoveWatchLater != nil {
-				a.Act.RemoveWatchLater(aid)
-			}
-		}
-	}
-	a.renderCard(c, spec)
-}
-
-// cardFieldKind 是卡片 meta 行的字段类型。它决定列的比例 / 伸展 / 对齐与
-// 窄卡隐藏阈值——这些全部对齐原版 globals.css 的 .card-meta-field.is-* 规则。
-type cardFieldKind string
-
-const (
-	fieldAuthor   cardFieldKind = "author"
-	fieldViews    cardFieldKind = "views"
-	fieldPubdate  cardFieldKind = "pubdate"
-	fieldDuration cardFieldKind = "duration"
-	fieldExtra    cardFieldKind = "extra"
-)
-
-// cardField 是卡片 meta 行里的一个字段。
-type cardField struct {
-	Kind cardFieldKind
-	Text string
-	// DanmakuIcon 为真表示这是「播放量缺失、用弹幕数顶上」的回退，前导图标
-	// 用评论图标（原版 viewsMetaField 的语义）。仅 views 字段有意义。
-	DanmakuIcon bool
-}
-
-// fieldStyle 返回某类字段的列样式，取自原版 globals.css：
-//
-//	author   40% / grow 4 / 左对齐 / 永不隐藏
-//	views    30% / grow 3 / 右对齐 / 窄于 150 隐藏
-//	pubdate  30% / grow 4 / 右对齐 / 窄于 200 隐藏（剩余宽可「借」给日期）
-//	duration 30% / grow 3 / 右对齐 / 窄于 240 隐藏
-//	extra    30% / grow 3 / 右对齐 / 窄于 260 隐藏
-func fieldStyle(kind cardFieldKind) (basis, grow, minW float32, align ui.Align) {
-	switch kind {
-	case fieldAuthor:
-		return 40, 4, 0, ui.Start
-	case fieldViews:
-		return 30, 3, 150, ui.End
-	case fieldPubdate:
-		return 30, 4, 200, ui.End
-	case fieldDuration:
-		return 30, 3, 240, ui.End
-	case fieldExtra:
-		return 30, 3, 260, ui.End
-	}
-	return 30, 3, 0, ui.End
-}
-
-// resolveFieldWidths 按 flex（basis% + grow 分配剩余空间）算出每个字段的
-// 实际列宽，供发布时间的「按实测宽度降级」使用。被隐藏的字段宽度为 0。
-func resolveFieldWidths(fields []cardField, rowW float32) []float32 {
-	widths := make([]float32, len(fields))
-	var basisSum, growSum float32
-	for i, f := range fields {
-		if f.Text == "" {
-			continue
-		}
-		basis, grow, minW, _ := fieldStyle(f.Kind)
-		if rowW < minW {
-			continue
-		}
-		w := rowW * basis / 100
-		widths[i] = w
-		basisSum += w
-		growSum += grow
-	}
-	free := rowW - basisSum
-	if free > 0 && growSum > 0 {
-		for i, f := range fields {
-			if widths[i] == 0 {
-				continue
-			}
-			_, grow, _, _ := fieldStyle(f.Kind)
-			widths[i] += free * grow / growSum
-		}
-		return widths
-	}
-	if free < 0 {
-		// 四列时 basis 之和 130% > 行宽：CSS flex-shrink 按 basis 比例收缩（
-		// 各列 shrink=1、min-width:0）到恰好填满行宽。
-		var shrinkSum float32
-		for _, w := range widths {
-			shrinkSum += w
-		}
-		if shrinkSum > 0 {
-			for i := range widths {
-				widths[i] *= rowW / shrinkSum
-			}
-		}
-	}
-	return widths
-}
-
-// cardFieldsMax 是卡片 meta 行的字段上限（作者 / 播放量 / 发布时间 / 附加）。
-const cardFieldsMax = 4
-
-// cardSpec 是一张列表卡片的内容。
-type cardSpec struct {
-	Key   string
-	Cover string
-	Title string
-	// Badge 是标题前的小胶囊（原版 feedList 的 titlePrefix，如「充电专属」）；
-	// 空则不画。
-	Badge    string
-	Duration string
-	// Fields 是 meta 行的字段（最多 4 个，见 cardFieldsMax），NFields 是实际
-	// 用了几个。用内联数组而不是切片：cardSpec 里存着闭包、必然逃逸到堆上，
-	// 切片字段会为**每张卡每帧**多分配一次底层数组（无头 profile 里占 ~9%），
-	// 而数组是 spec 自己的内存，不额外分配。
-	Fields  [cardFieldsMax]cardField
-	NFields int
-	// Active 表示「正在播放」：蓝 Tint + 2px 蓝边。
-	Active  bool
-	Playing bool
-	// Cover2 是叠在封面上的附加内容（添加键、移除键…）。
-	Cover2  func(*ui.Context)
-	OnClick func()
-	// Lazy 为真时只读缓存、不发起抓取：封面由调用方按可见窗口预取
-	//（虚拟化卡片网格 / 选集网格）。非虚拟化的短列表（播放列表）为假，
-	// 它们每帧都建全部卡片，直接请求就行。
-	Lazy bool
-}
-
-// cardHoverSlop 是卡片「已经悬停」后允许指针离开盒子的余量（DIP）。悬停时
-// 卡片上浮 3px，指针停在底边时盒子抬走后指针就落到盒外；没有这段迟滞，
-// Hovered() 会在 true/false 之间反复跳，卡片跟着上浮/回落，看起来像被反复
-// 抽出。取 6：大于 3px 的位移，又小于网格 8px 的行间距，不会误命中邻卡。
-const cardHoverSlop float32 = 6
-
-// cardHoverIntent 计算卡片这一帧是否按悬停态渲染。进入悬停仍要求指针真的
-// 在盒内（actual）；只有已经悬停的卡（latched）才享受 cardHoverSlop 的
-// 离开余量。这样指针停在底边时上浮不会把 hover 自己踢掉，而指针真正移开
-// 后也不会因为卡片回落又再次命中 —— 两个方向都不会来回抖。
-//
-// x/y 是指针在卡片局部坐标里的位置，w/h 是卡片盒尺寸。纯函数便于单测。
-func cardHoverIntent(actual, latched bool, x, y, w, h float32) (hovered, latch bool) {
-	if actual {
-		return true, true
-	}
-	if !latched {
-		return false, false
-	}
-	if x >= -cardHoverSlop && x <= w+cardHoverSlop &&
-		y >= -cardHoverSlop && y <= h+cardHoverSlop {
-		return true, true
-	}
-	return false, false
-}
-
-// cardHovered 是 cardHoverIntent 的每帧接线：只有已悬停的卡才读指针局部
-// 坐标，未悬停的卡仍只看 Hovered()，不会让整网格都挂 PointerPosition。
-func (a *App) cardHovered(box ui.Element, key string) bool {
-	if box.Hovered() {
-		a.cardHoverKey = key
-		return true
-	}
-	if a.cardHoverKey != key {
-		return false
-	}
-	px, py, _ := box.PointerPosition()
-	b := box.Bounds()
-	hovered, latch := cardHoverIntent(false, true, px, py, b.W, b.H)
-	if !latch {
-		a.cardHoverKey = ""
-	}
-	return hovered
-}
-
-// renderCard 画一张列表卡片。
-//
-// 搜索结果 / 推荐 / 收藏 / 稍后再看 / UP 空间 / **选集**……全走这一套：
-// 原版就是一个 ListCard 组件，各列表只传不同的 fields 与 coverChildren。
-// 之前选集自己另写了一份（padding 6、圆角 8、封面 16:9），和别的列表对
-// 不上 —— 现在合成一份，样式不再碎片化。
-// 卡片页脚（原版 `[data-slot="footer"]`）里两条文本的行盒：标题是 HeroUI 的
-// text-small（14px / 20px 行高），meta 行是 Tailwind 的 text-xs（12px / 16px
-// 行高）。框架的自然行盒分别是 22 / 18（≈1.5× 字号），页脚因此比原版高 4px、
-// 每张卡都偏高。用显式盒高 + 字形上移压回原版（见 linebox.go 的 textSmLH /
-// textXsLH）。
-// cardFooterBG 是卡片页脚的洗色：原版 `[data-slot="footer"]` 的
-// `background: rgba(255,255,255,.22) !important`；悬停时该元素随
-// `--hover-strength=1` 涨到 `.22 + 1×.14 = .36`。此前误写成 .12（漏了
-// 一位），页脚比原版暗一档。
-func cardFooterBG(hovered bool) ui.Color {
-	if hovered {
-		return ui.Hex("#ffffff").Alpha(0.36)
-	}
-	return ui.Hex("#ffffff").Alpha(0.22)
-}
-
-// cardTitleBadgeRadius 是卡片标题前胶囊的圆角（原版 feedList.tsx 的
-// titlePrefix span 是 `rounded-lg` = 8px）。
-//
-// 上下内边距不再是常量：胶囊里是中文，行盒由回退字体决定，写死 py-0.5 的 2px
-// 会让字形贴在下沿（见 renderCard 里的 badgeShift）。
-const cardTitleBadgeRadius float32 = 8
-
-func (a *App) renderCard(c *ui.Context, spec cardSpec) {
-	t := a.Theme
-	// 原版抽屉卡片（globals.css 的 [role=button][class*=bg-content]）：
-	// 圆角 12、半透明填充（近似玻璃底）、封面通栏（.img-container 高 100）、
-	// 页脚另有一层浅底。
-	box := ui.Column(c.Key(spec.Key)).Grow(1).Basis(0).
-		Radius(12).Clip()
-	// 滚动锁：滚动进行中把 hover 视觉一起冻住，而不只是锁上浮位移。
-	// 每帧都要在算 hover 之前定下（比较 renderCard 内的 lift/glow 也用它）。
-	locked := a.scrollHoldHeld
-	// 卡片是**半透明填充**，不是真玻璃（每张卡一次 backdrop 重算）。
-	//
-	// 原版 globals.css `[data-slot="wrapper"] [role="button"][class*="bg-content"]`
-	// 用的是 `background: var(--glass-bg)`（半透明白 0.24）+ 1px 玻璃边 +
-	// inset 高光/内影 + 小投影，**整条规则里没有 backdrop-filter**——卡片浮在抽屉
-	// 面板（面板才是有 backdrop-filter 的真玻璃）的模糊之上。
-	// 之前这里误用了框架的 `glass.Glass{}`（Backdrop 后处理）：每张可见卡都多出
-	// 一次 backdrop 采样/模糊（macOS 上每次一个 render pass + 目标 reload），
-	// 一屏 12 张卡就是 12 次——这是抽屉滚动/入场卡顿的主要来源（实测抽屉帧的
-	// Backdrop 效果 24 个里 12 个来自卡片）。改回原版的填充近似后与抽屉面板的
-	// 模糊叠一起，观感一致而少 12 次 backdrop 重算。
-	//
-	// hover 在滚动中冻结：ui.List 滚动时卡片在指针下滑过，box.Hovered() 会
-	// 在相邻卡片之间来回跳，底/边/页脚洗色每帧翻转——用户看到的就是「选中
-	// 抖动」。锁定期间一律按常态渲染（在播卡片的 Active 态与指针无关，照旧）。
-	hovered := a.cardHovered(box, spec.Key) && !locked
-	if hovered {
-		a.hoverChannels.Add(1)
-	}
-	// 滚动锁期间只让「进入滚动前最后悬停的那张卡」把悬停色/上浮收回去：
-	// 其它卡不重建通道，一屏十几张卡的开销不变；被锁住的那张不会从
-	// 悬停态硬切回常态。
-	settling := locked && a.cardGlowKey == spec.Key
-	// 按下态：原版 `[data-slot="wrapper"] [role="button"][class*="bg-content"]:active`
-	// （globals.css:4138）排在悬停规则之后、同为 !important，所以**整组替换**
-	// 悬停的底/影；描边不动（保留悬停那条蓝边；在播卡片的 2px 蓝边也保留）。
-	// 原版按下时整卡 translateY(0) + scale(.985)：上浮归零、按进去半毫米。
-	pressed := box.Pressed() && !locked
-	switch {
-	case t.Mode == "dark" && pressed:
-		box.Background(t.GlassActive).Border(pick[float32](spec.Active, 2, 1), t.Blue)
-	case pressed:
-		pp := cardPressPaintFor()
-		box.LinearGradient(cardPressGradient())
-		if spec.Active {
-			box.Border(2, ui.Hex("#0284c7"))
-		} else {
-			box.Border(1, ui.Hex("#0369a1").Alpha(0.60))
-		}
-		box.InsetShadow(0, 1, 0, 0, pp.Inset).
-			Shadow(0, 0, 0, 2, pp.Ring).
-			Shadow(0, 4, 12, 0, pp.Shadow)
-	case spec.Active:
-		// 原版选集卡片的在播态就是 border-2 border-[#0284c7]。
-		box.Background(t.Blue.Alpha(0.22)).
-			Border(2, ui.Hex("#0284c7")).
-			Shadow(0, 10, 28, 0, ui.Hex("#0f172a").Alpha(0.12))
-	default:
-		// 常态与悬停态用**同一条**规则按 hoverK 插值：原版
-		// `transition: border-color .16s ease, box-shadow .16s ease`
-		// （globals.css:3657）与上浮的 transform 同一时长，此前底色/蓝边/投影
-		// 是当帧硬切、只有上浮在动，指针进出时「影子先跳、卡片后浮」。
-		//
-		// 只挂**一条** float 通道（不是每张卡 5 条 AnimateColor）：整组取值都由
-		// 它算出来，k=0 时逐值与旧常态完全相等（blur 1、暗内影 .04、无环影），
-		// k=1 时逐值与旧悬停态完全相等。
-		// 按下态不参与插值（k 的目标只看 hovered）：`:active` 整组替换悬停的
-		// 底/影，松开后要立刻回到「已悬停」的样子，不能让 k 先被按下拽回 0。
-		k := float32(0)
-		if !locked || settling {
-			anim := cardLiftAnim
-			if settling {
-				anim = cardSettleAnim
-			}
-			k = box.AnimateTo("card-hover", pick(hovered, float32(1), float32(0)), anim)
-		}
-		box.Background(t.Glass.Mix(t.GlassHover, k)).
-			Border(1, t.GlassBorder.Mix(ui.Hex("#0369a1").Alpha(0.60), k)).
-			InsetShadow(0, 1, 1-k, 0, t.Highlight.Mix(ui.Hex("#ffffff").Alpha(0.80), k)).
-			InsetShadow(0, -1, 1, 0, ui.Hex("#0f172a").Alpha(0.04*(1-k))).
-			Shadow(0, 4+6*k, 12+16*k, 0, ui.Hex("#0f172a").Alpha(0.04+0.08*k))
-		if k > 0.002 {
-			// 环影只在悬停侧存在（常态没有这一道），k=0 时不挂，省掉一次
-			// 零 alpha 的阴影绘制（一屏 12 张卡）。
-			box.Shadow(0, 0, 0, 2*k, t.Blue.Alpha(0.20*k))
-		}
-	}
-	// 悬停「抬起」：原版是 transform: translateY(-3px)，时长收到 30ms。
-	// 在播卡片仍保持常驻上浮；滚动时锁住动画，停下当帧再恢复。
-	// 其他悬停行为不变。
-	// 滚动锁期间：在播卡片保持常驻上浮；进入滚动前最后悬停的那张卡把
-	// 上浮收回到 0（不是当帧硬切）。其它卡不重建通道。
-	if !locked || settling || spec.Active {
-		lift := float32(0)
-		if hovered || spec.Active {
-			lift = -3
-		}
-		if pressed {
-			// 原版按下态的 `transform: translateY(0) scale(.985)`。
-			lift = 0
-		}
-		a.liftChannels.Add(1)
-		// 按下缩放与上浮走同一条 ease；进入滚动的落定用更长的 120ms。
-		anim := cardLiftAnim
-		if settling {
-			anim = cardSettleAnim
-		}
-		sc := box.AnimateTo("card-press", pick(pressed, cardPressScale, float32(1)), anim)
-		liftV := box.AnimateTo("lift", lift, anim)
-		// 稳态不挂 transform：**单位变换（含恒等矩阵）同样会让 mygo 把这张卡的
-		// 圆角 clip 改走「预烘焙遮罩」路径**（internal/gpu 的 moved 只看
-		// Transform.Set，不看矩阵是不是恒等），一屏十几张卡就是几十 MB 遮罩。
-		//
-		// 判零必须带容差：AnimateTo 的通道是渐近收敛的，稳态返回的是
-		// 1e-3 级的小数而不是精确的 0 / 1 —— 用 `!= 0` 判断几乎永远为真，
-		// 实测因此仍会挂上恒等变换、遮罩一个不少。0.01 DIP / 0.2% 缩放
-		// 远低于一个像素，肉眼无差。
-		if math.Abs(float64(liftV)) > 0.01 || math.Abs(float64(sc)-1) > 0.002 {
-			box.Translate(0, liftV).Scale(sc, sc)
-		}
-	}
-
-	// 指针跟随光晕（原版卡片 ::before 的径向高光，跟着鼠标走）。只给被悬停
-	// 的那张挂上：PointerPosition 会让引擎在指针每次移动时补帧，全网格都挂就
-	// 成了「鼠标一动重建整窗」。按下态还要叠原版 :active 背景的两个固定径向。
-	// 指针离开后不是当帧抹掉：原版那层有 `transition: opacity .12s ease`，由
-	// cardGlowLayer 记住离开时的圆心、渐隐 120ms（ReduceMotion 下直接不画）。
-	// 滚动锁期间也调用：只让最后悬停的那张卡把光晕按 120ms 渐隐，不再
-	// 跟随指针、也不给新卡挂层。这样进入滚动时不会瞬间抹掉光晕。
-	a.cardGlowLayer(c, box, spec.Key, hovered, pressed, locked)
-
-	box.Children(func() {
-		// 封面：通栏、固定 100px（原版 .img-container / .c-cover）。
-		// 封面自己带一圈与卡片一致的圆角：mygo 只让**最内层** clip 在着色器里画
-		// 圆角，外层圆角 clip 只按方形 scissor 裁。卡片不再挂 transform 之后，
-		// 卡片的圆角 clip 不再走遮罩路径，若这里仍是方 clip，封面四角就会溢出
-		// 卡片圆边（用户 2026-10 报的回归）。改成圆角 clip 后，封面由自己的
-		// （最内层）clip 圆掉，与卡片 12px 圆角逐像素重合。
-		ui.Box(c).FillWidth().Height(100).Shrink(0).Radius(12, 12, 0, 0).
-			Background(t.CoverPlaceholder()).Clip().Children(func() {
-			bmp := a.Images.Get(spec.Cover, imagecache.WidthCard)
-			if !spec.Lazy {
-				bmp = a.Images.Bitmap(spec.Cover, imagecache.WidthCard)
-			}
-			if bmp != nil {
-				ui.Image(c, bmp).Fill().Fit(ui.Cover)
-			} else if ph := placeholderCoverFor(t); ph != nil {
-				// 原版 ListCard 的 RetryImg 是 `src={src || fallbackSrc}`：空封面
-				// 也画 /cover.png（原版数据结构里 cover 可以是 ""，首帧未填充的
-				// 卡片就是这种）。所以这里不再按 `spec.Cover != ""` 分岔，一律铺
-				// 占位图 —— 解码好的真图下一帧盖掉，渐进式加载。
-				ui.Image(c, ph).Fill().Fit(ui.Cover)
-			}
-			// 时长角标（原版 .c-cover-duration）：右下贴角，左上圆角 5。
-			// 原版 `font-size:11px; line-height:1.2; padding:2px 5px`（盒高
-			// 2+13.2+2 = 17.2）。框架的自然行盒（11px = 17）下不去，角标会
-			// 比原版高约 4px、盖住更多封面；用显式盒高 + 字形上移复现（见
-			// linebox.go）。
-			if spec.Duration != "" {
-				dh, dsh := textLineBox(11, 1.2)
-				numericText(c, spec.Duration).FontSize(11).TextColor(ui.Hex("#f8fafc")).
-					Absolute().Right(0).Bottom(0).
-					Height(dh+4).Padding(2+dsh, 5, 2, 5).
-					Radius(5, 0, 0, 0).Background(ui.Hex("#0f172a").Alpha(0.68))
-			}
-			if spec.Playing {
-				a.playingBadge(c)
-			}
-			if spec.Cover2 != nil {
-				spec.Cover2(c)
-			}
-		})
-
-		// 页脚（原版 [data-slot=footer]）：px-2 py-1，白 .22 洗色 + 顶部一线
-		// 分隔（白 .18），悬停时洗色涨到 .36。标题与 meta 行都按原版的行盒
-		// （text-small 14/20、text-xs 12/16）压回原版高度。
-		ui.Column(c).FillWidth().Grow(1).Padding(4, 8).
-			Background(t.glassVeil(cardFooterBG(hovered), "#1b2c43", 0.20)).
-			InsetShadow(0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.18)).
-			Children(func() {
-				th, tsh := textLineBox(14, textSmLH)
-				// 原版标题：text-small（14）/ bold / 单行截断。
-				// 有标题前胶囊时（原版 feedList 的 titlePrefix）把标题行换成
-				// Row：胶囊在前（bg-red-400 / px-1 py-0.5 / rounded-lg /
-				// text-white / mr-1），标题在后并占满剩余宽度。
-				if spec.Badge != "" {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-						// 原版胶囊是 `py-0.5`（上下 2px）+ 行盒；mygo 这里是 border-box
-						// 且盒高锁在标题行盒 th 上（胶囊是 inline span，内边距不撑高
-						// 行盒，见 cardfooter_test.go 的 TestCardTitleBadgeLineBox）。
-						//
-						// 字形必须**上下居中**。原版是 inline span：行盒 20px，浏览器按
-						// **字体自己的** ascent/descent 在行盒里做 half-leading。原生版
-						// 此前写死 `Padding(cardTitleBadgePadY+tsh, …)`，那个 tsh 是**拉丁**
-						// 字体的 half-leading，而徽标是中文（自然行盒 22 > 拉丁 20），
-						// 于是字形被顶到胶囊下沿（用户 2026-11-11 报「标签文字没有上下
-						// 居中」）。
-						//
-						// 这里按**这段文字实际的自然行盒**算 half-leading（中文用中文
-						// 度量、拉丁用拉丁度量，见 linebox.go 的 halfLeading）：盒高仍是
-						// 标题行盒 th，字形上下各留 (th − 自然行盒)/2。
-						//
-						// 再补一个负位移把字形往下压 1px：汉字的**墨迹**在行盒里并不居中
-						// （字面框的下沿比 ascent 浅），按行盒居中后视觉上仍偏上。无头实测
-						// 「合作 / 充电专属」上留白 4、下留白 2 —— 往下 1px 后 3 / 3。
-						_, badgeShift := halfLeading(textLineBoxFor(spec.Badge, 14), th)
-						badgeShift -= 1
-						ui.Text(c, spec.Badge).FontSize(14).FontWeight(700).
-							TextColor(ui.Hex("#ffffff")).Height(th).SingleLine().
-							Padding(badgeShift, 4, 0, 4).Radius(cardTitleBadgeRadius).
-							Background(ui.Hex("#f87171")).Margin(0, 4, 0, 0).Shrink(0)
-						ui.Text(c, spec.Title).FontSize(14).FontWeight(700).
-							TextColor(t.Ink).SingleLine().Height(th).Padding(tsh, 0, 0, 0).
-							Grow(1).MinWidth(0).Tooltip(spec.Title)
-					})
-				} else {
-					ui.Text(c, spec.Title).FontSize(14).FontWeight(700).
-						TextColor(t.Ink).SingleLine().Height(th).Padding(tsh, 0, 0, 0).Tooltip(spec.Title)
-				}
-				ui.Box(c).FillWidth().Margin(4, 0, 0, 0).Children(func() {
-					a.cardMeta(c, spec.Key, spec.Fields[:spec.NFields])
-				})
-			})
-	})
-	if box.Clicked() && spec.OnClick != nil {
-		spec.OnClick()
-	}
-}
-
-// cardMeta 是卡片的 meta 行（原版 CardMeta + globals.css 里的容器查询）。
-//
-// 列间距进列自身的左内边距（原版 `+ .card-meta-field { padding-left: 8px }`），
-// 这样比例正好落在整行上。列比例 / 伸展 / 对齐 / 隐藏阈值均取自原版
-// `.card-meta-field.is-*` 规则；播放量带前导图标；发布时间按**实测列宽**
-// 在「具体 → 抽象」的形态阶梯里选第一个放得下的（原版轮 30 的 PubDateField）。
-//
-// 宽度取**上一帧的真实布局宽度**（Element.Bounds）；首帧还没有布局，
-// 按窗口宽度估一个。
-func (a *App) cardMeta(c *ui.Context, key string, fields []cardField) {
-	row := ui.Row(c.Key(key + "-meta")).FillWidth().AlignItems(ui.Center)
-	w := row.Bounds().W
-	if w <= 0 {
-		w = estimateCardWidth(c)
-	}
-	widths := resolveFieldWidths(fields, w)
-	now := time.Now()
-	ink := ui.Hex("#71717a") // 原版 text-default-500（zinc-500）
-	// meta 行是 Tailwind 的 text-xs（12px / 16px 行高）：框架自然行盒 18，
-	// 整行因此比原版高 2px（见 textXsLH / linebox.go）。
-	mh, msh := textLineBox(12, textXsLH)
-	row.Children(func() {
-		first := true
-		for i, f := range fields {
-			if f.Text == "" {
-				continue
-			}
-			basis, grow, minW, align := fieldStyle(f.Kind)
-			if w < minW {
-				continue
-			}
-			avail := widths[i]
-			col := ui.Box(c).BasisPercent(basis).Grow(grow).Shrink(1).MinWidth(0)
-			if f.Kind == fieldAuthor {
-				// 原版 .is-author 的 max-width: 40%：两列行里作者列不得超四成。
-				col.MaxWidthPercent(40)
-			}
-			if !first {
-				col.Padding(0, 0, 0, 8)
-				avail -= 8
-			}
-			first = false
-			col.Children(func() {
-				switch f.Kind {
-				case fieldViews:
-					icon := iconViews
-					if f.DanmakuIcon {
-						icon = iconDanmaku
-					}
-					ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(2).Children(func() {
-						// 原版 .card-meta-field svg { opacity: .72 }。
-						ui.Icon(c, icon).Size(12, 12).TextColor(a.Theme.text(ink.Alpha(0.72)))
-						ui.Text(c, f.Text).FontSize(12).TextColor(a.Theme.text(ink)).SingleLine().
-							Height(mh).Padding(msh, 0, 0, 0)
-					})
-				case fieldPubdate:
-					text := pubdateFit(c, f.Text, avail, now)
-					// 原版 CardMeta 给发布时间加了 title tooltip（轮 28）：
-					// 日期若被截，悬浮仍可看完整值。
-					ui.Text(c, text).FontSize(12).TextColor(a.Theme.text(ink)).SingleLine().
-						Height(mh).Padding(msh, 0, 0, 0).
-						FillWidth().TextAlign(align).Tooltip(f.Text)
-				default:
-					// 原版 CardMeta 给作者名加了 title tooltip（轮 22）：
-					// 窄卡片截断时悬浮显示完整名字。
-					if f.Kind == fieldAuthor {
-						ui.Text(c, f.Text).FontSize(12).TextColor(a.Theme.text(ink)).SingleLine().
-							Height(mh).Padding(msh, 0, 0, 0).
-							FillWidth().TextAlign(align).Tooltip(f.Text)
-					} else {
-						ui.Text(c, f.Text).FontSize(12).TextColor(a.Theme.text(ink)).SingleLine().
-							Height(mh).Padding(msh, 0, 0, 0).
-							FillWidth().TextAlign(align)
-					}
-				}
-			})
-		}
-	})
-}
-
-// pubdateFit 在发布时间形态阶梯里挑第一个**实测宽度**放得下的形态
-// （原版 PubDateField 的降级）。avail 是该列的可用文本宽。
-func pubdateFit(c *ui.Context, value string, avail float32, now time.Time) string {
-	cands := pubdateCandidates(value, now)
-	if len(cands) <= 1 {
-		return value
-	}
-	return pickDateForm(cands, func(s string) bool {
-		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: 12})
-		return w <= avail
-	})
-}
-
-// playingBadge 是封面左上角的「正在播放」胶囊（原版 .part-playing-badge）：
-// 22 高、圆角 999、深玻璃底 rgba(15,23,42,.55) + 1px 白边（.28），左侧三根
-// 均衡器小柱按 part-eq 关键帧上下伸缩（见 eqBars）。
-func (a *App) playingBadge(c *ui.Context) {
-	badge := ui.Row(c).Absolute().Left(6).Top(6).Height(22).Padding(0, 8, 0, 7).
-		Radius(RadiusPill).Gap(5).AlignItems(ui.Center).
-		Background(ui.Hex("#0f172a").Alpha(0.55)).
-		Border(1, ui.Hex("#ffffff").Alpha(0.28))
-	badge.Children(func() {
-		// Loop 拿到循环进度并顺带请下一帧，三根柱的相位差在 eqBarScale 里。
-		eqBars(c, badge.Loop("eq", eqPeriod, ui.Linear))
-		ui.Text(c, "正在播放").FontSize(11).FontWeight(600).
-			TextColor(a.Theme.text(ui.Hex("#e2e8f0")))
-	})
-}
-
-// estimateCardWidth 估一张卡片的内容宽度：抽屉正文左右各 24，网格间距 8，
-// 卡片自身内边距 6。只在首帧（Bounds 还没有值）用；列数跟着 sm 断点走，
-// 窄窗两列时每张卡宽得多（meta 行的容器查询就靠这个宽度）。
-func estimateCardWidth(c *ui.Context) float32 {
-	winW, _ := c.Size()
-	if winW <= 0 {
-		winW = 800
-	}
-	cols := float32(gridColsFor(winW))
-	return (winW-48-8*(cols-1))/cols - 12
-}
-
-// ---------------------------------------------------------------- 分集抽屉
-
-// Browse 返回选集抽屉要展示的那条视频（「浏览中」）：优先 BrowseInfo，
-// 没有（还没浏览过）就退回 Info（正在播放的那条）——「打开当前视频的选集」
-// 是浏览的一种，此时两者本就同一条，回退保证抽屉永远有内容。
-func (a *App) Browse() *Info {
-	if a.BrowseInfo != nil {
-		return a.BrowseInfo
-	}
-	return a.Info
-}
-
-// BrowseTo 记下「浏览中」的视频并打开选集抽屉 —— 原版 handleUrlJump 的
-// setVideoInfo(info) + setShowPageList(true)。
-//
-// 注意它**不碰 a.Info**：主区显示跟的是正在播放的那条（原版 displayVideoInfo），
-// 浏览另一条视频不该把主区的标题 / 封面 / 简介换掉。
-func (a *App) BrowseTo(info *Info) {
-	a.BrowseInfo = info
-	a.DrawerBack = partsBackTarget(a.Drawer, Sections)
-	a.Drawer = DrawerParts
-}
-
-// partsBackTarget 返回「从 drawer 进选集后，返回键该回到哪个抽屉」：
-// 只有列表类抽屉（动态 / 热门与推荐 / 收藏 / 历史 / 搜索 / UP 空间 / 合集 /
-// 播放列表）才长出返回键 —— 从别处（主区、托盘、调试入口）进来的选集不该有。
-//
-// 抽成纯函数便于测试直接钉住 issue #37 ① 的判据（哪些抽屉可以回、哪些不能）。
-func partsBackTarget(drawer string, sections []Section) string {
-	switch drawer {
-	case "", DrawerParts, DrawerDanmaku:
-		// 已经在选集里（重复进入）、或根本没开抽屉：没有上一层。
-		return ""
-	case DrawerSearch, DrawerUp, DrawerSeries, DrawerPlaylist:
-		return drawer
-	}
-	// 其余都是分区列表（动态 / 热门与推荐 / 收藏 / 历史）。
-	for _, s := range sections {
-		if s.Key == drawer {
-			return drawer
-		}
-	}
-	return ""
-}
-
-// closeDrawer 是「关掉抽屉」的统一入口（关闭键 / Esc / 点遮罩 / 下滑关闭）。
-//
-// 用户 issue #37 ①：从列表点进选集时，关掉选集应该**回到那个列表**而不是
-// 直接落回主区 —— 用户点的是「看这条的选集」，看完想继续从列表里挑下一条。
-// 只有没有上层（DrawerBack 为空）时才真的关掉。
-func (a *App) closeDrawer() {
-	if a.DrawerBack != "" && a.Drawer == DrawerParts {
-		a.backToDrawer()
-		return
-	}
-	a.Drawer = ""
-	a.DrawerBack = ""
-}
-
-// CloseDrawer 是 closeDrawer 的导出版，给装配层（main.go 的 playIndex）用：
-// 从选集点一集播放后关面板时，必须走同一条路 —— 从列表进来的要回到列表，
-// 并且一定要把 DrawerBack 清掉（残留会让下一次从主区打开选集错误地长出
-// 「返回上一层」）。
-func (a *App) CloseDrawer() { a.closeDrawer() }
-
-// backToDrawer 是返回键的动作：回到上一层列表抽屉。
-//
-// **普通已初始化的来源不重拉第一页** —— 这是 issue #37 ① 的关键：滚动位置
-// 本来就存在 List.GridScroll / List.Scroll 里，一重拉就会被 ResetScroll 抹掉，
-// 用户又得重新滚到刚才那一行。例外是来源已被换账号作废（列表被清空、
-// Initialized=false）：这时保留空列表毫无意义，按 NeedsLoad 惰性重载一次。
-func (a *App) backToDrawer() {
-	if a.DrawerBack == "" {
-		a.Drawer = ""
-		return
-	}
-	target := a.DrawerBack
-	a.Drawer = target
-	a.DrawerBack = ""
-	a.ensureListLoaded(target)
-}
-
-// partsAddAllTip 是「全部添加」键的工具提示 —— 原版 pageList.tsx 里这个键的
-// `title="将全部选集添加到播放列表"`。此前原生版只有可见文字「全部添加」，
-// 悬停看不到「加到哪儿」的说明。
-const partsAddAllTip = "将全部选集添加到播放列表"
-
-// partsAddAllInk 是「全部添加」键的图标 / 文字色。原版 pageList.tsx 里这个键的
-// 图标是 `<AddOne fill="#666" size={16}/>`，后面的 span 继承同一文字色。此前原生
-// 版用的是抽屉表头通用的 #475569（偏蓝的灰），色相不对；这里对齐 #666666。
-// 声明成 var 便于测试逐值钉住（同 partSearchPlaceholderInk）。
-var partsAddAllInk = ui.Hex("#666666")
-
-// partsHeader 是选集抽屉的表头（原版 pageList.tsx）：「选集(N)」+ 定位当前 +
-// 「全部添加」到播放列表。
-func (a *App) partsHeader(c *ui.Context) {
-	n := 0
-	if bi := a.Browse(); bi != nil {
-		n = len(bi.Parts)
-	}
-	// 原版 pageList 表头：「选集(N)」是 text-sm（14/600，见 header 全局规则）。
-	ui.Text(c, fmt.Sprintf("选集(%d)", n)).FontSize(14).FontWeight(600).SingleLine().
-		TextColor(a.Theme.text(ui.Hex("#334155"))).Shrink(0)
-
-	if a.Track != nil {
-		a.headerButton(c, "parts-locate", "定位到当前播放的位置", iconLocate, 18, ui.Hex("#888888"), func() {
-			a.locateNow = true
-		})
-	}
-	// 选集搜索（原版 header .part-search）：flex 0 1 180px（不撑满）、
-	// 高 32、圆角 8、内边距 0 10、gap 6，内凹底（rgba(15,23,42,.035)）。
-	// 悬停 / 聚焦三态见 partSearchPaintFor（原版 :hover / :focus-within）；
-	// ::before 的 --glass-sheen-static 与 ::after 的 --liquid-rim 见 partSearchGlass。
-	box := ui.Row(c).Width(180).MaxWidth(180).Shrink(1).Height(32).Radius(Radius).
-		Gap(6).Padding(0, 10).AlignItems(ui.Center)
-	paint := partSearchPaintFor(box.Hovered(), box.FocusWithin())
-	// 原版 `.part-search` 的 `transition: border-color 0.2s ease, box-shadow 0.2s
-	// ease` 与 `::before` 的 `background-color 0.2s ease`：描边 / 填充 / 内影 /
-	// 抬起全部走 200ms 曲线过渡（见 partSearchShadow 的说明）。
-	box.Background(partSearchFade(box, "ps-bg", paint.BG)).
-		Border(1, partSearchFade(box, "ps-border", paint.Border))
-	// ::before 的两条内影（内凹腔：顶暗底亮）。三态的几何（0 1 2 / 0 -.5 0）
-	// 完全一致，只有色值在变，所以直接交给 partSearchFade 做 0.2s 颜色过渡
-	// （原版 ::before 的 `transition: box-shadow 0.2s ease`）。
-	box.InsetShadow(0, 1, 2, 0, partSearchFade(box, "ps-inset-top", paint.InsetTop))
-	box.InsetShadow(0, -0.5, 0, 0, partSearchFade(box, "ps-inset-bot", paint.InsetBottom))
-	// 悬停 / 聚焦时整框抬起（原版 box-shadow: var(--liquid-shadow)）。常态
-	// box-shadow 为 none —— CSS 把 none 当成一组「0 长度 + 透明」的影子参与
-	// 插值，所以几何也得从零长出来，交给 partSearchShadow 一起动几何与色值。
-	if paint.Lift {
-		partSearchShadowInto(box, "ps-lift-lg", shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)})
-		partSearchShadowInto(box, "ps-lift-sm", shadowSpec{0, 1, 4, 0, shadowInk.Alpha(0.03)})
-	} else {
-		partSearchShadowInto(box, "ps-lift-lg", shadowSpec{})
-		partSearchShadowInto(box, "ps-lift-sm", shadowSpec{})
-	}
-	// 聚焦光环 0 0 0 2px rgba(14,165,233,.14)：同样从零长出来。
-	ring := shadowSpec{}
-	if paint.Ring.A > 0 {
-		ring = shadowSpec{0, 0, 0, 2, paint.Ring}
-	}
-	partSearchShadowInto(box, "ps-ring", ring)
-	// ::after 的聚光描边做 0.2s 不透明度过渡（常态 .5、聚焦 1），再叠上
-	// ::before 的光泽。
-	if a.Theme.Mode == "dark" {
-		box = a.Theme.darkControl(box, box.FocusWithin(), box.Hovered())
-	} else {
-		box = partSearchGlass(box, partSearchRimOpacity(box, paint.Rim))
-	}
-	box.Children(func() {
-		icon := ui.Icon(c, iconMagnifier).Size(15, 15)
-		icon.TextColor(a.Theme.text(partSearchIconFade(icon, "ps-icon", paint.Icon)))
-		// field 把输入框与自绘占位文本收在一起，占位文本 Attach 到它的左缘。
-		field := ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center)
-		field.Children(func() {
-			// 原版 input.part-search-input：13px / 500 / #0f172a，且 `outline: none`——
-			// 聚焦时只由外层 .part-search:focus-within 给蓝色描边与光环，输入框自己
-			// 不再画框架的聚焦环（否则会多出一圈内环）。占位文本见
-			// partSearchPlaceholder：框架占位色固定走主题 TextMuted（#94a3b8），
-			// 与原版 #475569 / 400 不符，故自己叠一层。
-			in := ui.TextInputBase(c, &a.PartSearch).Grow(1).FontSize(13).FontWeight(500).
-				FocusRing(false).
-				TextColor(a.Theme.text(ui.Hex("#0f172a"))).Label("搜索选集").
-				Description("搜索选集，回车跳转")
-			if in.Submitted() {
-				a.locatePart(a.PartSearch)
-			}
-			if a.PartSearch == "" {
-				a.partSearchPlaceholder(c)
-			}
-		})
-	})
-	if n > 0 {
-		b := ui.ButtonBase(c.Key("parts-add-all")).Height(32).Padding(0, 12).
-			Radius(Radius).Center().Label("全部添加").Tooltip(partsAddAllTip)
-		a.Theme.headerAction(c, b, false, Radius)
-		b.Children(func() {
-			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconAdd).Size(16, 16).TextColor(a.Theme.text(partsAddAllInk))
-				ui.Text(c, "全部添加").FontSize(12).TextColor(a.Theme.text(partsAddAllInk))
-			})
-		})
-		if b.Clicked() && a.Act.AddAllToPlaylist != nil {
-			a.Act.AddAllToPlaylist()
-		}
-	}
-}
-
-// 原版 `input.part-search-input::placeholder`：color #475569、font-weight 400
-// （输入框正文是 500）。框架的占位符固定用主题 TextMuted（#94a3b8）并继承元素
-// 字重，无法按元素覆写，所以这里不交框架画，自己叠一层同字号文本。声明成变量
-// 是为了让测试能替换它做反证（同 partSearchPaintFor）。
-var (
-	partSearchPlaceholderInk    = ui.Hex("#475569")
-	partSearchPlaceholderWeight = 400
-)
-
-// partSearchPlaceholder 在输入框左缘叠一层原版配色的占位文本：Attach 到输入框
-// 所在的 field（不参与布局、不撑高容器），PassThrough 让点击落到输入框上。
-func (a *App) partSearchPlaceholder(c *ui.Context) {
-	ui.Text(c, "搜索选集，回车跳转").FontSize(13).FontWeight(partSearchPlaceholderWeight).
-		TextColor(a.Theme.text(partSearchPlaceholderInk)).SingleLine().PassThrough().
-		Attach(ui.AnchorLeft, ui.AnchorLeft)
-}
-
-// partSearchPaint 是选集搜索框在某一状态下解析好的样式（原版 header
-// `.part-search` 的四条规则）。Ring 的零值（A == 0）表示不画外圈光环。
-type partSearchPaint struct {
-	Border ui.Color // 1px 描边
-	BG     ui.Color // ::before 的填充色（常态内凹底 / 悬停白底 / 聚焦薄白）
-	Ring   ui.Color // 聚焦时的 2px 外圈光环
-	Icon   ui.Color // 左侧放大镜
-	// Lift 为真时叠一层 --liquid-shadow（原版悬停 / 聚焦都把整个框抬起来）。
-	Lift bool
-	// Rim 是 ::after 聚光描边的整圈不透明度（原版常态 .5、聚焦 1）。
-	Rim float32
-	// InsetTop / InsetBottom 是 ::before 的两条内影（顶暗底亮 = 内凹腔）。
-	InsetTop, InsetBottom ui.Color
-}
-
-// partSearchPaintFor 解析选集搜索框的三态，逐值对应原版 globals.css：
-//
-//	常态          边 rgba(71,85,105,.5)   底 rgba(15,23,42,.035)   图标 #475569
-//	              内影 dark .08 / white .35，::after opacity .5
-//	:hover        边 rgba(71,85,105,.65)  底 --liquid-bg-hover(白 .30) 图标 #475569
-//	              叠 --liquid-shadow（抬起）
-//	:focus-within 边 rgba(14,165,233,.4)  底 rgba(255,255,255,.05) 图标 #0284c7
-//	              内影 dark .04 / white .40，::after opacity 1，叠 --liquid-shadow
-//	              外加 0 0 0 2px rgba(14,165,233,.14) 的蓝色光环
-//
-// 聚焦优先于悬停（原版 focus-within 的两条规则都排在 hover 之后，且同特异度、
-// 源序在后 ⇒ 覆盖 hover 的白底）。此前原生版只画了常态度，悬停/聚焦都没有
-// 反馈；且悬停底误当「不变」，漏了原版 `:hover::before { background-color:
-// var(--liquid-bg-hover) }` 这一档（与 .liquid-glass / .home-searchbar / 表头
-// tab 的悬停填充同一档）。
-//
-// 声明成变量是为了让测试能替换它做反证（同 navHoverHighlight）。
-var partSearchPaintFor = func(hovered, focused bool) partSearchPaint {
-	p := partSearchPaint{
-		Border:      ui.Hex("#475569").Alpha(0.50),
-		BG:          ui.Hex("#0f172a").Alpha(0.035),
-		Icon:        ui.Hex("#475569"),
-		Rim:         0.5,
-		InsetTop:    ui.Hex("#0f172a").Alpha(0.08),
-		InsetBottom: ui.Hex("#ffffff").Alpha(0.35),
-	}
-	if hovered {
-		p.Border = ui.Hex("#475569").Alpha(0.65)
-		// 原版 `.part-search:hover::before { background-color: var(--liquid-bg-hover) }`
-		// —— 悬停把内凹底换成 --liquid-bg-hover（白 .30）。
-		p.BG = ui.Hex("#ffffff").Alpha(0.30)
-		p.Lift = true
-	}
-	if focused {
-		p.Border = ui.Hex("#0ea5e9").Alpha(0.40)
-		p.BG = ui.Hex("#ffffff").Alpha(0.05)
-		p.Ring = ui.Hex("#0ea5e9").Alpha(0.14)
-		p.Icon = ui.Hex("#0284c7")
-		p.Rim = 1
-		p.InsetTop = ui.Hex("#0f172a").Alpha(0.04)
-		p.InsetBottom = ui.Hex("#ffffff").Alpha(0.40)
-		p.Lift = true
-	}
-	return p
-}
-
-// partSearchAnim 是选集搜索框状态切换的过渡：原版 `.part-search` 的
-// `transition: border-color 0.2s ease, box-shadow 0.2s ease` 与 `::before` 的
-// `background-color 0.2s ease`（CSS ease = cubic-bezier(0.25,0.1,0.25,1)）。
-var partSearchAnim = ui.Animation{
-	Duration: 200 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.25, 0.1, 0.25, 1),
-}
-
-// partSearchFade 把框体的一处色值交给动画层做过渡。拆成 var 便于测试换桩 /
-// 冻结：AnimateColor 在目标变化的那一帧返回**上一帧的颜色**（曲线 t=0），
-// 直接铺目标色会瞬时跳变。key 在同一元素内须唯一。
-var partSearchFade = func(b ui.Element, key string, target ui.Color) ui.Color {
-	return b.AnimateColor(key, target, partSearchAnim)
-}
-
-// partSearchShadow 把一个 box-shadow 的四项几何（x/y/blur/spread）与颜色一起
-// 交给 0.2s 过渡，返回本帧的解析值。此前认为「mygo 的 Shadow 没有逐通道动画
-// 通道、只能当帧切」——其实 AnimateTo / AnimateColor 就是逐通道通道：原版
-// `.part-search { transition: border-color 0.2s ease, box-shadow 0.2s ease }`，
-// CSS 把 `box-shadow: none` 当成一组「0 长度 + 透明」的影子参与插值，所以常态 →
-// 悬停 / 聚焦时几何与颜色都从零起步，而不是当帧抬起。声明成 var 便于测试冻结
-// 动画相位（同 partSearchFade）。
-var partSearchShadow = func(b ui.Element, key string, s shadowSpec) shadowSpec {
-	return shadowSpec{
-		X:      b.AnimateTo(key+"-x", s.X, partSearchAnim),
-		Y:      b.AnimateTo(key+"-y", s.Y, partSearchAnim),
-		Blur:   b.AnimateTo(key+"-blur", s.Blur, partSearchAnim),
-		Spread: b.AnimateTo(key+"-spread", s.Spread, partSearchAnim),
-		C:      b.AnimateColor(key+"-ink", s.C, partSearchAnim),
-	}
-}
-
-// partSearchShadowInto 把一条过渡中的 box-shadow 画到框体上。
-func partSearchShadowInto(b ui.Element, key string, s shadowSpec) {
-	r := partSearchShadow(b, key, s)
-	b.Shadow(r.X, r.Y, r.Blur, r.Spread, r.C)
-}
-
-// partSearchRimOpacity 把 ::after 聚光描边的整圈不透明度做 0.2s 过渡（原版
-// `::after { transition: opacity 0.2s ease }`）。
-var partSearchRimOpacity = func(b ui.Element, target float32) float32 {
-	return b.AnimateTo("ps-rim", target, partSearchAnim)
-}
-
-// partSearchIconAnim 是左侧放大镜换色的过渡：原版 `.part-search-icon` 单写一条
-// `transition: color 0.16s ease`，比框体的 0.2s 略快，别并到 partSearchAnim。
-var partSearchIconAnim = ui.Animation{
-	Duration: 160 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.25, 0.1, 0.25, 1),
-}
-
-// partSearchIconFade 把放大镜的墨色做 160ms 过渡（原版 `.part-search-icon {
-// transition: color 0.16s ease }`）。拆成 var 便于测试冻结动画相位。
-var partSearchIconFade = func(b ui.Element, key string, target ui.Color) ui.Color {
-	return b.AnimateColor(key, target, partSearchIconAnim)
-}
-
-// partSearchGlass 画 `.part-search::before` 的 --glass-sheen-static 光泽与
-// `::after` 的 1px 聚光描边（--liquid-rim）。光泽复用播放栏那套烘焙位图（mygo 没有
-// 径向渐变接口；sheenGlassBaked 就是 --glass-sheen-static），描边复用播放栏的
-// --liquid-rim 绘制（paintPlayerRim）—— 搜索框面积小，走其中的真 conic 分支。
-// sheen 走 paintBakedSheen：搜索框是 200×36 的宽盒，按它的宽高比烘一张，
-// 线性层的角度才不会被正方形位图的非等比拉伸带偏。
-// 声明成 var 便于测试换桩做反证。
-var partSearchGlass = func(b ui.Element, rimOpacity float32) ui.Element {
-	return b.Draw(func(p *ui.Painter, r ui.Rect) {
-		paintBakedSheen(p, r, Radius, sheenGlassBaked)
-		if rimOpacity > 0 {
-			paintPlayerRim(p, r, Radius, rimOpacity)
-		}
-	})
-}
-
-// partsBody 是选集抽屉正文：三列卡片网格（虚拟化 ui.List）。
-func (a *App) partsBody(c *ui.Context) {
-	bi := a.Browse()
-	if bi == nil || len(bi.Parts) == 0 {
-		a.scrollBody(c, a.list(), func() { a.emptyState(c, "没有分集信息") })
-		return
-	}
-	a.partsGrid(c)
-}
-
-// partsGrid 用与 cardGrid 相同的虚拟化 ui.List 画选集三列网格。
-//
-// 之前 partsBody 是 ui.Column 逐张构建：多 P 视频每帧都会把**全部**分集卡片
-// 连同各自的材质重建一遍，而且卡片封面在构建期直接 Bitmap() 抓取（每帧重发
-// 一遍屏外请求）。改成 List 后只建可见行，封面也走「可见窗口预取」——与卡片
-// 网格同一套（见 prefetchCardCovers / prefetchPartCovers）。
-func (a *App) partsGrid(c *ui.Context) {
-	parts := a.Browse().Parts
-	l := a.list()
-	st := &l.Grid
-	cols := gridColsFor(windowWidth(c))
-	// 行键取首张分集的 cid：换视频 / 刷新分集时不沿用旧锚点。
-	st.Key = func(r int) any {
-		if i := r * cols; i < len(parts) {
-			return parts[i].Cid
-		}
-		return r
-	}
-	// 定位（「定位到当前」 / 选集搜索）：屏外的行不构建，不能再靠卡片自己的
-	// ScrollIntoView，得把目标**行**交给 ListState，让它布局时滚过去。
-	if a.locateNow {
-		if row := partsLocateRow(parts, a.Track, a.locatePartIndex, cols); row >= 0 {
-			st.ScrollTo(row, ui.Start)
-		}
-	}
-	rows := (len(parts) + cols - 1) / cols
-	a.prefetchPartCovers(c, st, &l.prefetch, parts, cols)
-	a.holdListScroll(c, &a.partsHold, st, &l.GridScroll, true)
-	ui.List(c, st, rows, func(r int) {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-			start := r * cols
-			end := min(start+cols, len(parts))
-			for j := start; j < end; j++ {
-				a.partCard(c, j, parts[j])
-			}
-			for j := end; j < start+cols; j++ {
-				ui.Box(c).Grow(1).Basis(0)
-			}
-		})
-	}).FillWidth().Grow(1).Gap(8).Padding(8, 24).TrackScroll(&l.GridScroll)
-
-	// 定位标志只在这一次构建里生效。
-	a.locateNow = false
-	a.locatePartIndex = -1
-}
-
-// partsLocateRow 返回选集定位要滚到的行号：优先选集搜索匹配的分集，
-// 否则回退到正在播放的那一集；都没有返回 -1。cols 是当前网格列数
-// （见 gridColsFor），窄窗两列时同一分集落在不同的行上。
-func partsLocateRow(parts []Part, track *Track, locateIndex, cols int) int {
-	if locateIndex >= 0 && locateIndex < len(parts) {
-		return locateIndex / cols
-	}
-	if track != nil {
-		for i := range parts {
-			if parts[i].Cid == track.Cid {
-				return i / cols
-			}
-		}
-	}
-	return -1
-}
-
-// partCover 返回一张选集卡片的封面地址：分集有自己的首帧图就用它，
-// 否则回退到整支视频的封面。
-func (a *App) partCover(p Part) string {
-	if p.FirstFrame != "" {
-		return p.FirstFrame
-	}
-	if bi := a.Browse(); bi != nil {
-		return bi.Pic
-	}
-	return ""
-}
-
-// partCard 是一张选集卡片。
-func (a *App) partCard(c *ui.Context, index int, p Part) {
-	active := a.Track != nil && a.Track.Cid == p.Cid
-	inList := a.playlistHas(p.Cid)
-	cover := a.partCover(p)
-	dur := ""
-	if p.Duration > 0 {
-		dur = fmtTime(float64(p.Duration))
-	}
-	// 原版选集卡片就是同一个 ListCard，只是 fields 换成
-	// [{播放量}, {时长}]、封面叠「正在播放」+「添加到播放列表」。
-	spec := cardSpec{
-		Key:      fmt.Sprintf("part-%d", p.Cid),
-		Cover:    cover,
-		Title:    p.Part,
-		Duration: dur,
-		Active:   active,
-		Playing:  active,
-		// 封面走「可见窗口预取」（partsGrid 的 prefetchPartCovers），构建只读缓存。
-		Lazy: true,
-		Fields: [cardFieldsMax]cardField{
-			{Kind: fieldViews, Text: statText(a.Browse(), func(i *Info) int64 { return i.View })},
-			{Kind: fieldDuration, Text: dur},
-		},
-		NFields: 2,
-		// 定位由 partsGrid 交给 ListState 滚动（屏外的卡片不构建）。
-		Cover2: func(c *ui.Context) {
-			// 右上角的添加键（原版 pageList 的 className：absolute top-1
-			// right-1 min-w-6 w-6 h-6 rounded-full bg-black/30 border-0）。
-			label := "添加到播放列表"
-			if inList {
-				label = "已在播放列表中"
-			}
-			add := ui.ButtonBase(c.Key(fmt.Sprintf("part-add-%d", p.Cid))).
-				Size(partAddSize, partAddSize).Radius(RadiusPill).
-				Center().Label(label).Tooltip(label)
-			add.Absolute().Right(partAddInset).Top(partAddInset)
-			// 压在封面上：纯黑半透明填充、无边框（bg-black/30 + border-0）。
-			add.Background(partAddFill(add.Hovered()))
-			add.Children(func() {
-				ui.Icon(c, pick(inList, iconCheck, iconAdd)).
-					Size(partAddIconSize, partAddIconSize).
-					TextColor(a.Theme.text(partAddInk(inList)))
-			})
-			if add.Clicked() && a.Act.AddToPlaylist != nil {
-				a.Act.AddToPlaylist(p)
-			}
-		},
-		OnClick: func() {
-			if a.Act.Play != nil {
-				a.Act.Play(index)
-			}
-			// 原版 PageList.handleVideoSelect 在 onVideoSelect 后调
-			// handleOpenChange(false) 关面板；视图层只发 Act.Play，关不关由
-			// 控制器 playIndex 决定（自动续播/播完切集仍保留面板，见
-			// keepDrawerOnPlay），所以这里不能硬写 a.Drawer = ""。
-		},
-	}
-	a.renderCard(c, spec)
-}
-
-// playlistHas 返回这一集是否已在「我的列表」里。
-func (a *App) playlistHas(cid int64) bool {
-	for _, it := range a.Playlist {
-		if it.Cid == cid {
-			return true
-		}
-	}
-	return false
-}
-
-// ---------------------------------------------------------------- 弹幕 / 评论抽屉
-
-// danmakuTabs 是表头（原版 danmakuList.tsx）：弹幕(N) / 评论(total) 两个 tab
-// （各自带 14px 图标），后面是「定位当前」（弹幕）与刷新。
-func (a *App) danmakuTabs(c *ui.Context) {
-	tabs := []tabItem{{
-		Key:   TabDanmaku,
-		Label: fmt.Sprintf("弹幕 (%d)", len(a.Danmaku)),
-		Icon:  iconText,
-	}}
-	// 原版评论 tab 文案：有 total_count 时是「评论 (共N条)」，否则「评论 (N)」，
-	// 没有评论时就是「评论」。
-	replyLabel := "评论"
-	if a.ReplyTotal > 0 {
-		replyLabel = fmt.Sprintf("评论 (共%d条)", a.ReplyTotal)
-	} else if len(a.Comments) > 0 {
-		replyLabel = fmt.Sprintf("评论 (%d)", len(a.Comments))
-	}
-	tabs = append(tabs, tabItem{Key: TabReply, Label: replyLabel, Icon: iconDanmaku})
-	// 章节 / 字幕 tab **始终**展示：没有数据时正文分别提示「当前视频没有
-	// 章节信息」「当前视频没有字幕」，tab 行不会因为换集突然少一项/跳位。
-	// 章节数仍显示在标签里（0 就是 0），字幕没有条数概念。
-	tabs = append(tabs,
-		tabItem{Key: TabChapters, Label: fmt.Sprintf("章节 (%d)", len(a.Chapters)), Icon: iconMusicList},
-		tabItem{Key: TabSubtitle, Label: "字幕", Icon: iconText},
-	)
-
-	a.tabs(c, "dm", tabs, a.DanmakuTab, func(k string) {
-		a.DanmakuTab = k
-		a.danmakuScrollIdx = -1
-		a.danmakuScrollPending = false
-		a.danmakuVisibleFirst, a.danmakuVisibleLast = -1, -1
-		a.danmakuListReady = false
-		// 跟随开关是用户偏好，不随切 tab 重置。
-		if a.Act.SwitchDanmakuTab != nil {
-			a.Act.SwitchDanmakuTab(k)
-		}
-	})
-
-	if a.DanmakuTab == TabDanmaku {
-		a.danmakuFollowButton(c)
-		a.danmakuHeatButton(c)
-	}
-	if a.DanmakuTab == TabSubtitle {
-		a.subtitleFollowButton(c)
-		a.subtitleLyricsButton(c)
-	}
-}
-
-// danmakuHeatButton 是弹幕页的「弹幕热力」开关，默认开启。
-func (a *App) danmakuHeatButton(c *ui.Context) {
-	label := pick(a.HeatOn, "关闭弹幕热力", "开启弹幕热力")
-	tip := "弹幕热力：播放栏底部面积越高，弹幕越密集；进度条上的短竖线是章节分界"
-	b := ui.ButtonBase(c.Key("dm-heat")).Size(32, 32).Radius(Radius).Center().
-		Label(label).Tooltip(tip).Role(ui.RoleToggleButton).Checked(a.HeatOn)
-	// 开 / 关两态共用表头的选中 / 常态材质（浅色淡蓝渐变 + 蓝描边 + 光环，
-	// 深色蓝调深底 + 蓝描边），悬停 / 按下各自再走一档。
-	a.Theme.headerAction(c, b, a.HeatOn, Radius)
-	b.Children(func() {
-		ink := pick(a.HeatOn, ui.Hex("#0369a1"), ui.Hex("#64748b"))
-		ui.Icon(c, iconEQ).Size(18, 18).TextColor(a.Theme.text(ink))
-	})
-	if b.Clicked() && a.Act.ToggleHeat != nil {
-		a.Act.ToggleHeat()
-	}
-}
-
-// danmakuFollowIconShadowInk 是 `.danmaku-follow-btn svg` 的白色图标压印
-// 不透明度（原版 globals.css:4390 的 `drop-shadow(0 1px 0 rgba(255,255,255,.55))`）。
-const danmakuFollowIconShadowInk = 0.55
-
-// danmakuFollowButton 是弹幕 tab 的「自动跟随」键（原版 .danmaku-follow-btn）：
-// 32×32 图标钮，未开启是灰玻璃、开启是蓝边 + 蓝字 + 一圈光晕。开关态由
-// headerAction 的 selected 参数表达，与字幕页那两个开关、表头其它键同一套。
-func (a *App) danmakuFollowButton(c *ui.Context) {
-	label := pick(a.DanmakuAutoScroll, "暂停跟随", "开始跟随")
-	b := ui.ButtonBase(c.Key("dm-autoscroll")).Size(32, 32).Radius(Radius).
-		Center().Label(label).Tooltip(label).Role(ui.RoleToggleButton).Checked(a.DanmakuAutoScroll)
-	// 开启态就是表头的「选中」材质：浅色淡蓝渐变 + 蓝描边 + 2px 光环，
-	// 深色蓝调深底 + 蓝描边；未开启走常态玻璃。悬停 / 按下各自再走一档。
-	a.Theme.headerAction(c, b, a.DanmakuAutoScroll, Radius)
-	b.Children(func() {
-		ink := pick(a.DanmakuAutoScroll, ui.Hex("#0369a1"), ui.Hex("#64748b"))
-		icon := ui.Icon(c, iconConnection).Size(18, 18).TextColor(a.Theme.text(ink))
-		// 原版 `.danmaku-follow-btn svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.55)) }`
-		// —— 图标下缘 1px 白压印。浅色玻璃上这道白压印是立体感，深色玻璃上
-		// 却会变成图标外一圈白边，所以只在浅色主题下画。
-		if a.Theme.Mode != "dark" {
-			playerIconShadowFn(icon, iconConnection, 0, 1, danmakuFollowIconShadowInk)
-		}
-	})
-	if b.Clicked() {
-		a.DanmakuAutoScroll = !a.DanmakuAutoScroll
-		a.danmakuScrollIdx = -1
-		a.danmakuScrollPending = false
-		a.danmakuVisibleFirst, a.danmakuVisibleLast = -1, -1
-		a.danmakuListReady = false
-		if a.Act.PersistFollow != nil {
-			a.Act.PersistFollow()
-		}
-	}
-}
-
-// subtitleFollowButton 是字幕页的「跟随播放」开关。形态与弹幕跟随一致，
-// 但状态独立：看字幕时通常希望自动滚到当前句，而不是沿用弹幕的跟随状态。
-func (a *App) subtitleFollowButton(c *ui.Context) {
-	label := pick(a.SubtitleFollow, "暂停跟随字幕", "跟随字幕")
-	b := ui.ButtonBase(c.Key("sub-follow")).Size(32, 32).Radius(Radius).Center().
-		Label(label).Tooltip(label).Role(ui.RoleToggleButton).Checked(a.SubtitleFollow)
-	a.Theme.headerAction(c, b, a.SubtitleFollow, Radius)
-	b.Children(func() {
-		ink := pick(a.SubtitleFollow, ui.Hex("#0369a1"), ui.Hex("#64748b"))
-		ui.Icon(c, iconConnection).Size(18, 18).TextColor(a.Theme.text(ink))
-	})
-	if b.Clicked() {
-		a.SubtitleFollow = !a.SubtitleFollow
-		a.subtitleScrollIdx = -1
-		a.subtitleScrollPending = false
-		a.subtitleVisibleFirst, a.subtitleVisibleLast = -1, -1
-		a.subtitleListReady = false
-		if a.Act.PersistFollow != nil {
-			a.Act.PersistFollow()
-		}
-	}
-}
-
-// subtitleLyricsButton 是字幕页的桌面字幕开关。
-func (a *App) subtitleLyricsButton(c *ui.Context) {
-	label := pick(a.LyricsEnabled, "关闭桌面字幕", "打开桌面字幕")
-	b := ui.ButtonBase(c.Key("sub-lyrics")).Size(32, 32).Radius(Radius).Center().
-		Label(label).Tooltip(label).Role(ui.RoleToggleButton).Checked(a.LyricsEnabled)
-	a.Theme.headerAction(c, b, a.LyricsEnabled, Radius)
-	b.Children(func() {
-		ink := pick(a.LyricsEnabled, ui.Hex("#0369a1"), ui.Hex("#64748b"))
-		ui.Icon(c, iconHalo).Size(18, 18).TextColor(a.Theme.text(ink))
-	})
-	if b.Clicked() && a.Act.ToggleDesktopLyrics != nil {
-		a.Act.ToggleDesktopLyrics()
-	}
-}
-
-// chapterAt 返回当前时间所在的章节下标，-1 表示不在任何章节内。
-func chapterAt(chs []Chapter, pos float64) int {
-	for i, ch := range chs {
-		if ch.To > ch.From && pos >= ch.From && pos < ch.To {
-			return i
-		}
-	}
-	return -1
-}
-
-// subtitleIndexAt 返回当前时间对应的字幕下标（二分查找最后一条 From<=pos）。
-func subtitleIndexAt(cues []SubtitleCue, pos float64) int {
-	lo, hi := 0, len(cues)
-	for lo < hi {
-		mid := (lo + hi) / 2
-		if cues[mid].From <= pos {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	i := lo - 1
-	if i < 0 {
-		return -1
-	}
-	// 已经过了这一句的结束时间也保留它：句间空隙继续显示上一句，比突然空白
-	// 更接近演唱/讲座字幕的阅读习惯。
-	return i
-}
-
-// chaptersBody 是章节页：按时间排的章节卡片，当前章节高亮，点击跳转。
-func (a *App) chaptersBody(c *ui.Context) {
-	if len(a.Chapters) == 0 {
-		if a.ExtrasLoading {
-			a.emptyNote(c, "正在加载章节…")
-		} else {
-			a.emptyNote(c, "当前视频没有章节信息")
-		}
-		return
-	}
-	l := a.ListFor(a.Drawer)
-	a.holdScrollBody(c, l)
-	cur := chapterAt(a.Chapters, a.Pos)
-	ui.Scroll(c).FillWidth().Grow(1).Padding(8, 24).TrackScroll(&l.Scroll).Children(func() {
-		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			for i, ch := range a.Chapters {
-				i, ch := i, ch
-				active := i == cur
-				b := ui.ButtonBase(c.Key(fmt.Sprintf("chapter-%d", i))).FillWidth().
-					Padding(10, 8).Radius(8).AlignItems(ui.Start).
-					// 边框宽度恒定，只换颜色：悬停/选中时不能新增 1px 布局边，
-					// 否则章节行会左右收缩、文字抖动。
-					BorderWidth(1).BorderColor(ui.Transparent)
-				if active {
-					b.Background(ui.Hex("#0ea5e9").Alpha(0.14)).
-						BorderColor(ui.Hex("#0ea5e9").Alpha(0.35))
-				} else if b.Hovered() {
-					b.Background(a.Theme.surface(ui.Hex("#ffffff").Alpha(0.28), "#1b2c43", .8)).
-						BorderColor(ui.Hex("#64748b").Alpha(0.18))
-				}
-				b.Children(func() {
-					ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, fmtTime(ch.From)).FontSize(12).FontWeight(650).
-							TextColor(a.Theme.text(ui.Hex("#0369a1"))).Width(48).Shrink(0)
-						ui.Column(c).Grow(1).Children(func() {
-							ui.Text(c, ch.Title).FontSize(13).MaxLines(2).
-								TextColor(a.Theme.text(pick(active, ui.Hex("#0369a1"), ui.Hex("#334155"))))
-						})
-					})
-				})
-				if b.Clicked() && a.Act.Seek != nil {
-					a.Act.Seek(ch.From)
-				}
-			}
-		})
-	})
-}
-
-// subtitleTrackPicker 是字幕版本 / 语言选择条。B 站同一视频可能有
-// 人工中文字幕、AI 字幕、英文字幕等多条轨；只显示 label，轨数据仍由
-// controller 按 URL 重新下载。
-func (a *App) subtitleTrackPicker(c *ui.Context) {
-	ui.Row(c).FillWidth().Shrink(0).Height(36).Padding(8, 24, 0, 24).
-		Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "字幕版本").FontSize(11).TextColor(a.Theme.text(ui.Hex("#94a3b8"))).Shrink(0)
-		for i, tr := range a.SubtitleTracks {
-			i, tr := i, tr
-			label := SubtitleTrackLabel(tr)
-			// 优先按明确选中的 ID / URL 判定：同语言的人工轨和 AI 轨
-			// 不能同时高亮，否则用户分不清当前到底用的哪一条。
-			active := false
-			switch {
-			case a.SubtitleTrackID != "":
-				active = tr.ID != "" && strings.EqualFold(a.SubtitleTrackID, tr.ID)
-			case a.SubtitleTrackURL != "":
-				active = SubtitleURLKey(a.SubtitleTrackURL) == SubtitleURLKey(tr.URL)
-			default:
-				active = a.SubtitleLang != "" && strings.EqualFold(a.SubtitleLang, tr.Lan)
-			}
-			b := ui.ButtonBase(c.Key(fmt.Sprintf("subtitle-track-%d", i))).
-				Height(26).Padding(0, 10).Radius(7).Center().Label(label).Tooltip(label)
-			if active {
-				b.Background(ui.Hex("#0ea5e9").Alpha(0.16)).
-					BorderColor(ui.Hex("#0ea5e9").Alpha(0.45))
-			} else {
-				b.Background(a.Theme.surface(ui.Hex("#ffffff").Alpha(0.22), "#1b2c43", .8)).
-					BorderColor(ui.Hex("#64748b").Alpha(0.16))
-			}
-			b.BorderWidth(1)
-			b.Children(func() {
-				ui.Text(c, label).FontSize(11).
-					TextColor(a.Theme.text(pick(active, ui.Hex("#0369a1"), ui.Hex("#475569")))).SingleLine()
-			})
-			if b.Clicked() && a.Act.SelectSubtitle != nil {
-				a.Act.SelectSubtitle(i)
-			}
-		}
-	})
-}
-
-// subtitlesBody 是字幕文稿页：虚拟化列表 + 当前句高亮，点击任意一句跳转。
-func (a *App) subtitlesBody(c *ui.Context) {
-	if len(a.SubtitleTracks) > 1 {
-		a.subtitleTrackPicker(c)
-	}
-	if len(a.Subtitles) == 0 {
-		switch {
-		case a.SubtitlesLoading || a.ExtrasLoading:
-			a.emptyNote(c, "正在加载字幕…")
-		case len(a.SubtitleTracks) == 0:
-			a.emptyNote(c, "当前视频没有字幕")
-		default:
-			a.emptyNote(c, "字幕加载失败")
-		}
-		return
-	}
-	l := a.ListFor(a.Drawer)
-	st := &a.subtitleList
-	st.Key = func(i int) any {
-		// 下标保证唯一：同一时间点 / 同一句文本可能在 BCC 里重复出现。
-		return fmt.Sprintf("sub-%d-%d", i, int(a.Subtitles[i].From*1000))
-	}
-	cur := subtitleIndexAt(a.Subtitles, a.Pos)
-	if a.SubtitleFollow && cur >= 0 {
-		first, last := st.Visible()
-		if a.subtitleScrollPending {
-			// ScrollTo 的目标通常下一帧才反映到 Visible()；等落地后清掉
-			// pending，否则接下来用户滚动会被误判成跟随自己的滚动。
-			if first <= cur && cur <= last {
-				a.subtitleScrollPending = false
-			}
-		} else if a.subtitleListReady && a.subtitleVisibleFirst >= 0 &&
-			(first != a.subtitleVisibleFirst || last != a.subtitleVisibleLast) {
-			// 没有我们的 ScrollTo，却看到视口移动 = 用户主动滚动。即使当前句
-			// 还在视口里也尊重用户，先停止跟随；再点跟随键才恢复。
-			a.SubtitleFollow = false
-			if a.Act.PersistFollow != nil {
-				a.Act.PersistFollow()
-			}
-		}
-		if a.SubtitleFollow && cur != a.subtitleScrollIdx {
-			st.ScrollTo(cur, ui.Center)
-			a.subtitleScrollIdx = cur
-			a.subtitleScrollPending = true
-		}
-		// 第一帧 List 还没有可用的 Visible()，基线要等 Ready 后再记。
-		if a.subtitleListReady {
-			a.subtitleVisibleFirst, a.subtitleVisibleLast = first, last
-		}
-	}
-	a.holdListScroll(c, &l.liftHold, st, &l.GridScroll, true)
-	ui.List(c, st, len(a.Subtitles), func(i int) {
-		cue := a.Subtitles[i]
-		active := i == cur
-		b := ui.ButtonBase(c.Key(fmt.Sprintf("subtitle-%d", i))).FillWidth().
-			Padding(8, 10).Radius(8).AlignItems(ui.Start)
-		if active {
-			b.Background(ui.Hex("#0ea5e9").Alpha(0.13))
-		} else if b.Hovered() {
-			b.Background(a.Theme.surface(ui.Hex("#ffffff").Alpha(0.26), "#1b2c43", .8))
-		}
-		b.Children(func() {
-			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
-				ui.Text(c, fmtTime(cue.From)).FontSize(12).FontWeight(650).
-					TextColor(a.Theme.text(pick(active, ui.Hex("#0369a1"), ui.Hex("#64748b")))).
-					Width(48).Shrink(0)
-				ui.Text(c, cue.Content).FontSize(13).MaxLines(3).
-					TextColor(a.Theme.text(pick(active, ui.Hex("#0f172a"), ui.Hex("#475569"))))
-			})
-		})
-		if b.Clicked() && a.Act.Seek != nil {
-			a.Act.Seek(cue.From)
-		}
-	}).FillWidth().Grow(1).Gap(2).Padding(8, 24).TrackScroll(&l.GridScroll)
-	// 第一帧 List 还没布局，Visible() 不代表用户滚动；下一帧起才启用
-	// 「视口变化 = 主动滚动」的判定。
-	a.subtitleListReady = true
-}
-
-// danmakuGroup 是同一秒的弹幕组（原版 DanmakuTimeGroup）。
-type danmakuGroup struct {
-	Second int
-	// Entries 是这一秒里去重后的弹幕，按出现次数从多到少排。
-	Entries []danmakuEntry
-	// TotalCount 是这一秒的原始总条数。
-	TotalCount int
-}
-
-type danmakuEntry struct {
-	Text  string
-	Color int
-	Count int
-}
-
-// groupDanmaku 按秒分组：同一秒内相同文本合并计数，组内按次数排序
-// （原版 groupedDanmaku 的逻辑）。
-func groupDanmaku(list []Danmaku) []danmakuGroup {
-	type key struct {
-		second int
-		text   string
-	}
-	counts := map[key]*danmakuEntry{}
-	order := map[int][]string{}
-	var seconds []int
-	for _, d := range list {
-		sec := int(d.Time)
-		text := strings.Join(strings.Fields(d.Text), " ")
-		k := key{sec, text}
-		if _, ok := counts[k]; !ok {
-			counts[k] = &danmakuEntry{Text: text, Color: d.Color}
-			if _, seen := order[sec]; !seen {
-				seconds = append(seconds, sec)
-			}
-			order[sec] = append(order[sec], text)
-		}
-		counts[k].Count++
-	}
-	out := make([]danmakuGroup, 0, len(seconds))
-	for _, sec := range seconds {
-		g := danmakuGroup{Second: sec}
-		seenText := map[string]bool{}
-		for _, text := range order[sec] {
-			if seenText[text] {
-				continue
-			}
-			seenText[text] = true
-			g.Entries = append(g.Entries, *counts[key{sec, text}])
-			g.TotalCount += counts[key{sec, text}].Count
-		}
-		// 组内按出现次数从多到少（原版排序）。
-		for i := 1; i < len(g.Entries); i++ {
-			for j := i; j > 0 && g.Entries[j].Count > g.Entries[j-1].Count; j-- {
-				g.Entries[j], g.Entries[j-1] = g.Entries[j-1], g.Entries[j]
-			}
-		}
-		out = append(out, g)
-	}
-	// 按秒升序（原版 sort）。
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j].Second < out[j-1].Second; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
-}
-
-// danmakuGroups 返回按秒分组的弹幕，带缓存。
-//
-// 分组要建 map、排序，弹幕列表又长；滚动时视图每帧重建，每帧重算几十毫秒
-// 的分配 + 排序就是卡顿的来源。只在弹幕切片真的换了（换集 / 加载完成）时
-// 重算，用底层数组首地址 + 长度当身份键。
-func (a *App) danmakuGroups() []danmakuGroup {
-	if a.dmGroups == nil || !sameSlice(a.dmGroupsSrc, a.Danmaku) {
-		a.dmGroupsSrc, a.dmGroups = a.Danmaku, groupDanmaku(a.Danmaku)
-	}
-	return a.dmGroups
-}
-
-// danmakuInk 把弹幕颜色转成显示色：太亮/太暗时换对比色（原版 getColorStyle
-// 的 YIQ 亮度逻辑）。dark 为真时按深色底选亮字；现在是“应用外观”的深色
-// 模式，不再用只影响播放栏的 Theme.Dark。
-//
-// 原版逻辑（isDarkMode = false）：
-//
-//	brightness > 200               → #1a1a1a
-//	160 < brightness < 200 且 < 170 → #333333
-//	其他                           → 原色 hex
-//	color = 0                      → #000000（原版 (0).toString(16).padStart(6,"0")）
-//
-// 深色底（dark）：亮度 >200 直接用白字，160–200 抬到 #e0e0e0；无颜色 / 纯黑
-// 也改成白色，否则深色抽屉上默认弹幕是看不见的黑字。
-func danmakuInk(color int, dark bool) ui.Color {
-	if color <= 0 {
-		if dark {
-			return ui.Hex("#ffffff")
-		}
-		return ui.Hex("#000000")
-	}
-	r := (color >> 16) & 0xff
-	g := (color >> 8) & 0xff
-	b := color & 0xff
-	brightness := (float64(r)*299 + float64(g)*587 + float64(b)*114) / 1000
-	if brightness > 200 {
-		if dark {
-			return ui.Hex("#ffffff")
-		}
-		return ui.Hex("#1a1a1a")
-	}
-	if brightness > 160 && brightness < 200 {
-		if dark && brightness > 180 {
-			return ui.Hex("#e0e0e0")
-		}
-		if !dark && brightness < 170 {
-			return ui.Hex("#333333")
-		}
-	}
-	return ui.RGB(uint8(r), uint8(g), uint8(b))
-}
-
-// danmakuListInk 是弹幕列表里用的墨色。
-//
-// 用户 2026-10-18 晚间 ⑤ 曾要求固定走浅色分支：当时抽屉玻璃恒为浅色，
-// 把只影响播放栏的 Theme.Dark 当成弹幕背景会把默认白弹幕翻成白字白底。
-// 现在“应用外观 → 深色”真的会把抽屉玻璃变深，弹幕文字必须跟着外观走，
-// 否则默认弹幕（无颜色 / 白）在深色底上就是黑字，读不清。判据用
-// Theme.Mode（全应用外观），不是 Theme.Dark（只描述播放栏材质）。
-func danmakuListInk(color int, dark bool) ui.Color { return danmakuInk(color, dark) }
-
-// nearestGroup 返回当前播放时间最近的弹幕组下标（原版 danmakuList 的
-// currentIndex）：先二分找到第一个 second ≥ pos 的组，再和它前一组比距离，
-// 取更近的那个。不是「最后一个不超过 pos 的组」。
-func nearestGroup(groups []danmakuGroup, pos float64) int {
-	n := len(groups)
-	if n == 0 {
-		return -1
-	}
-	low, high := 0, n
-	for low < high {
-		mid := (low + high) >> 1
-		if float64(groups[mid].Second) < pos {
-			low = mid + 1
-		} else {
-			high = mid
-		}
-	}
-	if low == 0 {
-		return 0
-	}
-	if low == n {
-		return n - 1
-	}
-	if pos-float64(groups[low-1].Second) <= float64(groups[low].Second)-pos {
-		return low - 1
-	}
-	return low
-}
-
-// danmakuCurrentIndex 返回当前播放位置最近的弹幕组下标（原版 danmakuList 的
-// currentIndex）。它与「自动跟随」开关**无关**：原版开关只决定要不要把当前组
-// 滚进视野（useEffect 里的 isAutoScroll），is-current 高亮只看 currentTime。
-// 此前两者被耦合成 `if a.DanmakuAutoScroll && a.Pos > 0`，于是关掉跟随、当前
-// 组的时间胶囊就不再变蓝；也丢了原版 currentTime 初始 0 时高亮首组的行为
-// （原版 currentIndex 在 currentTime >= 0 时就取最近组，0 对应首组）。
-func (a *App) danmakuCurrentIndex(groups []danmakuGroup) int {
-	if len(groups) == 0 || a.Pos < 0 {
-		return -1
-	}
-	return nearestGroup(groups, a.Pos)
-}
-
-// fmtClock 把秒格式化成弹幕时间标签的 mm:ss（原版 formatTime 用
-// padStart(2, "0") 把分秒都补到两位；分钟不进位，超过 60 分就是 62:05）。
-func fmtClock(sec float64) string {
-	if sec < 0 || sec != sec {
-		sec = 0
-	}
-	s := int(sec)
-	return fmt.Sprintf("%02d:%02d", s/60, s%60)
-}
-
-// danmakuBody 画弹幕列表（评论列表见 repliesBody，由 drawerBody 按 tab 分派）。
-// 弹幕按秒分组：组头「时间 + N 条」，组内去重、按次数排序、重复显示 ×N，
-// 文字用弹幕自身颜色（太亮/太暗换对比色）——对齐原版 danmakuList。
-func (a *App) danmakuBody(c *ui.Context) {
-	if len(a.Danmaku) == 0 {
-		a.emptyNote(c, "暂无弹幕")
-		return
-	}
-	groups := a.danmakuGroups()
-
-	// 当前组高亮：只跟播放位置走（见 danmakuCurrentIndex），与「自动跟随」
-	// 开关无关；滚动另受开关约束（见下方 ScrollIntoView）。
-	cur := a.danmakuCurrentIndex(groups)
-
-	// 弹幕数据换了来源（换集 / 浏览到另一条视频）就重置虚拟列表的滚动位置与
-	// 行高，否则新一集会沿用上一条的锚点。来源以 DanmakuCid（已加载数据属于
-	// 谁）为准，不再看正在播放的 Track —— 抽屉跟的是浏览中那条（原版
-	// videoInfo），两者可能不是同一条。
-	if a.DanmakuCid != 0 && a.DanmakuCid != a.danmakuCid {
-		a.danmakuList = ui.ListState{}
-		a.danmakuCid = a.DanmakuCid
-		a.danmakuScrollIdx = -1
-		a.danmakuScrollPending = false
-		a.danmakuVisibleFirst, a.danmakuVisibleLast = -1, -1
-		a.danmakuListReady = false
-	}
-
-	// 跟随当前组：在构建 List 前先处理视口变化。和字幕页同一套状态机：
-	// 没有我们的 ScrollTo 却看到 Visible() 变化 = 用户手动滚动，立即关掉
-	// 跟随并落盘；等用户再点跟随键才恢复。
-	if a.DanmakuAutoScroll && cur >= 0 {
-		first, last := a.danmakuList.Visible()
-		if a.danmakuScrollPending {
-			if first <= cur && cur <= last {
-				a.danmakuScrollPending = false
-			}
-		} else if a.danmakuListReady && a.danmakuVisibleFirst >= 0 &&
-			(first != a.danmakuVisibleFirst || last != a.danmakuVisibleLast) {
-			a.DanmakuAutoScroll = false
-			if a.Act.PersistFollow != nil {
-				a.Act.PersistFollow()
-			}
-		}
-		if a.DanmakuAutoScroll && a.danmakuScrollIdx != cur {
-			a.danmakuList.ScrollTo(cur, ui.Center)
-			a.danmakuScrollIdx = cur
-			a.danmakuScrollPending = true
-		}
-		if a.danmakuListReady {
-			a.danmakuVisibleFirst, a.danmakuVisibleLast = first, last
-		}
-	}
-
-	// 虚拟化：这条列表在 bba0c7c 里从 ui.List 改成了 ui.Column，之后每帧都重建
-	// **所有**分组行（分组上千时是主要开销之一）。恢复 ui.List 后只建可见的
-	// 十几行。
-	theme := a.Theme
-	// 弹幕分组行与胶囊的配色按平台选值（原版 body.platform-linux 那组覆写）：
-	// 原生版主平台就是 Linux，无 backdrop-filter 时要用不透明兜底。
-	linux := isLinux()
-	// 弹幕分组行的列宽/间距随窗口宽度收窄（原版 .danmaku-time-group 的
-	// @media (max-width: 420px)）：这一帧算一次，传给每行复用。
-	row := danmakuRowLayoutFor(windowWidth(c))
-	// 分组与消息列的 max-height 用 dvh（视口高度）：这一帧取一次。
-	_, viewportH := c.Size()
-	ui.List(c, &a.danmakuList, len(groups), func(i int) {
-		a.danmakuGroupRow(c, groups[i], i == cur, theme, row, linux, viewportH)
-	}).FillWidth().Grow(1).Padding(8, 10, 16, 10)
-
-	// 第一帧 List 还没有可用的 Visible()；下一帧起才启用「视口变化 =
-	// 用户滚动」的判定。
-	a.danmakuListReady = true
-}
-
-// danmakuGroupRow 画一个弹幕分组行（原版 .danmaku-time-group）：整行 grid
-// （时间列 + 1fr 消息列）、底部 1px 分隔线；组之间没有间距，靠这条线分开。
-// 列宽/间距/inline 内边距由 l 给出（宽窗 64/10/12，≤420 时 54/8/10）。
-// viewportH 是窗口高度，用来算 .danmaku-time-group 的 80dvh 上限与
-// .danmaku-message-list 的 calc(80dvh - 20px) 内滚动高度。
-// 由 danmakuBody 的虚拟列表按需构建。
-func (a *App) danmakuGroupRow(c *ui.Context, g danmakuGroup, isCur bool, t Theme, l danmakuRowLayout, linux bool, viewportH float32) {
-	box := ui.Row(c.Key(fmt.Sprintf("dmg-%d", g.Second))).FillWidth().
-		Margin(2, 0).
-		Padding(11, l.PadInline, 13).Gap(l.Gap).AlignItems(ui.Start)
-	// 原版 `.danmaku-time-group` 是 `max-height:80dvh; overflow:hidden`：
-	// 消息列的内滚动高度是 80dvh-20，再加分组上下 padding 24，会比 80dvh
-	// 多 4px，原版由 overflow:hidden 裁掉；这里同样封顶并裁剪。
-	if h := danmakuGroupMaxHeight(viewportH); h > 0 {
-		box.MaxHeight(h)
-		box.Clip()
-	}
-	// 悬停/当前态只改底部分隔线的颜色（原版如此，不铺底色）；原版
-	// `.danmaku-time-group` 是 `transition: border-color 150ms ease`。
-	sep, hoverSep, curSep := danmakuSepColors(linux)
-	sepTarget := sep
-	switch {
-	case isCur:
-		sepTarget = curSep
-	case box.Hovered():
-		sepTarget = hoverSep
-	}
-	box.InsetShadow(0, -1, 0, 0, drawerFadeColor(c, box, "dmg-sep", sepTarget, danmakuBorderAnim))
-	box.Children(func() {
-		// 左列（宽窗 64 / ≤420 时 54）：时间标签 + 「N 条」，右缘一线分隔
-		//（.danmaku-time-head）。右缘用 x=-1 的内影（正 x 画的是左缘）。
-		// `.danmaku-time-head` 的 border-right 是写死的 rgba(100,116,139,.14)，
-		// Linux 覆写只动分组自身的 border-color，不动这条，所以它不随平台变。
-		ui.Column(c).Width(l.Col).Shrink(0).Gap(4).Justify(ui.Center).
-			// AlignItems(Start)：原版 `.danmaku-time-label` 是 `width: fit-content`，
-			// 列默认 cross 轴 stretch 会把标签背景铺满 64px 左列。
-			AlignItems(ui.Start).
-			InsetShadow(-1, 0, 0, 0, ui.Hex("#64748b").Alpha(0.14)).Children(func() {
-			lbl := numericText(c, fmtClock(float64(g.Second))).FontSize(13).
-				FontWeight(700).Height(danmakuLabelHeight).Padding(0, 5).Radius(6)
-			// 当前组：时间标签变实心蓝胶囊（原版 .is-current 的 label）。
-			// 原版 `.danmaku-time-label` 的
-			// `transition: background-color 140ms ease, color 140ms ease`——
-			// 底色 / 墨色都走过渡（阴影无动画通道，当帧切换）。
-			labelBG := ui.Transparent
-			labelInk := ui.Hex("#334155")
-			if isCur {
-				labelBG = ui.Hex("#0284c7")
-				labelInk = ui.Hex("#ffffff")
-			}
-			lbl.Background(drawerFadeColor(c, lbl, "dmg-label-bg", labelBG, drawerFadeAnim)).
-				TextColor(a.Theme.text(drawerFadeColor(c, lbl, "dmg-label-ink", labelInk, drawerFadeAnim)))
-			if isCur {
-				lbl.InsetShadow(0, 1, 0, 0, ui.Hex("#ffffff").Alpha(0.28)).
-					Shadow(0, 2, 7, 0, ui.Hex("#0284c7").Alpha(0.22))
-			}
-			// .danmaku-time-total：11px #64748b（当前组转蓝加粗），
-			// `line-height:1.2`（11×1.2=13.2）由显式盒高 + 字形上移复现，
-			// 否则框架的自然行盒（约 17）会把左列撑高约 4px。
-			tot := ui.Text(c, fmt.Sprintf("%d 条", g.TotalCount)).FontSize(11).
-				TextColor(a.Theme.text(ui.Hex("#64748b"))).
-				Height(danmakuTotalHeight).Padding(danmakuTotalShift, 0, 0, 0)
-			if isCur {
-				tot.TextColor(a.Theme.text(ui.Hex("#0369a1"))).FontWeight(700)
-			}
-		})
-
-		// 右列：消息横排换行的一串小胶囊（.danmaku-message-list，
-		// align-items/align-content 都是 center）。原版给这列
-		// `max-height: calc(80dvh - 20px); overflow-y: auto`：同一秒弹幕很多时
-		// 在分组内滚动，而不是把整行无限拉长（此前原生版就是后者）。
-		ui.Scroll(c).Grow(1).MinWidth(0).
-			MaxHeight(danmakuMessageListMaxHeight(viewportH)).Children(func() {
-			ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).AlignContent(ui.Center).Children(func() {
-				for _, e := range g.Entries {
-					paint := danmakuChipPaint(isCur, box.Hovered(), linux)
-					if a.Theme.Mode == "dark" {
-						paint.BG, paint.Border, paint.Inset = a.Theme.Glass, a.Theme.GlassBorder, a.Theme.Highlight
-					}
-					chip := ui.Row(c.Key(fmt.Sprintf("dmg-%d-%s", g.Second, e.Text))).
-						Height(27).MinWidth(32).Padding(3, 7, 3, 9).Gap(5).
-						Radius(8).AlignItems(ui.Center)
-					// 原版是白色半透明小胶囊（无 backdrop-filter）：填充而非真玻璃。
-					// 原版 `.danmaku-message-row` 的
-					// `transition: background-color/border-color 140ms ease`。
-					chip.Background(drawerFadeColor(c, chip, "dmg-chip-bg", paint.BG, drawerFadeAnim)).
-						Border(1, drawerFadeColor(c, chip, "dmg-chip-border", paint.Border, drawerFadeAnim)).
-						InsetShadow(0, 1, 0, 0, paint.Inset).
-						Shadow(0, 2, paint.ShadowBlur, 0, paint.Shadow)
-					chip.Children(func() {
-						// 原版 `.danmaku-message-text` 的文字层**没有底色**，白底只该来自
-						// 胶囊本体（.danmaku-message-row 的 white .48 / Linux .9）。
-						//
-						// 但也确实有一条柔光阴影：`text-shadow: 0 1px 1px
-						// rgba(255,255,255,.68)`（globals.css:4535）。此前用「白 .68 Absolute
-						// **矩形**垫底」模拟它（见 4408e18），在胶囊里显出一块方形白底 ——
-						// 用户报「弹幕文字默认白底，没有必要」，那条矩形被删掉了，阴影
-						// 也跟着一起没了（残留差异）。
-						//
-						// 这里用与 CSS 同义的画法补回来：**字形的一份白色副本**下移 1px，
-						// 由元素自己的 `.Draw` 在字形**之前**绘制（框架的 `.Draw` 先于本
-						// 元素的字形，正好是 text-shadow 的层序）——只有字形轮廓外那 1px
-						// 的偏移露出白，不再是矩形白底。
-						danmakuText(c, e.Text, danmakuListInk(e.Color, a.Theme.Mode == "dark"))
-						if e.Count > 1 {
-							// .danmaku-repeat-count：小蓝胶囊 ×N。
-							// 原版 height:18px; line-height:16px；框架自然行盒约 15px，
-							// 显式 Height + Translate 压回原版高度。
-							numericText(c, fmt.Sprintf("×%d", e.Count)).FontSize(10).
-								FontWeight(700).TextColor(a.Theme.text(ui.Hex("#0369a1"))).
-								Height(danmakuRepeatCountHeight).Padding(danmakuRepeatCountShift, 5, 0, 5).
-								Radius(7).MinWidth(24).
-								Background(a.Theme.surface(ui.Hex("#e0f2fe").Alpha(0.70), "#1b4058", .94)).
-								Border(1, t.Blue.Alpha(0.20))
-						}
-					})
-					// 点一条弹幕跳到它出现的时间（原版没有，但弹幕播放器都这么做）。
-					if chip.Clicked() && a.Act.Seek != nil {
-						a.Act.Seek(float64(g.Second))
-					}
-				}
-			})
-		})
-	})
-}
-
-// danmakuTextFont 是弹幕文字的字体（原版 `.danmaku-message-text`：13px / 650）。
-var danmakuTextFont = fontOf(13, 650)
-
-// danmakuTextLineH 是弹幕文字的行盒高（原版 `.danmaku-message-text` 的
-// `line-height: 18px`）。
-const danmakuTextLineH = 18
-
-// danmakuText 画一条弹幕文字（原版 `.danmaku-message-text`：13px / 650 /
-// line-height 18px / single-line）。
-//
-// 用户 2026-10-18 晚间再次报「弹幕文字默认白底」：原版 CSS 里文字本身**没有**
-// background，白底只该来自胶囊本体 `.danmaku-message-row`；此前为了还原
-// `text-shadow: 0 1px 1px rgba(255,255,255,.68)` 在文字下面垫的那层白色柔光
-// 副本，在浅色玻璃上看起来就是文字自带的白底（用户看到的「白色背景」）。
-// 用户明确要求去掉，这里恢复成**单层普通文字**：没有白层、没有阴影副本、
-// 没有透明占位，墨色由调用点给（danmakuListInk）。
-func danmakuText(c *ui.Context, s string, ink ui.Color) ui.Element {
-	return ui.Text(c, s).FontSize(danmakuTextFont.Size).
-		FontWeight(danmakuTextFont.Weight).
-		FixedLineHeight(danmakuTextLineH).TextColor(ink)
-}
-
-// danmakuSepColors 给出弹幕分组行分隔线（.danmaku-time-group 的 border-bottom）
-// 在基础 / 悬停 / 当前组三态下的颜色。
-//
-// 原版对 Linux 有一组覆写（body.platform-linux .danmaku-time-group）：
-// 基础 rgba(100,116,139,.18)、当前组 rgba(2,132,199,.34)。注意 Linux 下悬停
-// **不改**分隔线：`.danmaku-time-group:hover` 的蓝线特异度是 (0,2,0)，被
-// `body.platform-linux .danmaku-time-group` (0,2,1) 盖掉 —— 原版如此（悬停反馈
-// 改由胶囊底色承担），这里如实照搬。
-//
-// 其它平台：基础 rgba(100,116,139,.14)、悬停 sky-500 rgba(14,165,233,.24)、
-// 当前组 studio-blue rgba(2,132,199,.30)。
-func danmakuSepColors(linux bool) (base, hover, cur ui.Color) {
-	if linux {
-		base = ui.Hex("#64748b").Alpha(0.18)
-		return base, base, ui.Hex("#0284c7").Alpha(0.34)
-	}
-	return ui.Hex("#64748b").Alpha(0.14),
-		ui.Hex("#0ea5e9").Alpha(0.24),
-		ui.Hex("#0284c7").Alpha(0.30)
-}
-
-// chipPaint 是一种弹幕小胶囊（.danmaku-message-row）的底色 / 边 / 内高光 / 投影。
-type chipPaint struct {
-	BG, Border, Inset, Shadow ui.Color
-	ShadowBlur                float32
-}
-
-// danmakuChipPaint 返回弹幕小胶囊在某状态下的配色，逐条对应原版
-// globals.css 里 .danmaku-message-row 的规则：
-//
-//	基础        底 rgba(255,255,255,.48) 边 .52 内高光 .72 投影 15,23,42 .045
-//	:hover      底 rgba(255,255,255,.58) 边 .68（比基础**更实**，不是更淡）
-//	.is-current 底 rgba(240,249,255,.76) 边 rgba(14,165,233,.48) 投影 2,132,199 .1
-//
-// 之前悬停写成白 .22（比基础 .42 更淡），当前组又用了饱和的 rgba(14,165,233,.2)
-// —— 两个状态都与原版相反（悬停该变实、当前组该是极淡的蓝白）。
-//
-// linux 为真时叠上原版 `body.platform-linux .danmaku-message-row` 那条覆写：
-// 底换近乎不透明的白 .9、边换 slate-400 .28、box-shadow none（Linux 没有
-// backdrop-filter，不透明底才读得清，原版自己就这么兜底）。悬停态走
-// `.danmaku-time-group:hover .danmaku-message-row`，特异度 (0,3,0) 高于 Linux
-// 规则的 (0,2,1)，所以底/边盖回白 .58 / 白 .68，但 box-shadow 仍归 Linux 的
-// none；is-current 也是 (0,3,0)，Linux 下与其它平台完全一样。
-func danmakuChipPaint(isCur, hovered, linux bool) chipPaint {
-	const white = "#ffffff"
-	switch {
-	case isCur:
-		return chipPaint{
-			BG:         ui.Hex("#f0f9ff").Alpha(0.76),
-			Border:     ui.Hex("#0ea5e9").Alpha(0.48),
-			Inset:      ui.Hex(white).Alpha(0.82),
-			Shadow:     ui.Hex("#0284c7").Alpha(0.10),
-			ShadowBlur: 7,
-		}
-	case hovered:
-		p := chipPaint{
-			BG:         ui.Hex(white).Alpha(0.58),
-			Border:     ui.Hex(white).Alpha(0.68),
-			Inset:      ui.Hex(white).Alpha(0.72),
-			Shadow:     ui.Hex("#0f172a").Alpha(0.045),
-			ShadowBlur: 6,
-		}
-		if linux {
-			// box-shadow: none —— 内高光与投影都去掉。
-			p.Inset, p.Shadow, p.ShadowBlur = ui.Transparent, ui.Transparent, 0
-		}
-		return p
-	default:
-		p := chipPaint{
-			BG:         ui.Hex(white).Alpha(0.48),
-			Border:     ui.Hex(white).Alpha(0.52),
-			Inset:      ui.Hex(white).Alpha(0.72),
-			Shadow:     ui.Hex("#0f172a").Alpha(0.045),
-			ShadowBlur: 6,
-		}
-		if linux {
-			// 底白 .9、边 slate-400 .28、box-shadow none。
-			p.BG = ui.Hex(white).Alpha(0.90)
-			p.Border = ui.Hex("#94a3b8").Alpha(0.28)
-			p.Inset, p.Shadow, p.ShadowBlur = ui.Transparent, ui.Transparent, 0
-		}
-		return p
-	}
-}
-
-// 评论列表的配色。原版把 HeroUI 的 default 调色板整套覆写成 slate 系
-// （globals.css 里 [data-slot="wrapper"] .text-default-*），取名与选择器对齐：
-//
-//	replyInkName  昵称            .text-default-700 → #0f172a（字重 600）
-//	replyInkMeta  时间/点赞/更多   .text-xs.text-default-400 → #64748b
-//	              （基础 .text-default-400 是 #475569，但 .text-xs 那条更特异）
-//	replyInkBody  正文            .leading-relaxed → #142033
-//	replyInkPrim  楼中楼昵称      .text-primary-500 → #0284c7（字重 600）
-//	replyInkSub   楼中楼正文      .text-default-600 → #1e293b
-//	replyInkMuted 空态/加载中     .text-center.text-default-400 → #94a3b8
-const (
-	replyInkName  = "#0f172a"
-	replyInkMeta  = "#64748b"
-	replyInkBody  = "#142033"
-	replyInkPrim  = "#0284c7"
-	replyInkSub   = "#1e293b"
-	replyInkMuted = "#94a3b8"
-)
-
-// replyMetaText 是评论用户名下方的「Lv.N · 时间」（原版恒带 Lv，0 级也显示）。
-func replyMetaText(level int, when string) string {
-	return fmt.Sprintf("Lv.%d · %s", level, when)
-}
-
-// commentTimeLocation 是评论时间格式化用的时区。原版是 webview 里的
-// `new Date(ts*1000).toLocaleString("zh-CN")`，跟着**机器所在时区**走，
-// 这里同样取本机时区。声明成变量是为了让测试能钉在一个固定时区断言
-// （CI 的 runner 是 UTC，不钉就会假红，见 danmaku_test.go 的
-// TestFormatCommentTime）。
-var commentTimeLocation = time.Local
-
-// FormatCommentTime 把评论发送时间（unix 秒）格式化成原版 danmakuList 的
-// formatDate：`new Date(timestamp * 1000).toLocaleString("zh-CN")`。
-//
-// zh-CN 的 toLocaleString 长这样：`2023/11/15 06:13:20`——年/月/日之间用 `/`，
-// 月与日**不补零**，时/分/秒补到两位并带秒。此前用
-// `time.Format("2006-01-02 15:04")`，分隔符、补零、缺秒三处都与原版不同。
-func FormatCommentTime(sec int64) string {
-	t := time.Unix(sec, 0).In(commentTimeLocation)
-	return fmt.Sprintf("%d/%d/%d %02d:%02d:%02d",
-		t.Year(), int(t.Month()), t.Day(), t.Hour(), t.Minute(), t.Second())
-}
-
-// repliesBody 画评论列表（原版 danmakuList 的评论 tab）：玻璃卡片行 + 楼中楼
-// 预览，滚到底自动加载下一页（原版 handleScroll，不是「加载更多」按钮）。
-//
-// 用 mygo 的虚拟化 ui.List 当滚动容器（只建可见的十几行）。此前这里是
-// ui.Scroll + ui.Column 逐行构建：抽屉里驻留到上限的 120 行每帧全建一遍
-// （头像、玻璃卡片、楼中楼），滚动时是主要开销；与弹幕列表 / 卡片网格同一机制。
-// 行键取评论身份（见 commentKey），滑动窗口从头部释放已读那批时锚点行跟着
-// 挪下标，视口停在原评论上不跳（见 main.go 的 retainComments）。
-func (a *App) repliesBody(c *ui.Context) {
-	if len(a.Comments) == 0 {
-		// 清空（刷新 / 换视频）时把虚拟列表也复位，下一批评论从顶部开始，
-		// 不沿用上一批的行锚点。
-		a.repliesList = ui.ListState{}
-		a.repliesSrc = nil
-		l := a.ListFor(a.Drawer)
-		a.holdScrollBody(c, l)
-		// 原版 .danmaku-scroll-area 的 padding 是 8px 10px 16px 10px
-		// （上下不对称，底部多留 16 给最后一行）。
-		ui.Scroll(c).FillWidth().Grow(1).Padding(8, 10, 16, 10).TrackScroll(&l.Scroll).Children(func() {
-			switch {
-			case a.RepliesLoading:
-				a.emptyNote(c, "评论加载中…")
-			case a.RepliesLoadErr:
-				message := a.RepliesError
-				if message == "" {
-					message = "评论加载失败，请重试"
-				}
-				a.emptyNote(c, message)
-				a.commentLoadRetry(c, 1)
-			default:
-				a.emptyNote(c, "暂无评论")
-			}
-		})
-		return
-	}
-	// 接口按热度分页，必须保持它的顺序。每次追加后再按发布时间全表排序，
-	// 会把新页插到正在阅读的旧页中，也会让末行始终是同一条旧评论。
-	comments := a.Comments
-
-	// 评论数据换了来源（换集 / 浏览到另一条视频）就重置虚拟列表的滚动位置与
-	// 行锚点，否则新一集会沿用上一条的锚点。来源以 ReplyOid（已加载评论属于
-	// 谁）为准，不再看正在播放的 Track。
-	if a.ReplyOid != 0 && a.ReplyOid != a.repliesCid {
-		a.repliesList = ui.ListState{}
-		a.repliesCid = a.ReplyOid
-		a.repliesSrc = nil
-	}
-	if !sameSlice(a.repliesSrc, comments) {
-		a.repliesSrc, a.repliesChangedAt = comments, c.Now()
-	}
-	// Visible 在布局后才更新。封顶裁头时行数不变，本帧读到的仍是旧底部，
-	// 不能据此立即再翻页；同一帧的额外 build pass 也要等下一帧。
-	layoutPending := a.repliesChangedAt.Equal(c.Now())
-	if layoutPending {
-		c.AnimationFrame()
-	}
-	st := &a.repliesList
-	st.Key = func(r int) any {
-		if r < len(a.Comments) {
-			cm := a.Comments[r]
-			return commentKey{user: cm.User, sendTime: cm.SendTime, content: cm.Content}
-		}
-		return "comments-footer"
-	}
-	// 底部始终保留同一高度，加载/失败/空闲只切内容。否则用户在请求期间
-	// 滚到底，提示行一消失就会缩短滚动范围，视口被向上夹回约 32px。
-	n := len(comments)
-	ui.List(c, st, n+1, func(r int) {
-		if r == n {
-			ui.Row(c).FillWidth().Height(38).Center().Children(func() {
-				if a.RepliesLoadErr {
-					a.commentLoadRetry(c, a.ReplyPage+1)
-				} else if a.RepliesLoading {
-					loadingH, loadingShift := textLineBox(12, textXsLH)
-					ui.Text(c, "加载中...").FontSize(12).TextColor(a.Theme.text(ui.Hex(replyInkMuted))).
-						Height(loadingH).Padding(loadingShift, 0, 0, 0)
-				}
-			})
-			return
-		}
-		a.commentRow(c, comments[r])
-	}).FillWidth().Grow(1).Padding(8, 10, 16, 10)
-
-	// 滚到底自动翻页（原版 handleScroll：距底 100px 内）。
-	if first, last := st.Visible(); canLoadMoreComments(a.RepliesHasMore, a.RepliesLoading, first, last, n) &&
-		!layoutPending && !a.RepliesLoadErr && !a.drawerClosing && a.Act.LoadComments != nil {
-		a.Act.LoadComments(a.ReplyPage + 1)
-	}
-}
-
-// 首屏与续页共用重试入口；失败不再被伪装成「暂无评论」。
-func (a *App) commentLoadRetry(c *ui.Context, page int) {
-	b := ui.ButtonBase(c.Key("comments-load-retry")).FillWidth().Height(38).
-		Center().Label("加载失败，点击重试").Tooltip(a.RepliesError)
-	b.Children(func() {
-		ui.Text(c, "加载失败，点击重试").FontSize(13).TextColor(a.Theme.Blue)
-	})
-	if b.Clicked() && !a.RepliesLoading && a.Act.LoadComments != nil {
-		a.Act.LoadComments(page)
-	}
-}
-
-// commentKey 是一条评论在虚拟列表里的身份（用户 + 发送时间 + 正文）。滑动
-// 窗口从头部释放已读那批后，同一条评论的下标变了但键不变，ui.List 据此把
-// 锚点行移位（heights.shift），视口停在原评论上。
-type commentKey struct {
-	user     string
-	sendTime int64
-	content  string
-}
-
-// canLoadMoreComments 在末行可见时续页，短列表不够一屏也继续填屏。
-// Loading 拦住并发请求，调用方的 RepliesLoadErr 拦住失败后的逐帧重试。
-func canLoadMoreComments(hasMore, loading bool, first, last, rows int) bool {
-	if !hasMore || loading || rows <= 0 {
-		return false
-	}
-	return last >= rows-1
-}
-
-// commentRow 画一行评论（原版 danmakuList 评论 tab 的卡片行）：32 圆头像 +
-// 昵称 / 「Lv.N · 时间」、正文、点赞数、楼中楼预览。由 repliesBody 的虚拟列表
-// 按需构建。
-//
-// 外层盒吃原版卡片的 `margin: 4px 6px`（用 Padding 而非 Margin）：ui.List 给
-// 行根的宽度恒为内容宽（layoutBox(r.e, cw, …)），行根再 `FillWidth()` 就是
-// cw，叠上 margin 会**溢出**右侧（原版块级 div 的 margin 会从宽度里扣）。
-// 卡片因此会比原版宽 12px、右缘探进 6px（原版右缘离滚动区内容边 6px，
-// 原生版探到 -6px）。外层盒吃内边距、卡片 FillWidth，宽度就与原版一致，
-// 垂直间距不变（4 + 卡片 + 4）。
-func (a *App) commentRow(c *ui.Context, cm Comment) {
-	// 外层虚拟行已有稳定身份，不再把会随裁头变化的下标写进子树 key。
-	ui.Column(c).FillWidth().Padding(4, 6).
-		Children(func() { a.commentCard(c, cm) })
-}
-
-// commentCard 是评论行的玻璃卡片本体（原版 `.py-2.px-8.border-b` 被 globals.css
-// 覆写后的样子）：圆角 10、白 32% 底 + 32% 白边 + 顶部内高光。
-func (a *App) commentCard(c *ui.Context, cm Comment) {
-	row := ui.Column(c).FillWidth().Padding(8, 32).Gap(8).Radius(10)
-	// 悬停换底 / 换边：原版 `.py-2.px-8.border-b` 的
-	// `transition: background-color .14s ease, border-color .14s ease,
-	// box-shadow .14s ease`——底与边走 140ms 过渡（阴影无逐通道
-	// 动画，仍当帧切换）。
-	targetBG := ui.Hex("#ffffff").Alpha(0.32)
-	targetBorder := ui.Hex("#ffffff").Alpha(0.32)
-	inset := ui.Hex("#ffffff").Alpha(0.42)
-	hovered := row.Hovered()
-	if hovered {
-		// :hover 底更实、边转蓝，抬起一层淡投影。
-		targetBG = ui.Hex("#ffffff").Alpha(0.58)
-		targetBorder = ui.Hex("#0ea5e9").Alpha(0.22)
-		inset = ui.Hex("#ffffff").Alpha(0.58)
-	}
-	if a.Theme.Mode == "dark" {
-		targetBG, targetBorder, inset = pick(hovered, a.Theme.GlassHover, a.Theme.Glass), a.Theme.GlassBorder, a.Theme.Highlight
-	}
-	row.Background(drawerFadeColor(c, row, "cm-row-bg", targetBG, drawerFadeAnim)).
-		Border(1, drawerFadeColor(c, row, "cm-row-border", targetBorder, drawerFadeAnim)).
-		InsetShadow(0, 1, 0, 0, inset)
-	if hovered {
-		row.Shadow(0, 5, 14, 0, ui.Hex("#0f172a").Alpha(0.06))
-	}
-	// 评论行内各段文本按原版的 Tailwind / HeroUI 字号类压回行盒：
-	// 昵称 text-sm（14/20），「Lv.N · 时间」/ 点赞数 / 「查看更多回复...」/
-	// 「加载中...」/ 楼中楼昵称都是 text-xs（12/16）。框架把行盒夹在
-	// max(指定行高, ascent+descent) 之上（14px→22、12px→18），不压的话
-	// 用户名两行高 40（原版 36）把整行从 36 撑到 40（头像只有 32）。
-	// 见 linebox.go 的 textSmLH / textXsLH。
-	nameH, nameShift := textLineBox(14, textSmLH)
-	metaH, metaShift := textLineBox(12, textXsLH)
-	row.Children(func() {
-		// 用户行：32 圆头像 + 昵称 / 「Lv.N · 时间」。
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			// 原版 .bg-default-200 有两条覆写，后者生效：rgba(203,213,225,.6)。
-			face := ui.Box(c).Size(32, 32).Shrink(0).Radius(RadiusPill).
-				Background(ui.Hex("#cbd5e1").Alpha(0.6)).Clip()
-			face.Children(func() {
-				if bmp := a.Images.Bitmap(cm.Avatar, imagecache.WidthAvatar); bmp != nil {
-					ui.Image(c, bmp).Fill().Fit(ui.Cover)
-				} else if ph := placeholderCoverFor(a.Theme); ph != nil {
-					// 原版 danmakuList.tsx:302 的 getMemberInfo：无 face 时
-					// face="/default-avatar.png"（该图 404 → RetryImg onError 退
-					// /cover.png）。这里同退占位图，不再只铺一层底色。
-					ui.Image(c, ph).Fill().Fit(ui.Cover)
-				}
-			})
-			// 昵称 / 「Lv.N · 时间」两行行盒（见 commentRow 顶部）。
-			ui.Column(c).Children(func() {
-				ui.Text(c, cm.User).FontSize(14).FontWeight(600).
-					TextColor(a.Theme.text(ui.Hex(replyInkName))).SingleLine().
-					Height(nameH).Padding(nameShift, 0, 0, 0)
-				// text-xs text-default-400 → #64748b（见 replyInkMeta）。
-				ui.Text(c, replyMetaText(cm.Level, cm.Time)).FontSize(12).
-					TextColor(a.Theme.text(ui.Hex(replyInkMeta))).SingleLine().
-					Height(metaH).Padding(metaShift, 0, 0, 0)
-			})
-		})
-		// 正文区左缩进 40（原版 pl-10，与头像同宽）。
-		ui.Column(c).Padding(0, 0, 0, 40).Children(func() {
-			// text-sm leading-relaxed → 14.5px / line-height 1.72 / #142033
-			//（globals.css 的 `[data-slot="wrapper"] .leading-relaxed` 把
-			// text-sm 的 14px/1.625 覆写成 14.5px/1.72，行高 24.94）。原版正文
-			// <p> 没有行数上限（globals.css 只给标题/简介挂 -webkit-line-clamp），
-			// 长评论整段铺开。行高必须显式给：框架默认取字体自然行盒（14.5px
-			// 时约 22），比原版的 24.94 每行少约 3px，多行评论会明显更挤。
-			ui.Text(c, cm.Content).FontSize(14.5).LineHeight(1.72).TextColor(a.Theme.text(ui.Hex(replyInkBody)))
-			if cm.Likes > 0 {
-				// .mt-1.text-xs → 12/16。
-				ui.Text(c, fmt.Sprintf("👍 %d", cm.Likes)).FontSize(12).
-					Margin(4, 0, 0, 0).TextColor(a.Theme.text(ui.Hex(replyInkMeta))).
-					Height(metaH).Padding(metaShift, 0, 0, 0)
-			}
-			// 楼中楼：mt-2 pl-3 + 左侧 2px 分隔线（border-default-200 → 灰蓝 .25）。
-			if len(cm.Replies) > 0 {
-				ui.Column(c).Margin(8, 0, 0, 0).Padding(0, 0, 0, 12).
-					Gap(8).InsetShadow(2, 0, 0, 0, ui.Hex("#64748b").Alpha(0.25)).Children(func() {
-					for j, rp := range cm.Replies {
-						ui.Row(c.Key(fmt.Sprintf("reply-%d", j))).
-							FillWidth().Gap(replyFirstLinePad).AlignItems(ui.Start).Children(func() {
-							// .text-primary-500 同时覆写成 600 字重。昵称有 Shrink(0)、
-							// 不参与换行（自然宽即单行），可以安全地压行盒；正文可换行，
-							// 行距由框架逐行决定、压不下去，改自绘逐行落点（见 replyBody）。
-							ui.Text(c, rp.User+":").FontSize(12).
-								FontWeight(600).TextColor(a.Theme.text(ui.Hex(replyInkPrim))).Shrink(0).
-								Height(metaH).Padding(metaShift, 0, 0, 0)
-							a.replyBody(c, rp)
-						})
-					}
-					if cm.RepliesMore || len(cm.Replies) >= 3 {
-						// .text-xs.text-default-400，悬停转 .text-primary-500。
-						more := ui.Text(c, "查看更多回复...").FontSize(12).
-							TextColor(a.Theme.text(ui.Hex(replyInkMeta))).
-							Height(metaH).Padding(metaShift, 0, 0, 0)
-						if more.Hovered() {
-							more.TextColor(a.Theme.text(ui.Hex(replyInkPrim)))
-						}
-					}
-				})
-			}
-		})
-	})
-}
-
-// replyFont 是楼中楼正文的字体：原版 `<span className="ml-1 …">` 继承外层
-// `div.text-xs` → 12px、字重 400。
-var replyFont = fontOf(12, 0)
-
-// replyMaxLines 是楼中楼正文的行数上限。原版 `<span>` 没有任何行数截断
-// （globals.css 只给标题/简介/迷你标题挂 -webkit-line-clamp），这里给一个足够
-// 大的数，让 wrapTextLines 只负责折行、不做省略号截断（它要求 maxLines > 0）。
-const replyMaxLines = 1 << 20
-
-// replyLinePitch 是楼中楼正文的**像素**行距：原版 Tailwind `text-xs` 是
-// 12px / 16px 行高，即每行 16px（textXsLH 是倍数 16/12，乘回字号才是像素）。
-var replyLinePitch = textXsLH * replyFont.Size
-
-// replyBodyChrome 是楼中楼正文宽度链上**除昵称以外**的固定内边距之和（DIP）。
-// 抽屉面板铺满整窗，正文列宽可以从窗口宽度按这条链算出来：
-//
-//	抽屉面板（只 top 布局边）    -0
-//	List.Padding(0,10)        -20
-//	评论行外层 Padding(0,6)    -12
-//	评论卡 Border(1)           -2
-//	评论卡 Padding(0,32)       -64
-//	正文列 Padding(0,0,0,40)   -40
-//	楼中楼列 Padding(0,0,0,12) -12
-//	行 Gap(4)                   -4
-//
-// （面板原先满四边 `Border(1)` 会吃掉左右各 1px，现改为「只 top 布局边 +
-// 全圈不占布局的聚光描边」后不再计入。评论行外层的横向内边距就是原版卡片的
-// `margin: 4px 6px`，见 commentRow。）
-const replyBodyChrome = 20 + 12 + 2 + 64 + 40 + 12 + 4
-
-// replyBodyWidthFor 是楼中楼正文的**首行**可用宽（DIP），也是原生版行里
-// body 盒的实宽：窗口宽减去 replyBodyChrome，再减去昵称的实测宽。原版首行
-// 接着昵称（两个 inline span），可用宽正是「容器宽 − 昵称宽 − 4」；原生版把
-// body 盒（Grow(1)）放在昵称 + `Gap(4)` 之后，其左缘 = 昵称右缘 + 4，盒宽恰好
-// 就是同一个值 —— 首行在盒内从盒左缘起、用盒整宽，逐值吻合。
-//
-// 框架的布局期拿不到「本帧可用宽」（Context 只暴露 MeasureText，见 home.go
-// videoInfo 的同类说明），而多行文本的行距由框架逐行决定、盒高压不下去
-// （linebox.go），只能自绘逐行落点（multilinetext.go）—— 自绘要在**布局期**
-// 知道折行数，所以用这条与布局同源的算式代替实测宽。
-// TestReplyBodyWidthMatchesLayout 钉住它与实际盒宽逐值相等。
-func replyBodyWidthFor(winW float32, user string) float32 {
-	return winW - replyBodyChrome - textWidth(user+":", fontOf(12, 600))
-}
-
-// replyFirstLinePad 是「昵称:」与正文首行之间的间距（原版第二个 span 的
-// `ml-1`，即 4px；原生版用行容器的 `Gap(4)` 实现）。
-const replyFirstLinePad = 4
-
-// replyRestWidthFor 是正文**续行**的可用宽：原版续行从容器左缘起、用整行
-// （两个 inline span 的 inline 流，续行没有悬挂缩进）。它比首行宽多出
-// 「昵称宽 + 4」那一截。
-func replyRestWidthFor(winW float32, user string) float32 {
-	return replyBodyWidthFor(winW, user) + textWidth(user+":", fontOf(12, 600)) + replyFirstLinePad
-}
-
-// replyLines 折出楼中楼正文的每一行：**悬挂缩进**（首行被昵称挤窄、续行用整行），
-// 复现原版 danmakuList.tsx:375-380 两个 inline span 的 inline 流。
-func replyLines(winW float32, rp Comment) []string {
-	return wrapHangingLines(rp.Content, replyFont,
-		replyBodyWidthFor(winW, rp.User), replyRestWidthFor(winW, rp.User), replyMaxLines)
-}
-
-// replyBody 画楼中楼正文（原版 danmakuList.tsx:379 的第二个 span）：12px 的
-// 多行文本，原版行高是 Tailwind `text-xs` 的 16px。框架的自然行盒是 18，
-// `LineHeight` 只能把行距放大、压不下去（linebox.go），所以自绘逐行落点
-// （行距 replyLinePitch = 16，断行仍交给框架）。盒高 = 折行数 × 16。
-//
-// 折行按**悬挂缩进**：原版正文与昵称同处一个段落（两个 inline span），首行
-// 接着昵称、被昵称挤窄，续行从容器左缘起用整行；此前用 Row(Gap(4)) + Grow(1)
-// 把正文与昵称分开，正文盒整列左缘对齐昵称右缘，**续行也带悬挂缩进**
-// （残留差异）。这里让首行在盒内从盒左缘起（= 昵称右缘 + 4），续行向左回退到
-// 容器左缘（盒左缘 − 昵称宽 − 4）、用整行宽。
-func (a *App) replyBody(c *ui.Context, rp Comment) {
-	winW := windowWidth(c)
-	name := rp.User + ":"
-	nameW := textWidth(name, fontOf(12, 600))
-	lines := replyLines(winW, rp)
-	box := ui.Box(c).Grow(1).MinWidth(0).Height(float32(len(lines)) * replyLinePitch)
-	if rp.Content != "" {
-		// Label 让无头测试与读屏都能拿到正文（原版就是一段可见文本）。
-		box.Label(rp.Content)
-	}
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		paintHangingLines(p, r, replyLines(winW, rp),
-			replyFont, replyLinePitch, nameW+replyFirstLinePad, ui.Hex(replyInkSub))
-	})
-}
-
-// locatePart 把选集搜索框的关键词跳到下一个匹配的分集（连续回车继续，
-// 到尾再循环；原版 handleSearchPart）。从当前游标往后找，找不到再从头找。
-func (a *App) locatePart(keyword string) {
-	kw := strings.TrimSpace(keyword)
-	bi := a.Browse()
-	if kw == "" || bi == nil || len(bi.Parts) == 0 {
-		return
-	}
-	n := len(bi.Parts)
-	start := a.PartSearchCursor
-	for i := 0; i < n; i++ {
-		idx := (start + i) % n
-		if strings.Contains(bi.Parts[idx].Part, kw) {
-			a.PartSearchCursor = (idx + 1) % n
-			a.locatePartIndex = idx
-			a.locateNow = true
-			a.Win.Update(func() {})
-			return
-		}
-	}
-	// 没有匹配就提示（不移动）。
-	a.Notify("没有匹配的分集：" + kw)
-}
-
-// collectScrollIconSize 是滚动键箭头图标的边长（原版 collectList 的
-// <Left size="16"> / <Right size="16">，见下 collectScrollBtn）。
-const collectScrollIconSize float32 = 16
-
-// collectScrollBtn 是收藏夹表头的左右滚动键（原版 collect-scroll-btn）：
-// 把横向滚动位置拨 200px。材质与表头其它动作键同一套（headerAction）——
-// 此前它单独铺了一层底色（深色主题下还完全不带悬停 / 按下反馈），并排看
-// 与旁边的刷新键不是一块玻璃。
-//
-// 原版 collectList 里 <Left size="16" theme="outline" /> / <Right size="16" .../>：
-// 箭头是 16px。此前画成 14px（比原版小一圈），核对 main 逐值后改回 16。
-func (a *App) collectScrollBtn(c *ui.Context, key, label string, delta float32) {
-	t := a.Theme
-	b := ui.ButtonBase(c.Key(key)).Size(26, 28).Radius(7).Center().
-		Label(label).Tooltip(label)
-	a.Theme.headerAction(c, b, false, 7)
-	b.Children(func() {
-		ic := pick(delta < 0, iconLeft, iconRight)
-		lit := b.Hovered() || b.FocusVisible()
-		ui.Icon(c, ic).Size(collectScrollIconSize, collectScrollIconSize).
-			TextColor(a.Theme.text(pick(lit, t.Blue, ui.Hex("#475569"))))
-	})
-	if b.Clicked() {
-		a.CollectScroll.X = max(0, a.CollectScroll.X+delta)
-	}
 }

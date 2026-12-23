@@ -15,7 +15,7 @@ func TestDrawerChangeNotifiesOncePerChange(t *testing.T) {
 	a := NewApp(func() {})
 	var n int
 	a.OnDrawerChange = func() { n++ }
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 800, 600)
+	tst := ui.NewTester(func() { a.Shell() }, 800, 600)
 
 	tst.Frame()
 	if n != 0 {

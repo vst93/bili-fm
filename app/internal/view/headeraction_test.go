@@ -27,10 +27,11 @@ import (
 // headerProbe 起一个打开着当前抽屉的无头窗口。
 func headerProbe(t *testing.T, a *App) *ui.Tester {
 	t.Helper()
-	return settleTester(ui.NewTester(func(c *ui.Context) {
+	return settleTester(perFrameTester(func() {
 		// 与生产一致：Shell 跑在设过主题的上下文里，深色场景才真的画深色。
+		c := ui.Current()
 		c.SetTheme(a.Theme.uiTheme())
-		a.Shell(c)
+		a.Shell()
 	}, 980, 720))
 }
 
@@ -54,17 +55,17 @@ type headerShot struct {
 // 返回快照。动画用 Advance 推到稳态（v0.5.5 起 Tester 的时钟是冻结的）。
 func headerRender(t *testing.T, tst *ui.Tester, label, state string) headerShot {
 	t.Helper()
-	tst.Move(-1, -1)
+	tst.MoveTo(ui.Point{X: -1, Y: -1})
 	tst.Advance(250 * time.Millisecond)
 	r := mustFind(t, tst, label)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	switch state {
 	case "hover", "press":
-		tst.Move(cx, cy)
+		tst.MoveTo(ui.Point{X: cx, Y: cy})
 		tst.Advance(250 * time.Millisecond)
 	}
 	if state == "press" {
-		tst.Press(cx, cy)
+		tst.Press(ui.Point{X: cx, Y: cy}, 0)
 		tst.Advance(250 * time.Millisecond)
 	}
 	r = mustFind(t, tst, label)
@@ -73,8 +74,8 @@ func headerRender(t *testing.T, tst *ui.Tester, label, state string) headerShot 
 		// 键的动作在 Release 时触发（关闭抽屉 / 清空列表等）。先把指针移出控件
 		// 再松手：框架按「在别处松开」取消这次点击，不改变生产事件行为，只为
 		// 对照图保留同一场景（不让真实动作改掉 fixture）。
-		tst.Move(-1, -1)
-		tst.Release(-1, -1)
+		tst.MoveTo(ui.Point{X: -1, Y: -1})
+		tst.Release(ui.Point{X: -1, Y: -1})
 		tst.Advance(250 * time.Millisecond)
 	}
 	return shot
@@ -126,9 +127,9 @@ func headerScenarios(mode string) []headerScenario {
 	return []headerScenario{
 		{"playlist", "清空播放列表", func() *App {
 			a := headerApp(mode)
-			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
+			a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
 			a.Index = 0
-			a.Playlist = []PlayItem{{ID: "a", Part: "第一集", Title: "午后音乐会"}, {ID: "b", Part: "第二集", Title: "现场演奏"}}
+			testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Part: "第一集", Title: "午后音乐会"}, {ID: "b", Part: "第二集", Title: "现场演奏"}}
 			return a
 		}},
 		{"history", "隐身", func() *App {
@@ -172,7 +173,7 @@ func headerScenarios(mode string) []headerScenario {
 			a.ListFor(DrawerUp).Cards = []Card{{Bvid: "BV1", Title: "视频"}}
 			return a
 		}},
-		{"series", "播放全部", func() *App {
+		{"series", "全部添加", func() *App {
 			a := headerApp(mode)
 			a.Drawer, a.SeriesName = DrawerSeries, "合辑"
 			a.ListFor(DrawerSeries).Cards = []Card{{Bvid: "BV1", Title: "第一集"}}
@@ -191,9 +192,9 @@ func TestHeaderActionStatesDifferInBothModes(t *testing.T) {
 		for _, sc := range []headerScenario{
 			{"playlist", "清空播放列表", func() *App {
 				a := headerApp(mode)
-				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, ListUser, ListUser
+				a.Drawer, a.PlaylistTab, a.PlayingPlaylist = DrawerPlaylist, DefaultPlaylistID, DefaultPlaylistID
 				a.Index = 0
-				a.Playlist = []PlayItem{{ID: "a", Title: "午后音乐会"}}
+				testDefaultPlaylist(a).Items = []PlayItem{{ID: "a", Title: "午后音乐会"}}
 				return a
 			}},
 			{"danmaku", "关闭弹幕热力", func() *App {
@@ -231,7 +232,7 @@ func TestHeaderActionStatesDifferInBothModes(t *testing.T) {
 	}
 }
 
-// TestHeaderActionDisabledHasNoFeedback 禁用键（合集为空时的「播放全部」）
+// TestHeaderActionDisabledHasNoFeedback 禁用键（合集为空时的「全部添加」）
 // 悬停 / 按下都不给反馈：像素必须与常态逐点一致。
 func TestHeaderActionDisabledHasNoFeedback(t *testing.T) {
 	for _, mode := range []string{"light", "dark"} {
@@ -240,14 +241,14 @@ func TestHeaderActionDisabledHasNoFeedback(t *testing.T) {
 			a.Drawer, a.SeriesName = DrawerSeries, "空合辑"
 			// 列表为空 → seriesPlayAllSpec 给出「禁用」。
 			tst := headerProbe(t, a)
-			rest := headerRender(t, tst, "播放全部", "rest")
-			hover := headerRender(t, tst, "播放全部", "hover")
-			press := headerRender(t, tst, "播放全部", "press")
+			rest := headerRender(t, tst, "全部添加", "rest")
+			hover := headerRender(t, tst, "全部添加", "hover")
+			press := headerRender(t, tst, "全部添加", "press")
 			if n := headerChanged(rest, hover); n != 0 {
-				t.Errorf("%s：禁用的「播放全部」悬停变了 %d 个像素", mode, n)
+				t.Errorf("%s：禁用的「全部添加」悬停变了 %d 个像素", mode, n)
 			}
 			if n := headerChanged(rest, press); n != 0 {
-				t.Errorf("%s：禁用的「播放全部」按下变了 %d 个像素", mode, n)
+				t.Errorf("%s：禁用的「全部添加」按下变了 %d 个像素", mode, n)
 			}
 		})
 	}
@@ -265,17 +266,18 @@ func TestHeaderActionReducedMotionSnaps(t *testing.T) {
 		if reduce {
 			o.Preferences = ui.Preferences{ReduceMotion: true}
 		}
-		return settleTester(ui.NewTesterWith(func(c *ui.Context) {
+		return settleTester(perFrameTesterWith(func() {
+			c := ui.Current()
 			c.SetTheme(a.Theme.uiTheme())
-			a.Shell(c)
+			a.Shell()
 		}, 980, 720, o))
 	}
 	// 同一帧里悬停后的填充亮度：减少动态效果 → 已是悬停色；否则仍是常态色。
 	sample := func(tst *ui.Tester) float64 {
-		tst.Move(-1, -1)
+		tst.MoveTo(ui.Point{X: -1, Y: -1})
 		tst.Advance(250 * time.Millisecond)
-		r := mustFind(t, tst, "播放全部")
-		tst.Move(r.X+r.W/2, r.Y+r.H/2)
+		r := mustFind(t, tst, "全部添加")
+		tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tst.Frame() // 只推一帧：过渡曲线 t=0
 		return headerBand(t, headerShot{img: tst.Image(), r: r}, 0.45, 0.55)
 	}
@@ -301,7 +303,7 @@ func TestActiveTabHoverStaysSelected(t *testing.T) {
 			if d := absF(float32(headerBand(t, hover, 0.45, 0.55) - headerBand(t, rest, 0.45, 0.55))); d < 1.5 {
 				t.Errorf("%s：选中 tab 悬停填充亮度只差 %.2f", mode, d)
 			}
-			if info, ok := tst.Access("综合"); !ok || !info.Selected {
+			if info, ok := tst.AccessNamed("综合"); !ok || !info.Selected {
 				t.Errorf("%s：悬停后「综合」丢了选中态：%+v ok=%v", mode, info, ok)
 			}
 		})
@@ -341,7 +343,7 @@ func TestHeaderContactSheet(t *testing.T) {
 			// 用新的 tester：上面 press 那一下已经把鼠标焦点留在了键上，
 			// Focused 会立即可见但 FocusVisible 仍为假，画不出焦点环。
 			ftst := headerProbe(t, sc.build())
-			ftst.Move(-1, -1)
+			ftst.MoveTo(ui.Point{X: -1, Y: -1})
 			ftst.Frame()
 			// Tab 预算内到不了目标就 fail：否则写下的是一张没有焦点环的图，
 			// 人工对照会默默接受错误画面。

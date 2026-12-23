@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -107,9 +108,9 @@ func TestHistoryRefreshSpinHonorsReduceMotion(t *testing.T) {
 
 	render := func(loading, reduce bool) int {
 		calls := 0
-		spinRefreshIcon = func(icon ui.Element, progress float32) {
+		spinRefreshIcon = func(icon ui.Element, phase *ui.Animated) {
 			calls++
-			orig(icon, progress)
+			orig(icon, phase)
 		}
 		a := NewApp(func() {})
 		a.Theme = ThemeFor(PeriodAt(12))
@@ -155,9 +156,10 @@ func TestCoverDiscHonorsReduceMotion(t *testing.T) {
 	a.Playing = true
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Track = &Track{Bvid: "BV1", Title: "标题", Up: "UP"}
-	tt := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tt := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	seen = nil
+	a.shellForceRebuild()
 	tt.Frame()
 	if len(seen) == 0 {
 		t.Fatal("唱片没有渲染（discTargetAngle 未被调到）")
@@ -174,12 +176,12 @@ func TestCoverDiscHonorsReduceMotion(t *testing.T) {
 // `#player .player-button` 等写了 `transition: none`）。与
 // TestPlayerFadeColorTransitions 互为对照（后者断言常态下当帧返回旧值）。
 func TestPlayerFadeColorInstantUnderReduceMotion(t *testing.T) {
-	colA, colB := ui.Hex("#334155"), ui.Hex("#0284c7")
+	colA, colB := s.Hex("#334155"), s.Hex("#0284c7")
 	cur := colA
-	var samples []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		samples = append(samples, playerFadeColor(c, b, "probe", cur))
+	var samples []s.Color
+	tt := perFrameTester(func() {
+		b := ui.Box()
+		samples = append(samples, playerFadeColor(b, "probe", cur))
 	}, 60, 60)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 
@@ -207,12 +209,12 @@ func TestPlayerFadeColorInstantUnderReduceMotion(t *testing.T) {
 // 色值过渡（原版对 .danmaku-time-group / .danmaku-message-row 等写了
 // `transition: none`）。
 func TestDrawerFadeColorInstantUnderReduceMotion(t *testing.T) {
-	colA, colB := ui.Hex("#ffffff").Alpha(0.32), ui.Hex("#0ea5e9").Alpha(0.22)
+	colA, colB := s.Hex("#ffffff").Alpha(0.32), s.Hex("#0ea5e9").Alpha(0.22)
 	cur := colA
-	var samples []ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		samples = append(samples, drawerFadeColor(c, b, "probe", cur, drawerFadeAnim))
+	var samples []s.Color
+	tt := perFrameTester(func() {
+		b := ui.Box()
+		samples = append(samples, drawerFadeColor(b, "probe", cur, drawerFadeAnim))
 	}, 60, 60)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,16 +15,16 @@ import (
 // 边白 .4 / 投影抬到墨 .15，按下只缩到 .92（底/边/投影沿用悬停那套）。
 func TestLoginClosePaint(t *testing.T) {
 	rest := loginClosePaintFor(false, false)
-	if rest.BG != ui.Hex("#ffffff").Alpha(0.20) {
+	if rest.BG != s.Hex("#ffffff").Alpha(0.20) {
 		t.Errorf("常态底色 = %v，应为白 .20", rest.BG)
 	}
-	if rest.Border != ui.Hex("#ffffff").Alpha(0.30) {
+	if rest.Border != s.Hex("#ffffff").Alpha(0.30) {
 		t.Errorf("常态描边 = %v，应为白 .30", rest.Border)
 	}
-	if len(rest.Inset) != 1 || rest.Inset[0] != (shadowSpec{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.35)}) {
+	if len(rest.Inset) != 1 || rest.Inset[0] != (shadowSpec{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.35)}) {
 		t.Errorf("常态内高光 = %+v，应为 inset 0 1 1 白 .35", rest.Inset)
 	}
-	if len(rest.Outer) != 1 || rest.Outer[0] != (shadowSpec{0, 4, 12, 0, ui.Hex("#0f172a").Alpha(0.12)}) {
+	if len(rest.Outer) != 1 || rest.Outer[0] != (shadowSpec{0, 4, 12, 0, s.Hex("#0f172a").Alpha(0.12)}) {
 		t.Errorf("常态外投影 = %+v，应为 0 4 12 墨 .12", rest.Outer)
 	}
 	if rest.Scale != 1 {
@@ -31,14 +32,14 @@ func TestLoginClosePaint(t *testing.T) {
 	}
 
 	hover := loginClosePaintFor(true, false)
-	if hover.BG != ui.Hex("#ffffff").Alpha(0.28) ||
-		hover.Border != ui.Hex("#ffffff").Alpha(0.40) {
+	if hover.BG != s.Hex("#ffffff").Alpha(0.28) ||
+		hover.Border != s.Hex("#ffffff").Alpha(0.40) {
 		t.Errorf("悬停底色/描边 = %v / %v，应为白 .28 / 白 .40", hover.BG, hover.Border)
 	}
-	if len(hover.Inset) != 1 || hover.Inset[0] != (shadowSpec{0, 1, 1, 0, ui.Hex("#ffffff").Alpha(0.40)}) {
+	if len(hover.Inset) != 1 || hover.Inset[0] != (shadowSpec{0, 1, 1, 0, s.Hex("#ffffff").Alpha(0.40)}) {
 		t.Errorf("悬停内高光 = %+v，应为 inset 0 1 1 白 .40", hover.Inset)
 	}
-	if len(hover.Outer) != 1 || hover.Outer[0] != (shadowSpec{0, 6, 16, 0, ui.Hex("#0f172a").Alpha(0.15)}) {
+	if len(hover.Outer) != 1 || hover.Outer[0] != (shadowSpec{0, 6, 16, 0, s.Hex("#0f172a").Alpha(0.15)}) {
 		t.Errorf("悬停外投影 = %+v，应为 0 6 16 墨 .15", hover.Outer)
 	}
 	if hover.Scale != 1 {
@@ -62,11 +63,11 @@ func TestLoginClosePaint(t *testing.T) {
 // TestModalScrimInk 钉住模态遮罩底色：对话框是 slate .2（原版 DialogProvider
 // 的 rgba(15,23,42,.2)），登录是纯黑 .25（原版 bg-black/25）。
 func TestModalScrimInk(t *testing.T) {
-	if got := modalScrimInk("login"); got != ui.Hex("#000000").Alpha(0.25) {
+	if got := modalScrimInk("login"); got != s.Hex("#000000").Alpha(0.25) {
 		t.Errorf("登录遮罩 = %v，应为纯黑 .25", got)
 	}
 	for _, kind := range []string{"message", "", "nonsense"} {
-		if got := modalScrimInk(kind); got != ui.Hex("#0f172a").Alpha(0.20) {
+		if got := modalScrimInk(kind); got != s.Hex("#0f172a").Alpha(0.20) {
 			t.Errorf("遮罩(%q) = %v，应为 slate .20", kind, got)
 		}
 	}
@@ -85,7 +86,7 @@ func loginProbe(t *testing.T) *ui.Tester {
 	a.Images = newRecordingCache()
 	a.Modal = &Modal{Kind: "login", Title: "使用 B站 App 扫码登录"}
 	a.modalOpenedAt = time.Now().Add(-time.Second)
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	return tst
 }
@@ -97,7 +98,7 @@ func loginProbe(t *testing.T) *ui.Tester {
 func TestModalScrimDimsWindow(t *testing.T) {
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
-	tst := ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 1000, 700)
+	tst := ui.NewTester(func() { a.Shell() }, 1000, 700)
 	tst.Frame()
 	before := pixelAt(t, tst.Image(), 20, 300)
 
@@ -216,18 +217,18 @@ func lum(c [3]int) int {
 // 会糊成一片、看不出边界。
 func TestLoginQRCardPaint(t *testing.T) {
 	p := loginQRCardPaint()
-	if p.BG != ui.Hex("#ffffff").Alpha(0.95) {
+	if p.BG != s.Hex("#ffffff").Alpha(0.95) {
 		t.Errorf("二维码卡片底色 = %v，应为白 .95", p.BG)
 	}
-	if p.Border != ui.Hex("#ffffff").Alpha(0.60) {
+	if p.Border != s.Hex("#ffffff").Alpha(0.60) {
 		t.Errorf("二维码卡片描边 = %v，应为白 .60", p.Border)
 	}
-	if len(p.Inset) != 1 || p.Inset[0] != (shadowSpec{0, 1, 0, 0, ui.Hex("#ffffff").Alpha(1)}) {
+	if len(p.Inset) != 1 || p.Inset[0] != (shadowSpec{0, 1, 0, 0, s.Hex("#ffffff").Alpha(1)}) {
 		t.Errorf("二维码卡片内高光 = %+v，应为 inset 0 1 0 白 1", p.Inset)
 	}
 	want := []shadowSpec{
-		{0, 8, 24, 0, ui.Hex("#0f172a").Alpha(0.10)},
-		{0, 1, 2, 0, ui.Hex("#0f172a").Alpha(0.06)},
+		{0, 8, 24, 0, s.Hex("#0f172a").Alpha(0.10)},
+		{0, 1, 2, 0, s.Hex("#0f172a").Alpha(0.06)},
 	}
 	if !slices.Equal(p.Outer, want) {
 		t.Errorf("二维码卡片外投影 = %+v，应为 0 8 24 墨 .1 + 0 1 2 墨 .06", p.Outer)

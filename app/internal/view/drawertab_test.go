@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,12 +34,13 @@ import (
 func freezeHeaderFades(t *testing.T) {
 	t.Helper()
 	fade, rim, lift := headerFade, headerRimFade, headerLift
-	headerFade = func(_ *ui.Context, _ ui.Element, _ string, target ui.Color, _ ui.Animation) ui.Color {
+	headerFade = func(_ ui.Element, _ string, target style.Color, _ ui.Animation) style.Color {
 		return target
 	}
-	headerRimFade = func(_ *ui.Context, _ ui.Element, target float32, _ ui.Animation) float32 { return target }
-	headerLift = func(_ *ui.Context, _ ui.Element, _ string, s shadowSpec, _ ui.Animation) shadowSpec { return s }
-	t.Cleanup(func() { headerFade, headerRimFade, headerLift = fade, rim, lift })
+	headerRimFade = func(_ ui.Element, target float32, _ ui.Animation) float32 { return target }
+	headerLift = func(_ ui.Element, _ string, s shadowSpec, _ ui.Animation) shadowSpec { return s }
+	headerLiveInstant = true
+	t.Cleanup(func() { headerFade, headerRimFade, headerLift = fade, rim, lift; headerLiveInstant = false })
 }
 
 // drawerTabProbe 起一个打开了搜索抽屉的无头窗口：表头是「搜索」标题 +
@@ -49,7 +51,7 @@ func drawerTabProbe(t *testing.T) (*App, *ui.Tester) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerSearch
 	a.Query = "关键词"
-	return a, settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	return a, settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 }
 
 // TestDrawerTabPaintTokens 钉住浅色 tab 四态（常态 / 悬停 / 选中 / 选中 + 悬停，
@@ -57,7 +59,7 @@ func drawerTabProbe(t *testing.T) (*App, *ui.Tester) {
 // 悬停毫无反馈）；按下不得抹掉选中。
 func TestDrawerTabPaintTokens(t *testing.T) {
 	th := ThemeFor(PeriodAt(12)) // 浅色
-	white := ui.Hex("#ffffff")
+	white := style.Hex("#ffffff")
 
 	base := th.headerPaintFor(headerState{}, headerTabFamily)
 	if base.Fill != white.Alpha(0.22) {
@@ -141,16 +143,16 @@ func TestDrawerTabPaintTokens(t *testing.T) {
 
 // TestDrawerTabInkTokens 钉住文字色三态。
 func TestDrawerTabInkTokens(t *testing.T) {
-	if got := drawerTabInk(false, false); got != ui.Hex("#475569") {
+	if got := drawerTabInk(false, false); got != style.Hex("#475569") {
 		t.Errorf("常态墨色 = %v，应为 #475569", got)
 	}
-	if got := drawerTabInk(false, true); got != ui.Hex("#334155") {
+	if got := drawerTabInk(false, true); got != style.Hex("#334155") {
 		t.Errorf("悬停墨色 = %v，应为 #334155", got)
 	}
-	if got := drawerTabInk(true, false); got != ui.Hex("#0369a1") {
+	if got := drawerTabInk(true, false); got != style.Hex("#0369a1") {
 		t.Errorf("选中墨色 = %v，应为 #0369a1", got)
 	}
-	if got := drawerTabInk(true, true); got != ui.Hex("#0369a1") {
+	if got := drawerTabInk(true, true); got != style.Hex("#0369a1") {
 		t.Errorf("选中 + 悬停墨色 = %v，应为 #0369a1", got)
 	}
 }
@@ -178,15 +180,15 @@ func TestDrawerTabAnimTokens(t *testing.T) {
 // TestHeaderFadeWired 实测色值真的走过渡（换目标那一帧曲线 t=0 ⇒ 返回上一帧的值），
 // 且桌面要求减少动态效果时当帧到位。
 func TestHeaderFadeWired(t *testing.T) {
-	colA, colB := ui.Hex("#ffffff").Alpha(0.22), ui.Hex("#ffffff").Alpha(0.30)
+	colA, colB := style.Hex("#ffffff").Alpha(0.22), style.Hex("#ffffff").Alpha(0.30)
 	cur := colA
-	var cols []ui.Color
+	var cols []style.Color
 	var rims []float32
 	rimTarget := float32(0.65)
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		cols = append(cols, headerFade(c, b, "probe", cur, drawerTabAnim))
-		rims = append(rims, headerRimFade(c, b, rimTarget, drawerTabAnim))
+	tt := perFrameTester(func() {
+		b := ui.Box()
+		cols = append(cols, headerFade(b, "probe", cur, drawerTabAnim))
+		rims = append(rims, headerRimFade(b, rimTarget, drawerTabAnim))
 	}, 60, 60)
 	tt.Frame()
 	if len(cols) == 0 || len(rims) == 0 {
@@ -221,9 +223,9 @@ func TestHeaderFadeWired(t *testing.T) {
 func TestHeaderLiftGrowsFromNone(t *testing.T) {
 	cur := shadowSpec{}
 	var got []shadowSpec
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.Box(c)
-		got = append(got, headerLift(c, b, "probe", cur, drawerTabAnim))
+	tt := perFrameTester(func() {
+		b := ui.Box()
+		got = append(got, headerLift(b, "probe", cur, drawerTabAnim))
 	}, 60, 60)
 	tt.Frame() // 首帧：零
 	cur = shadowSpec{0, 8, 24, 0, shadowInk.Alpha(0.07)}
@@ -232,7 +234,9 @@ func TestHeaderLiftGrowsFromNone(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("探针视图没有被构建")
 	}
-	if got[0] != (shadowSpec{}) {
+	// 颜色比较只看通道：AnimatedColor 的全透明值带着 set 标记，与零值结构体
+	// 不相等，但视觉上是同一个「没有颜色」。
+	if got[0].X != 0 || got[0].Y != 0 || got[0].Blur != 0 || got[0].Spread != 0 || got[0].C.A != 0 {
 		t.Errorf("常态 → 抬起应仍为零几何起步，得到 %+v", got[0])
 	}
 }
@@ -241,14 +245,14 @@ func TestHeaderLiftGrowsFromNone(t *testing.T) {
 // 把 drawerTabGlass 换成 no-op 后 tab 矩形内像素跟着变。
 func TestDrawerTabGlassWired(t *testing.T) {
 	freezeHeaderFades(t)
-	orig := drawerTabGlass
-	defer func() { drawerTabGlass = orig }()
+	orig := drawerTabGlassLive
+	defer func() { drawerTabGlassLive = orig }()
 
 	render := func(stub bool) (*image.RGBA, ui.Rect) {
 		if stub {
-			drawerTabGlass = func(b ui.Element, rim float32) ui.Element { return b }
+			drawerTabGlassLive = func(b ui.Element, rim *ui.Animated) ui.Element { return b }
 		} else {
-			drawerTabGlass = orig
+			drawerTabGlassLive = orig
 		}
 		_, tt := drawerTabProbe(t)
 		r, ok := tt.Find("综合")
@@ -281,14 +285,14 @@ func TestDrawerTabGlassWired(t *testing.T) {
 func TestDrawerTabNoPressScale(t *testing.T) {
 	freezeHeaderFades(t)
 	_, tt := drawerTabProbe(t)
-	tt.Move(-1, -1)
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
 	tt.Frame()
 	rest, ok := tt.Find("综合")
 	if !ok {
 		t.Fatal("找不到「综合」tab")
 	}
 	cx, cy := rest.X+rest.W/2, rest.Y+rest.H/2
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	pressed, ok := tt.Find("综合")
 	if !ok {
 		t.Fatal("按下后找不到「综合」tab")
@@ -296,20 +300,20 @@ func TestDrawerTabNoPressScale(t *testing.T) {
 	if d := pressed.W - rest.W; d > 0.5 || d < -0.5 {
 		t.Errorf("按下应保持原尺寸（原版 :active transform: none）：宽 %v → %v", rest.W, pressed.W)
 	}
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 }
 
 // TestDrawerTabNoHoverLift tab 悬停**不上浮**：原版这条规则没有 `:hover` 位移。
 func TestDrawerTabNoHoverLift(t *testing.T) {
 	freezeHeaderFades(t)
 	_, tt := drawerTabProbe(t)
-	tt.Move(-1, -1)
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
 	tt.Frame()
 	rest, ok := tt.Find("综合")
 	if !ok {
 		t.Fatal("找不到「综合」tab")
 	}
-	tt.Move(rest.X+rest.W/2, rest.Y+rest.H/2)
+	tt.MoveTo(ui.Point{X: rest.X + rest.W/2, Y: rest.Y + rest.H/2})
 	tt.Frame()
 	hover, ok := tt.Find("综合")
 	if !ok {
@@ -330,7 +334,7 @@ func TestFolderTabSelectionAndHover(t *testing.T) {
 	a.Drawer = "favorite"
 	a.Folders = []Folder{{ID: 1, Title: "默认收藏夹", Count: 3}, {ID: 2, Title: "音乐", Count: 8}}
 	a.FolderID = 1
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 
 	active := headerRender(t, tt, "默认收藏夹 (3)", "rest")
 	inactive := headerRender(t, tt, "音乐 (8)", "rest")
@@ -359,7 +363,7 @@ func TestDrawerTabHoverFillWired(t *testing.T) {
 			t.Fatal("找不到「最多播放」tab")
 		}
 		if hover {
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Frame()
 			r, ok = tt.Find("最多播放")
 			if !ok {
@@ -392,7 +396,7 @@ func TestDanmakuTabSwitchKeepsAutoScroll(t *testing.T) {
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Drawer = DrawerDanmaku
 	a.DanmakuAutoScroll = false
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 
 	if err := tt.Click("评论"); err != nil {
 		t.Fatalf("点「评论」tab：%v", err)
@@ -411,14 +415,15 @@ func TestDanmakuTabSwitchKeepsAutoScroll(t *testing.T) {
 // TestDrawerTabGroupRoleAndSelection 钉住抽屉 tab 排的无障碍结构与键盘行为，
 // 对齐原版 HeroUI <Tabs aria-label=…>（每个抽屉表头都是它）：
 //
-//   - 整排是 role=tablist（mygo RoleTabList）+ FocusGroup(Horizontal)；
+//   - 整排是 role=tablist（非 Linux 是 mygo RoleTabList；Linux 为避开 GTK 4.24
+//     的 notebook tab-list critical 用 RoleGroup）+ FocusGroup(Horizontal)；
 //   - 每颗 tab 是 role=tab（RoleTab），选中态带 checked（aria-selected）；
 //   - 左右方向键在 tab 间移动焦点，且**移动即选中**（HeroUI Tabs 默认
 //     keyboardActivation="automatic"）。
 func TestDrawerTabGroupRoleAndSelection(t *testing.T) {
 	// 源码链（无头 Tester 不导出无障碍树）：
 	flat := flattenNoComments(t, "drawer.go")
-	if !strings.Contains(flat, `Role(ui.RoleTabList).FocusGroup(ui.Horizontal).Label(tabListLabel(group))`) {
+	if !strings.Contains(flat, `Role(tabListRole()).FocusGroup(ui.Horizontal).Label(tabListLabel(group))`) {
 		t.Error("tab 排没有接 role=tablist + FocusGroup(Horizontal) + aria-label")
 	}
 	if !strings.Contains(flat, `Role(ui.RoleTab).Checked(active)`) {
@@ -444,7 +449,7 @@ func TestDrawerTabGroupRoleAndSelection(t *testing.T) {
 	a.Drawer = DrawerSearch
 	a.Query = "关键词"
 	a.SortOrder = SortTotal
-	tt := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 900, 680))
+	tt := settleTester(ui.NewTester(func() { a.Shell() }, 900, 680))
 	if err := tt.Click("综合"); err != nil {
 		t.Fatalf("点「综合」失败：%v", err)
 	}
@@ -474,5 +479,26 @@ func TestDrawerTabGroupRoleAndSelection(t *testing.T) {
 	if !tt.Focused("最多播放") || a.SortOrder != SortClick {
 		t.Errorf("按 ← 后没有回到「最多播放」（focused=%v sort=%q）",
 			tt.Focused("最多播放"), a.SortOrder)
+	}
+}
+
+// TestTabListRoleLinuxWorkaround 钉住 Linux 的 tablist 角色回退：GTK 4.24 会把
+// 任何 RoleTabList accessible 误当 GtkNotebook，在非 GtkWidget 对象上调
+// gtk_widget_get_parent 刷 critical。Linux 改用带 Label 的 RoleGroup，其他平台
+// 仍是 RoleTabList。
+func TestTabListRoleLinuxWorkaround(t *testing.T) {
+	orig := viewGOOS
+	defer func() { viewGOOS = orig }()
+	viewGOOS = "linux"
+	if got := tabListRole(); got != ui.RoleGroup {
+		t.Errorf("linux tabListRole() = %v，应为 RoleGroup（避开 GTK 4.24 critical）", got)
+	}
+	viewGOOS = "darwin"
+	if got := tabListRole(); got != ui.RoleTabList {
+		t.Errorf("darwin tabListRole() = %v，应为 RoleTabList", got)
+	}
+	viewGOOS = "windows"
+	if got := tabListRole(); got != ui.RoleTabList {
+		t.Errorf("windows tabListRole() = %v，应为 RoleTabList", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -67,9 +68,9 @@ func collabMenuWidthFor(winW float32) float32 {
 // 为 0 表示不画内影（常态）；hover 是 1/1 的玻璃高光，按下是 2/4 的深内影
 // （两条 CSS 规则的偏移/模糊不同，所以这里连几何一起带上）。
 type collabItemStyle struct {
-	Bg        ui.Color
-	Ink       ui.Color
-	InsetInk  ui.Color
+	Bg        style.Color
+	Ink       style.Color
+	InsetInk  style.Color
 	InsetDy   float32
 	InsetBlur float32
 	Scale     float32
@@ -85,11 +86,11 @@ type collabItemStyle struct {
 // 按下规则在 CSS 里排在悬停之后且是独立 data 属性，所以按下时底色/内影/缩放
 // 全走按下，字色仍按「选中或悬停」决定。
 func collabItemStyleFor(t Theme, checked, hovered, pressed bool) collabItemStyle {
-	s := collabItemStyle{Ink: ui.Hex(collabItemInk), Scale: 1}
+	s := collabItemStyle{Ink: style.Hex(collabItemInk), Scale: 1}
 	switch {
 	case pressed:
 		s.Bg = t.GlassActive
-		s.InsetInk = ui.Hex(collabPressedInk).Alpha(collabPressedAlpha)
+		s.InsetInk = style.Hex(collabPressedInk).Alpha(collabPressedAlpha)
 		s.InsetDy, s.InsetBlur = 2, 4
 		s.Scale = 0.98
 	case hovered:
@@ -97,7 +98,7 @@ func collabItemStyleFor(t Theme, checked, hovered, pressed bool) collabItemStyle
 		s.InsetInk = t.Highlight
 		s.InsetDy, s.InsetBlur = 1, 1
 	default:
-		s.Bg = ui.Transparent
+		s.Bg = style.Transparent
 	}
 	if checked || hovered {
 		s.Ink = t.Blue
@@ -113,14 +114,14 @@ func collabItemStyleFor(t Theme, checked, hovered, pressed bool) collabItemStyle
 //	展开  [aria-expanded=true]:not(:active) 同样铺玻璃底 + 内高光，且图标转蓝
 //	按下  --glass-bg-active（展开态被 :not(:active) 排除）
 func collabTriggerStyleFor(t Theme, expanded, hovered, pressed bool) collabItemStyle {
-	s := collabItemStyle{Ink: ui.Hex(collabTriggerInk), Scale: 1}
+	s := collabItemStyle{Ink: style.Hex(collabTriggerInk), Scale: 1}
 	switch {
 	case pressed:
 		s.Bg = t.GlassActive
 	case hovered || expanded:
 		s.Bg = t.GlassHover
 	default:
-		s.Bg = ui.Transparent
+		s.Bg = style.Transparent
 	}
 	if expanded {
 		s.Ink = t.Blue
@@ -139,6 +140,21 @@ func collabTriggerOpacity(expanded, hovered bool) float32 {
 		return 1
 	}
 	return navIconRestOpacityFor(navIconGeneric)
+}
+
+// collabItemChrome 是条目（合作 UP 主下拉 / 播放列表选择器）的引擎状态样式：
+// 悬停玻璃底 + 内高光、按下 GlassActive + 内压阴影 + .98 收缩。状态由引擎
+// 解析，悬停/按下不再触发父岛重建；收缩走 100ms 过渡（原 animatePose 时长）。
+func collabItemChrome(t Theme) []style.Attr {
+	return []style.Attr{
+		style.Background(style.Transparent),
+		style.Hover(style.Background(t.GlassHover),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true})),
+		style.Pressed(style.Background(t.GlassActive),
+			style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 4, Spread: 0, Color: style.Hex(collabPressedInk).Alpha(collabPressedAlpha), Inset: true}),
+			style.Pose(style.Transform{Scale: 0.98})),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut}, Pose: true}),
+	}
 }
 
 // collabChecker 报告某位参与者是否就是当前面板显示的那位（原版 DropdownMenu
@@ -169,7 +185,7 @@ func (a *App) collabMenuOpen() bool {
 // collabPicker 是合作视频的「选择合作 UP 主」键（原版 videoInfo 的
 // `.nav-icon-btn.video-owner-picker-button`：32×32 图标钮 + Peoples size 18）。
 // 只有 staff > 1 时才画（原版 creators.length > 1）。
-func (a *App) collabPicker(c *ui.Context) {
+func (a *App) collabPicker() {
 	t := a.Theme
 	n := len(a.Info.Staff)
 	// 换了视频就收起面板（原版 bvid 变化时 setIsOwnerMenuOpen(false)）。
@@ -177,54 +193,79 @@ func (a *App) collabPicker(c *ui.Context) {
 	if a.CollabOpen && !a.collabMenuOpen() {
 		a.CollabOpen = false
 	}
-	b := ui.ButtonBase(c.Key("owner-picker")).Size(32, 32).Radius(DockIconR).Center().
+	b := ui.ButtonBase().Key("owner-picker").Style(style.Width(32), style.Height(32), style.Radius(DockIconR), style.Align(style.Center), style.Justify(style.Center)).
 		Label("选择合作 UP 主").Tooltip(fmt.Sprintf("选择合作 UP 主 (%d)", n))
-	st := collabTriggerStyleFor(t, a.CollabOpen, b.Hovered(), b.Pressed())
+	ap := app10()
+	hov, prs := navIconSignals(b)
+	st := collabTriggerStyleFor(t, a.CollabOpen, hov.Peek(), prs.Peek())
 	// 底色 0.18s 淡入（与三族 .nav-icon-btn 同一过渡）。
 	navIconBgTo(b, st.Bg)
 	// 原版 `.nav-icon-btn` 基础 opacity .92；这个键没被 content/dock 两族的
 	// 覆盖规则命中，但 `.nav-icon-btn:hover` / `[aria-expanded=true]` 会回到 1，
 	// 走 0.16s 过渡。
-	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, b.Hovered()))
+	navIconFade(b, false, collabTriggerOpacity(a.CollabOpen, hov.Peek()))
 	// 悬停/展开的内高光；按下时 ::after 归零、换成 :active 的内压阴影。
-	if b.Pressed() {
-		navPressShadow(b)
-	} else if st.InsetInk.A != 0 {
-		b.InsetShadow(0, st.InsetDy, st.InsetBlur, 0, st.InsetInk)
+	b.Style(style.Dynamic(func() style.Attr {
+		h, p := hov.Get(), prs.Get()
+		s := collabTriggerStyleFor(t, a.CollabOpen, h, p)
+		if p {
+			return insetShadowAttr(pressShadowSpecs())
+		}
+		if s.InsetInk.A != 0 {
+			return style.Shadow(style.BoxShadow{X: 0, Y: s.InsetDy, Blur: s.InsetBlur, Spread: 0, Color: s.InsetInk, Inset: true})
+		}
+		return style.Of()
+	}))
+	update := func(_, _ bool) {
+		h, p := hov.Peek(), prs.Peek()
+		s := collabTriggerStyleFor(t, a.CollabOpen, h, p)
+		navIconBgUpdate(ap, b, s.Bg)
+		navIconFadeUpdate(ap, b, false, collabTriggerOpacity(a.CollabOpen, h))
 	}
+	ui.Watch(func() bool { return hov.Get() }, update)
+	ui.Watch(func() bool { return prs.Get() }, update)
 	// .nav-icon-btn:hover 上浮 1px、:active 缩到 .94（原版 transition
 	// transform 0.16s ease），选择键属通用族、与三族同一套手感。
 	navIconPose(b)
 	b.Children(func() {
-		ui.Icon(c, iconPeoples).Size(18, 18).TextColor(a.Theme.text(st.Ink))
+		ui.Icon(iconPeoples).Style(style.Width(18), style.Height(18), style.Dynamic(func() style.Attr {
+			s := collabTriggerStyleFor(t, a.CollabOpen, hov.Get(), prs.Get())
+			return style.TextColor(a.Theme.text(s.Ink))
+		}))
 	})
 	// 原版 `.nav-icon-btn.video-owner-picker-button:focus-visible`：
 	// `outline: 2px solid var(--studio-blue); outline-offset: 2px`。
 	focusOutline(b, DockIconR, focusStudio)
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.CollabOpen, a.CollabOpenFor, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		a.CollabOpen = !a.CollabOpen
 		if a.CollabOpen {
 			a.CollabOpenFor = a.Info.Bvid
 		}
-	}
-	a.collabMenu(c, b)
+	})
+	a.collabMenu(b)
 }
 
 // collabMenu 是选择键的下拉面板。用 PopoverBase：框架负责开合、点外部关、
 // Esc 关与焦点归还，面板本身照原版 `.video-owner-picker-menu` 上材质。
-func (a *App) collabMenu(c *ui.Context, anchor ui.Element) {
+func (a *App) collabMenu(anchor ui.Element) {
 	t := a.Theme
-	ui.PopoverBase(c, anchor, &a.CollabOpen, func(panel ui.Element) {
+	cb := app10().boolBridge("collab-menu", &a.CollabOpen)
+	ui.PopoverBase(anchor, cb.sync(&a.CollabOpen), func(panel ui.Element) {
 		// 原版面板：width min(240,100vw-24)、max-height 220 + 纵向滚动、
 		// padding 4、圆角 8、玻璃底 + 白边 + --liquid-shadow（两层）。
-		panel.Width(collabMenuWidthFor(windowWidth(c))).
-			Padding(collabMenuPad).Radius(collabMenuRadius).
-			Margin(collabMenuGap, 0, 0, 0).
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		panel.Style(style.Width(collabMenuWidthFor(windowWidth())), style.Padding(collabMenuPad), style.Radius(collabMenuRadius)).
 			// 材质：原版 .video-owner-picker-menu 是 `background: var(--glass-bg)`
 			// （白 .24）+ `backdrop-filter: var(--liquid-blur)`，与设置下拉同一族，
 			// 同样用「只模糊 + 自铺白 .24」（Regular 玻璃会把面板提亮一档）。
-			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).
-			Border(1, t.GlassBorder).
+			Material(blurLayer(glass.Blur{Radius: glassBlurSigma})).Style(style.BorderWidth(1), style.BorderColor(t.GlassBorder)).
 			// 原版 `.video-owner-picker-menu { background-image:
 			// var(--glass-sheen-static) }`（globals.css:2136）：玻璃底之上、条目
 			// 之下那层「左上径向热点 + 170° 斜向洗光」。此前漏画，面板顶左
@@ -232,63 +273,58 @@ func (a *App) collabMenu(c *ui.Context, anchor ui.Element) {
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				paintGlassPanelFill(p, r, collabMenuRadius, t.surface(t.Glass, "#18263a", .94))
 				paintBakedSheen(p, r, collabMenuRadius, t.glassSheen())
-			}).
-			InsetShadow(0, 1, 1, 0, t.Highlight).
-			InsetShadow(0, -1, 1, 0, ui.Hex("#0f172a").Alpha(0.04)).
-			Shadow(0, 8, 24, 0, ui.Hex("#0f172a").Alpha(0.07)).
-			Shadow(0, 1, 4, 0, ui.Hex("#0f172a").Alpha(0.03))
+			}).Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: t.Highlight, Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 1, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.04), Inset: true}), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.07)}), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: style.Hex("#0f172a").Alpha(0.03)}))
 		panel.Children(func() {
 			// max-height 220 是**含内边距**的盒高，滚动区相应减掉上下 4。
-			ui.Scroll(c).FillWidth().MaxHeight(collabMenuMaxH - 2*collabMenuPad).Children(func() {
-				ui.Column(c).FillWidth().Gap(0).Children(func() {
+			ui.ScrollView().Key("scroll:collab").Style(style.Width(style.Fill), style.MaxHeight(collabMenuMaxH-2*collabMenuPad)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Gap(0)).Children(func() {
 					checked := a.collabChecker()
 					for _, st := range a.Info.Staff {
-						a.collabItem(c, st, checked(st))
+						a.collabItem(st, checked(st))
 					}
 				})
 			})
 		})
-	})
+	}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: collabMenuGap})
 }
 
 // collabItem 是面板里的一位参与者（原版 DropdownItem：title=名字、description=角色）。
-func (a *App) collabItem(c *ui.Context, st Collaborator, checked bool) {
+func (a *App) collabItem(st Collaborator, checked bool) {
 	t := a.Theme
-	it := ui.ButtonBase(c.Key(fmt.Sprintf("collab-%d", st.Mid))).
-		FillWidth().MinHeight(collabItemMinH).
-		Padding(collabItemPadY, collabItemPadX).Radius(collabItemRadius).
-		Justify(ui.Start).Label(st.Name)
+	it := ui.ButtonBase().Key(fmt.Sprintf("collab-%d", st.Mid)).
+		Style(style.Width(style.Fill), style.MinHeight(collabItemMinH), style.Padding(collabItemPadY, collabItemPadX), style.Radius(collabItemRadius), style.Justify(style.Start)).Label(st.Name)
 	// 原版 aria-label 用名字（textValue = name），tooltip 也给它，长名字截断时
 	// 悬停还能看全。
 	it.Tooltip(st.Name)
-	stl := collabItemStyleFor(t, checked, it.Hovered(), it.Pressed())
-	it.Background(stl.Bg)
-	if stl.InsetInk.A != 0 {
-		it.InsetShadow(0, stl.InsetDy, stl.InsetBlur, 0, stl.InsetInk)
-	}
-	if stl.Scale != 1 {
-		it.AnimatePose(ui.Pose{Scale: stl.Scale}, ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut})
+	it.Group()
+	it.Style(collabItemChrome(t)...)
+	nameInk := style.Hex(collabItemInk)
+	if checked {
+		nameInk = t.Blue
 	}
 	it.Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 				// 两行的行盒按原版压回（title/description 的 slot 类给的是
 				// 写死的 20px / 16px 行高，见 collabNameBoxH）。
 				nh, nsh := pxLineBox(collabNameSize, collabNameBoxH)
 				rh, rsh := pxLineBox(collabRoleSize, collabRoleBoxH)
-				ui.Text(c, st.Name).FontSize(collabNameSize).
-					FontWeight(collabNameWeight).TextColor(a.Theme.text(stl.Ink)).SingleLine().
-					Height(nh).Padding(nsh, 0, 0, 0)
+				nameText := ui.Text(st.Name).Style(style.FontSize(collabNameSize), style.FontWeight(style.Weight(
+					collabNameWeight)), style.TextColor(a.Theme.text(nameInk)), style.SingleLine(true), style.Height(nh), style.Padding(nsh, 0, 0, 0))
+				if !checked {
+					nameText.Style(style.GroupHover(style.TextColor(a.Theme.text(t.Blue))))
+				}
 				if st.Title != "" {
-					ui.Text(c, st.Title).FontSize(collabRoleSize).
-						TextColor(t.Muted).SingleLine().Height(rh).Padding(rsh, 0, 0, 0)
+					// TODO(mygo 1.0): .TextColor(t.Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .Height(rh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .Padding(rsh) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(st.Title).Style(style.FontSize(collabRoleSize), style.TextColor(t.Muted), style.SingleLine(true), style.Height(rh), style.Padding(rsh, 0, 0, 0))
 				}
 			})
 			// 选中项右侧一个对勾（原版 HeroUI single-select 的选中指示），
 			// 与文案同色（蓝）。
 			if checked {
-				ui.Icon(c, iconCheck).Size(collabCheckSize, collabCheckSize).
-					TextColor(a.Theme.text(stl.Ink)).Shrink(0)
+				ui.Icon(iconCheck).Style(style.Width(collabCheckSize), style.Height(collabCheckSize), style.TextColor(a.Theme.text(t.Blue)), style.NoShrink(true))
 			}
 		})
 	})
@@ -296,7 +332,8 @@ func (a *App) collabItem(c *ui.Context, st Collaborator, checked bool) {
 	// `outline: 2px solid var(--studio-blue); outline-offset: -2px`（画进条目内，
 	// 免得被面板的圆角 / overflow 裁掉）。
 	focusOutline(it, collabItemRadius, focusStudioInset)
-	if it.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.CollabMid, a.CollabFor, a.CollabOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	it.OnClick(func() {
 		// 选中后显示的是 TA（原版 setSelectedOwner），并立刻打开空间
 		// （原版 onAction 里 setIsOwnerMenuOpen(false) + onOwnerClick）。
 		a.CollabMid, a.CollabFor = st.Mid, a.Info.Bvid
@@ -304,5 +341,5 @@ func (a *App) collabItem(c *ui.Context, st Collaborator, checked bool) {
 		if a.Act.OpenUp != nil {
 			a.Act.OpenUp(st.Mid, st.Name)
 		}
-	}
+	})
 }

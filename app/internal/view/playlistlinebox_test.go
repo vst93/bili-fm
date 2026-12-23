@@ -17,11 +17,11 @@ import (
 // 14/20 ⇒ 20、视频名 12/16 ⇒ 16。此前分别是 22 / 18（自然行盒）。
 func TestPlaylistRowLineBox(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = -1 // 无当前项，排除蓝色播放图标对首行盒高的干扰
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)
@@ -51,11 +51,11 @@ func TestPlaylistRowLineBox(t *testing.T) {
 // 文字顶相距 58。若退回自然行盒（文字列 40），行高 58、间距 62，本测试红。
 func TestPlaylistRowHeight(t *testing.T) {
 	a := NewApp(func() {})
-	a.Playlist = []PlayItem{
+	testDefaultPlaylist(a).Items = []PlayItem{
 		{ID: "a", Part: "P0", Title: "T0"},
 		{ID: "b", Part: "P1", Title: "T1"},
 	}
-	a.PlayingPlaylist = ListUser
+	a.PlayingPlaylist = DefaultPlaylistID
 	a.Index = -1
 	a.Drawer = DrawerPlaylist
 	tt := shellTester(t, a)

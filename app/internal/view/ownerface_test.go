@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,25 +13,26 @@ import (
 // 时段主题，便于按几何取像素。OwnerFace 留空（无网络图），头像本体显示的是
 // 封面占位底色，玻璃罩 / 描边 / 投影都能测。
 func ownerProbe(t *testing.T) (*App, *ui.Tester) {
-	return ownerProbeOn(t, ui.Transparent)
+	return ownerProbeOn(t, style.Transparent)
 }
 
 // ownerProbeOn 与 ownerProbe 相同，但可指定主区背后的底色：玻璃罩（白 .22）
 // 压在浅色底上只有 1 个像素的差，测不出信号；压在深色底上才明显。
-func ownerProbeOn(t *testing.T, back ui.Color) (*App, *ui.Tester) {
+func ownerProbeOn(t *testing.T, back style.Color) (*App, *ui.Tester) {
 	t.Helper()
 	a := NewApp(func() {})
 	a.Theme = ThemeFor(PeriodAt(12))
 	a.Info = &Info{Bvid: "BV1owner", OwnerMid: 1, OwnerName: "示例 UP", OwnerFace: ""}
 	// 头像恒为一张深色纯色图（见 solidImageStore 的注释）：玻璃罩白 .22 压在
 	// 深色上才量得出 opacity 1 → .7 的差，且与「默认头像有没有解码好」无关。
-	a.Images = solidImageStore{bmp: solidBitmap(ui.RGB(24, 32, 44))}
-	tst := ui.NewTester(func(c *ui.Context) {
-		bg := ui.Column(c).Fill().Padding(20)
+	a.Images = solidImageStore{bmp: solidBitmap(style.RGB(24, 32, 44))}
+	tst := perFrameTester(func() {
+		bg := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20))
 		if back.A != 0 {
-			bg.Background(back)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			bg.Style(style.Background(back))
 		}
-		bg.Children(func() { a.videoInfoHead(c) })
+		bg.Children(func() { a.videoInfoHead() })
 	}, 600, 160)
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
@@ -55,7 +57,7 @@ func (s solidImageStore) Ambient(string, int, bool) *ui.Bitmap { return nil }
 func (s solidImageStore) Pending() int                         { return 0 }
 
 // solidBitmap 造一张 8×8 纯色位图（铺成 Fill/Cover 后整块都是这个色）。
-func solidBitmap(col ui.Color) *ui.Bitmap {
+func solidBitmap(col style.Color) *ui.Bitmap {
 	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
 	for i := 0; i < len(img.Pix); i += 4 {
 		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = col.R, col.G, col.B, 255
@@ -94,7 +96,7 @@ func TestOwnerFacePaintFor(t *testing.T) {
 	if len(rest.Shadows) != 2 {
 		t.Fatalf("常态投影应两条，得到 %d", len(rest.Shadows))
 	}
-	if rest.Shadows[0] != (shadowSpec{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.18)}) {
+	if rest.Shadows[0] != (shadowSpec{0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.18)}) {
 		t.Errorf("常态首条 = %+v，应为蓝环 .18", rest.Shadows[0])
 	}
 	if rest.Shadows[1] != (shadowSpec{0, 4, 12, 0, shadowInk.Alpha(0.10)}) {
@@ -108,14 +110,14 @@ func TestOwnerFacePaintFor(t *testing.T) {
 	if len(hover.Shadows) != 2 {
 		t.Fatalf("悬停投影应两条，得到 %d", len(hover.Shadows))
 	}
-	if hover.Shadows[0] != (shadowSpec{0, 0, 0, 1, ui.Hex("#0ea5e9").Alpha(0.30)}) {
+	if hover.Shadows[0] != (shadowSpec{0, 0, 0, 1, style.Hex("#0ea5e9").Alpha(0.30)}) {
 		t.Errorf("悬停首条 = %+v，应为蓝环 .3", hover.Shadows[0])
 	}
-	if hover.Shadows[1] != (shadowSpec{0, 8, 18, 0, ui.Hex("#0ea5e9").Alpha(0.18)}) {
+	if hover.Shadows[1] != (shadowSpec{0, 8, 18, 0, style.Hex("#0ea5e9").Alpha(0.18)}) {
 		t.Errorf("悬停次条 = %+v，应为蓝影 0 8 18 .18", hover.Shadows[1])
 	}
 
-	if ownerFaceBorder() != ui.Hex("#ffffff").Alpha(0.70) {
+	if ownerFaceBorder() != style.Hex("#ffffff").Alpha(0.70) {
 		t.Errorf("描边色 = %v，应为白 .7", ownerFaceBorder())
 	}
 
@@ -128,9 +130,9 @@ func TestOwnerFacePaintFor(t *testing.T) {
 	// 垫在蓝下面，底部多一层 6% 白；单层三段与 CSS 逐值一致。
 	glass := ownerGlassGradient()
 	want := []ui.GradientStop{
-		{Color: ui.Hex("#ffffff").Alpha(0.22), At: 0},
-		{Color: ui.Hex("#ffffff").Alpha(0.06), At: 0.45},
-		{Color: ui.Hex("#0ea5e9").Alpha(0.06), At: 1},
+		{Color: style.Hex("#ffffff").Alpha(0.22), At: 0},
+		{Color: style.Hex("#ffffff").Alpha(0.06), At: 0.45},
+		{Color: style.Hex("#0ea5e9").Alpha(0.06), At: 1},
 	}
 	if glass.Angle != 180 || len(glass.Stops) != len(want) {
 		t.Fatalf("玻璃罩渐变 = %+v，应为 180° 三段", glass)
@@ -166,7 +168,7 @@ func TestOwnerFaceHoverShadow(t *testing.T) {
 	}
 	px, py := int(r.X+r.W/2), int(r.Y+r.H+8)
 	rest := rgbAt(tst.Image(), px, py)
-	tst.Move(r.X+r.W/2, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	hover := rgbAt(tst.Image(), px, py)
@@ -185,7 +187,7 @@ func TestOwnerFaceHoverShadow(t *testing.T) {
 // 悬停降到 .7，于是头像上缘那块被玻璃提亮的像素在悬停时会变暗。深色底是为了
 // 放大玻璃罩的信号（浅色底上白 .22 只有 1 个像素的差）。
 func TestOwnerGlassDimsOnHover(t *testing.T) {
-	_, tst := ownerProbeOn(t, ui.Hex("#0f172a"))
+	_, tst := ownerProbeOn(t, style.Hex("#0f172a"))
 	r, ok := tst.Find("UP 主空间")
 	if !ok {
 		t.Fatal("找不到 UP 主头像")
@@ -199,7 +201,7 @@ func TestOwnerGlassDimsOnHover(t *testing.T) {
 	// 给头像喂一张确定的深色图，不依赖网络/解码时机。
 	px, py := int(r.X+r.W/2), int(r.Y+3)
 	rest := rgbAt(tst.Image(), px, py)
-	tst.Move(r.X+r.W/2, r.Y+r.H/2)
+	tst.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tst.Advance(400 * time.Millisecond)
 	tst.Frame()
 	hover := rgbAt(tst.Image(), px, py)
@@ -212,24 +214,28 @@ func TestOwnerGlassDimsOnHover(t *testing.T) {
 }
 
 // legacyOwnerGlassOverlay 是旧的两层画法（上半段 + 下半段），只为反证保留。
-func legacyOwnerGlassOverlay(c *ui.Context, hovered bool) {
-	op := ownerGlassOpacity(hovered)
-	top := ui.Box(c).Absolute().Left(0).Top(0).
-		Size(ownerGlassSize, ownerGlassSize).Radius(RadiusPill).PassThrough()
-	top.Opacity(op)
-	top.LinearGradient(ui.LinearGradient{
-		From: ui.Hex("#ffffff").Alpha(0.22), To: ui.Hex("#ffffff").Alpha(0.06),
+func legacyOwnerGlassOverlay(hovered *ui.Signal[bool]) {
+	op := ownerGlassOpacity(hovered.Get())
+	top := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(ownerGlassSize), style.Height(ownerGlassSize), style.Radius(RadiusPill)).PassThrough(true)
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	top.Style(ui.LiveOpacity(op))
+	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
+	top.Style(ui.GradientFill(ui.LinearGradient{
+		From: style.Hex("#ffffff").Alpha(0.22), To: style.Hex("#ffffff").Alpha(0.06),
 		Angle: 180, Start: 0, End: 0.45,
-	})
-	bottom := ui.Box(c).Absolute().Left(0).Top(0).
-		Size(ownerGlassSize, ownerGlassSize).Radius(RadiusPill).PassThrough()
-	bottom.Opacity(op)
-	bottom.LinearGradient(ui.LinearGradient{
-		From: ui.Transparent, To: ui.Hex("#0ea5e9").Alpha(0.06),
+	}))
+	bottom := ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(ownerGlassSize), style.Height(ownerGlassSize), style.Radius(RadiusPill)).PassThrough(true)
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	bottom.Style(ui.LiveOpacity(op))
+	// TODO(mygo 1.0): .LinearGradient is an attribute now: put ui.GradientFill(…) in the element's Style, given a signal or a function of the state
+	bottom.Style(ui.GradientFill(ui.LinearGradient{
+		From: style.Transparent, To: style.Hex("#0ea5e9").Alpha(0.06),
 		Angle: 180, Start: 0.45, End: 1,
-	})
-	bottom.InsetShadow(0, 1, 2, 0, ui.Hex("#ffffff").Alpha(0.60))
-	bottom.InsetShadow(0, -1, 2, 0, shadowInk.Alpha(0.08))
+	}))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	bottom.Style(style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: style.Hex("#ffffff").Alpha(0.60), Inset: true}))
+	// TODO(mygo 1.0): .InsetShadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color, Inset: true}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+	bottom.Style(style.Shadow(style.BoxShadow{X: 0, Y: -1, Blur: 2, Spread: 0, Color: shadowInk.Alpha(0.08), Inset: true}))
 }
 
 // TestOwnerGlassBottomHasNoExtraWhite 无头实测玻璃罩底部不再多一层 6% 白。
@@ -239,12 +245,12 @@ func legacyOwnerGlassOverlay(c *ui.Context, hovered bool) {
 // 渐变到蓝 .06 —— 于是底部同时有白 .06 与蓝 .06，比原版多一层 6% 白，在深色
 // 封面上是一层可见的奶雾。压深色底取样，底部亮度应比旧画法低。
 func TestOwnerGlassBottomHasNoExtraWhite(t *testing.T) {
-	measure := func(overlay func(*ui.Context, bool)) float32 {
+	measure := func(overlay func(*ui.Signal[bool])) float32 {
 		orig := ownerGlassOverlay
 		defer func() { ownerGlassOverlay = orig }()
 		ownerGlassOverlay = overlay
 
-		_, tst := ownerProbeOn(t, ui.Hex("#101820"))
+		_, tst := ownerProbeOn(t, style.Hex("#101820"))
 		face, ok := tst.Find("UP 主空间")
 		if !ok {
 			t.Fatal("找不到 UP 主头像")
@@ -285,7 +291,7 @@ func TestOwnerGlassFadeIsAnimated(t *testing.T) {
 		t.Fatalf("淡出时长 = %v，应为 200ms（原版 opacity .2s）", ownerGlassFadeAnim.Duration)
 	}
 
-	_, tst := ownerProbeOn(t, ui.Hex("#101820"))
+	_, tst := ownerProbeOn(t, style.Hex("#101820"))
 	ringLum := func() float32 {
 		face, ok := tst.Find("UP 主空间")
 		if !ok {
@@ -312,7 +318,7 @@ func TestOwnerGlassFadeIsAnimated(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到 UP 主名字")
 	}
-	tst.Move(name.X+name.W/2, name.Y+name.H/2)
+	tst.MoveTo(ui.Point{X: name.X + name.W/2, Y: name.Y + name.H/2})
 	tst.Frame()
 	fresh := ringLum()
 	tst.Advance(250 * time.Millisecond)

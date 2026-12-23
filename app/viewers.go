@@ -87,7 +87,7 @@ func (c *controller) startOnlineViewersPoll() {
 			}
 			// refreshOnlineViewers 读写界面状态，放回主线程跑（与用户点菜单
 			// 走的是同一条路径）。
-			a.Win.Update(func() { c.refreshOnlineViewers() })
+			a.Update(func() { c.refreshOnlineViewers() })
 		}
 	}()
 }
@@ -136,7 +136,7 @@ func (c *controller) refreshOnlineViewers() {
 	reqID := c.onlineReqID
 	go func() {
 		v, err := c.bl.GetOnlineViewers(bvid, aid, cid)
-		a.Win.Update(func() {
+		a.Update(func() {
 			if c.onlineReqID != reqID {
 				return
 			}

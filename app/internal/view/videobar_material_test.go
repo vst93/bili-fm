@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,9 +35,9 @@ func videoBarThemes() map[string]Theme {
 // 文字 / 次级文字 ≥ 4.5:1、强调色与图标 ≥ 3:1。
 func TestVideoBarMaterialContrast(t *testing.T) {
 	// 视频画面的两种极端：黑场与纯白高光。
-	screens := map[string]ui.Color{
-		"black": ui.RGB(0, 0, 0),
-		"white": ui.RGB(255, 255, 255),
+	screens := map[string]s.Color{
+		"black": s.RGB(0, 0, 0),
+		"white": s.RGB(255, 255, 255),
 	}
 	for name, th := range videoBarThemes() {
 		fill := videoBarFill(th)
@@ -44,7 +45,7 @@ func TestVideoBarMaterialContrast(t *testing.T) {
 			bar := composite(fill, under)
 			checks := []struct {
 				label string
-				ink   ui.Color
+				ink   s.Color
 				min   float64
 			}{
 				{"标题 Ink", th.Ink, 4.5},
@@ -101,8 +102,8 @@ func TestVideoBarMaterialIsGlassNotBlock(t *testing.T) {
 // 画面之上」而不是一块不透明色 —— 背后的画面亮一点，栏底也跟着亮一点，同时
 // 顶沿那条描边仍然比内缘深。
 func TestVideoBarMaterialPaintsOverPicture(t *testing.T) {
-	dark := ui.RGB(0, 0, 0)
-	bright := ui.Hex("#d8e2ef")
+	dark := s.RGB(0, 0, 0)
+	bright := s.Hex("#d8e2ef")
 	for name, th := range videoBarThemes() {
 		overDark := videoBarProbeFill(t, th, dark)
 		overBright := videoBarProbeFill(t, th, bright)
@@ -129,40 +130,40 @@ func TestVideoBarMaterialPaintsOverPicture(t *testing.T) {
 
 // videoBarProbeFill 渲染一帧视频窗（背后是给定的画面色），返回标题栏内缘的
 // 一个像素（栏的竖直中点：描边与顶沿高光之内、文字与键之外的空处）。
-func videoBarProbeFill(t *testing.T, th Theme, screen ui.Color) ui.Color {
+func videoBarProbeFill(t *testing.T, th Theme, screen s.Color) s.Color {
 	t.Helper()
 	img := videoBarProbeImage(t, th, screen)
 	return imageColor(img.RGBAAt(320, int(videoInset+videoChromeTitleH/2)))
 }
 
 // videoBarProbeBorder 返回标题栏顶沿（描边）的一个像素。
-func videoBarProbeBorder(t *testing.T, th Theme, screen ui.Color) ui.Color {
+func videoBarProbeBorder(t *testing.T, th Theme, screen s.Color) s.Color {
 	t.Helper()
 	img := videoBarProbeImage(t, th, screen)
 	return imageColor(img.RGBAAt(320, int(videoInset)))
 }
 
 // videoBarProbeImage 起一个 640×360 的无头视频窗，画面整块铺成 screen 色。
-func videoBarProbeImage(t *testing.T, th Theme, screen ui.Color) *image.RGBA {
+func videoBarProbeImage(t *testing.T, th Theme, screen s.Color) *image.RGBA {
 	t.Helper()
 	ch := &VideoChrome{
 		Theme: th,
 		Title: "测试稿件 · 第一部分",
 		Pl:    &videoStubPlayer{playing: true, ready: true, dur: 100 * time.Second, pos: 30 * time.Second},
-		Content: func(c *ui.Context) ui.Element {
-			return ui.Box(c).Fill().Background(screen)
+		Content: func() ui.Element {
+			return ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(screen))
 		},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ch.View(c) }, 640, 360)
+	tt := ui.NewTester(func() { PerFrameBody(ch.View) }, 640, 360)
 	tt.Frame()
 	return tt.Image()
 }
 
 // imageColor 把渲染出来的像素（color.RGBA）换成 ui.Color。
-func imageColor(c color.RGBA) ui.Color { return ui.RGBA(c.R, c.G, c.B, float32(c.A)/255) }
+func imageColor(c color.RGBA) s.Color { return s.RGBA(c.R, c.G, c.B, float32(c.A)/255) }
 
 // colorDelta 是两个颜色的最大通道差。
-func colorDelta(a, b ui.Color) int {
+func colorDelta(a, b s.Color) int {
 	d := 0
 	for _, p := range [][2]uint8{{a.R, b.R}, {a.G, b.G}, {a.B, b.B}} {
 		if v := int(p[0]) - int(p[1]); v > d || -v > d {
@@ -173,6 +174,6 @@ func colorDelta(a, b ui.Color) int {
 }
 
 // closeColor 报告两个颜色的每个通道是否都在 tol 之内。
-func closeColor(a, b ui.Color, tol int) bool {
+func closeColor(a, b s.Color, tol int) bool {
 	return colorDelta(a, b) <= tol
 }

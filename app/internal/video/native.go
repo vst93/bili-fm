@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 
@@ -54,15 +55,19 @@ type playerAPI interface {
 // uiPlayer 把 *ui.VideoPlayer 适配成 playerAPI。
 type uiPlayer struct{ p *ui.VideoPlayer }
 
-func (u uiPlayer) Play()                   { u.p.Play() }
-func (u uiPlayer) Pause()                  { u.p.Pause() }
-func (u uiPlayer) Playing() bool           { return u.p.Playing() }
-func (u uiPlayer) Ended() bool             { return u.p.Ended() }
-func (u uiPlayer) Ready() bool             { return u.p.Ready() }
-func (u uiPlayer) Buffering() bool         { return u.p.Buffering() }
-func (u uiPlayer) Err() error              { return u.p.Err() }
-func (u uiPlayer) Duration() time.Duration { return u.p.Duration() }
-func (u uiPlayer) Position() time.Duration { return u.p.Position() }
+func (u uiPlayer) Play()         { u.p.Play() }
+func (u uiPlayer) Pause()        { u.p.Pause() }
+func (u uiPlayer) Playing() bool { return u.p.Playing() }
+
+// *ui.VideoPlayer 的状态 / 位置读取的是框架信号（会订阅）。外壳每帧构建
+// 体本来就要读一次当前值（视图体在 untrack 里，本就不会订阅），用 Untrack
+// 声明这是有意的一次性快照读，避免框架报 untracked read。
+func (u uiPlayer) Ended() bool             { return ui.Untrack(u.p.Ended) }
+func (u uiPlayer) Ready() bool             { return ui.Untrack(u.p.Ready) }
+func (u uiPlayer) Buffering() bool         { return ui.Untrack(u.p.Buffering) }
+func (u uiPlayer) Err() error              { return ui.Untrack(u.p.Err) }
+func (u uiPlayer) Duration() time.Duration { return ui.Untrack(u.p.Duration) }
+func (u uiPlayer) Position() time.Duration { return ui.Untrack(u.p.Position) }
 func (u uiPlayer) Seek(d time.Duration)    { u.p.Seek(d) }
 func (u uiPlayer) SetRate(r float64)       { u.p.SetRate(r) }
 func (u uiPlayer) SetVolume(v float64)     { u.p.SetVolume(v) }
@@ -78,9 +83,31 @@ type nativeWindow struct {
 	// 共用同一套键族与令牌，见 internal/view/videochrome.go。
 	chrome *view.VideoChrome
 	theme  view.Theme
+	// inView 标记当前正在 view() 的逐帧构建体里（report 据此决定回调时机）。
+	inView bool
+	// reportHooked 表示 viewAll 已注册「帧末交付暂存状态」的 AfterFrame；
+	// pendingState / hasPending 暂存构建体里 report 产生的状态快照，等
+	// AfterFrame（handler 作用域）再交给 onState（见 report 与 viewAll）。
+	reportHooked bool
+	pendingState State
+	hasPending   bool
 
 	title   string
 	startAt float64
+	// qualities / quality 是当前可选的清晰度档位与选中 qn（主窗下发，见
+	// app/video_quality.go）；onQualityPick 在设置面板点档位时回传主窗换源。
+	qualities     []view.QualityOption
+	quality       int
+	onQualityPick func(qn int)
+	// opts 是当前这一路源的打开参数（wireNativeSource 每次换源都会更新）：
+	// 清晰度切换 / 故障降级都要用最新的 Src / SrcFallback 重挂失败处理。
+	opts Options
+	// plSig 是「播放器换代」信号：ui.Video 元素只认创建时绑定的那个
+	// *ui.VideoPlayer，换源（切集 / 切清晰度 / >2x 换合流）后必须靠它重建
+	// 画面层，否则新播放器的帧不会进渲染树（表现为画面冻在旧播放器最后一帧，
+	// 声音也停 —— 关窗重开才恢复）。首次 viewAll 时才建（无需同步锁：
+	// 只在主线程读写；换代通知见 playerChanged）。
+	plSig *ui.Signal[uint64]
 	// settings 是主窗与视频窗共享的音频设置（音量/静音/倍速/均衡/广告
 	// 跳过）。由 Options.Shared 注入；没有时建一份本窗口自己的。
 	settings *view.PlayerSettings
@@ -222,6 +249,8 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 		dmCid:      o.DanmakuCid,
 		dmOn:       true,
 		dmSettings: danmaku.DefaultSettings(),
+		qualities:  o.Qualities,
+		quality:    o.Quality,
 		pinned:     o.VideoPinned,
 		// 能走到 newNativeWindow 就说明原生路径可用（Manager.tryNative 的
 		// 判定），面板里那一行默认是开的。
@@ -247,7 +276,7 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 		Frameless: true,
 		// 起播前那一帧是黑的（视频自己的底色），显式给黑色避免白闪。
 		BackgroundColor: "#000000",
-		Content:         ui.View(n.view),
+		Content:         ui.View(n.viewAll),
 	})
 	if n.win == nil {
 		pl.Close()
@@ -281,9 +310,16 @@ func newNativeWindow(o Options, pl playerAPI) *nativeWindow {
 
 // invalidate 让窗口重画一帧（外壳每帧读 IsFullScreen 校正状态）。
 func (n *nativeWindow) invalidate() {
-	if n.win != nil {
-		n.win.Invalidate()
+	if n.win == nil {
+		return
 	}
+	// 1.0：Invalidate 只重画、不重建视图，也不会恢复暂停的每帧循环；
+	// 走外壳桥的 Update（Context.Post），视图才会按新状态重画。
+	if n.chrome != nil {
+		n.chrome.Bridge().Update(func() {})
+		return
+	}
+	n.win.Update(func() {})
 }
 
 // closeState 关窗收尾：取这一刻的播放状态，再关掉**当前**播放器。
@@ -379,7 +415,15 @@ func (n *nativeWindow) report() {
 	n.lastState, n.haveState = st, true
 	n.reported = time.Now()
 	if cb := n.onState; cb != nil {
-		cb(st)
+		if n.inView {
+			// 主窗的 OnState 回调会走 ProgressTick → 推进度信号，属于写
+			// 信号；这里还在视频窗的构建体（owned 作用域）里，只能报
+			// owned write。先暂存，由 viewAll 注册的常驻 AfterFrame 在本帧
+			// 末（handler 作用域）交给回调，状态回传时机不变。
+			n.pendingState, n.hasPending = st, true
+		} else {
+			cb(st)
+		}
 	}
 }
 
@@ -476,7 +520,56 @@ func (n *nativeWindow) focus() {
 //  1. 把窗口自己持有的状态（播放器、倍速、音量、静音）同步给外壳 —— 主窗的
 //     音量键 / 倍速菜单也会改它们，两边必须同源；
 //  2. 每帧把状态回传主窗（约每秒一次，见 report）。
-func (n *nativeWindow) view(c *ui.Context) {
+//
+// viewAll 是窗口的 Content：画面层按播放器换代重建，外壳每帧重建。
+func (n *nativeWindow) viewAll() {
+	ch := n.chromeFor()
+	ch.UseBridgeContext()
+	if !n.reportHooked {
+		n.reportHooked = true
+		// viewAll 只跑一次（窗口内容根），这个 AfterFrame 跟窗口同寿。
+		// 不能把 AfterFrame 注册在逐帧构建体里：那是 Dynamic 分支的 owner，
+		// 下一帧重跑时旧分支会被释放，尚未执行的钩子会被一起清掉。
+		ui.AfterFrame(func() {
+			if !n.hasPending {
+				return
+			}
+			st := n.pendingState
+			n.hasPending = false
+			if cb := n.onState; cb != nil {
+				cb(st)
+			}
+		})
+	}
+	// 1.0：VideoPlayer 是保留式元素，每帧重建会反复注册状态效果（reactive
+	// 会报「effects keep waking each other」）。画面层只在**播放器换代**时
+	// 重建（plSig 变化）：平时挂一次，切集 / 切清晰度 / >2 倍速换合流时信号
+	// 一跳，ui.Video 重新绑到新播放器上。不重建的话 ui.Video 仍指着旧播放器
+	// 的位图，新播放器不挂进视图 —— 画面冻住、看起来像「卡住」。
+	ch.ChromeOnly = true
+	if n.plSig == nil {
+		n.plSig = ui.NewSignal(uint64(0))
+	}
+	ui.Dynamic(func() {
+		n.plSig.Get()
+		ch.PlaceVideo()
+	})
+	view.PerFrameBodyOwner(ch.Bridge(), n.view)
+}
+
+// playerChanged 在 n.pl 换成新播放器之后调用：让 ui.Video 画面层重建并绑到
+// 新播放器。没有窗口 / 视图还没建（无头测试直接构造 nativeWindow）时什么都不
+// 用做 —— 首次 viewAll 本来就会用当前的 n.pl。
+func (n *nativeWindow) playerChanged() {
+	if n.plSig == nil {
+		return
+	}
+	n.plSig.Update(func(v uint64) uint64 { return v + 1 })
+}
+
+func (n *nativeWindow) view() {
+	n.inView = true
+	defer func() { n.inView = false }()
 	ch := n.chromeFor()
 	n.prepareFastPlayback()
 	ch.Title = n.title
@@ -492,6 +585,7 @@ func (n *nativeWindow) view(c *ui.Context) {
 	}
 	if n.win != nil {
 		ch.Win = n.win
+		ch.Bridge().Win = n.win
 	}
 	// 设置是共享的（同一个指针），不需要每帧拷贝；弹幕状态以窗口为准同步
 	// 进外壳（外壳自己也会在点击时翻转它）。
@@ -504,7 +598,11 @@ func (n *nativeWindow) view(c *ui.Context) {
 	ch.HeatOn = n.heatOn
 	ch.Pinned = n.pinned
 	ch.NativeVideo = n.nativeVideo
-	ch.View(c)
+	// 清晰度：列表与选中档位由主窗下发（Options / Manager.SetVideoQuality），
+	// 面板点击经 OnQualityPick 回主窗换源。
+	ch.Qualities = n.qualities
+	ch.Quality = n.quality
+	ch.View()
 	// 外壳自己会在 init 里把零值主题按当前时段补齐（直接构造 nativeWindow 的
 	// 测试 / 独立使用）：回写一份，下一帧「ch.Theme = n.theme」才不会把它清回
 	// 零值导致第二帧掉回无主题。
@@ -550,8 +648,9 @@ func (n *nativeWindow) chromeFor() *view.VideoChrome {
 		},
 		// 「播完再点播放」要把「已报过播完」的闩复位（见 VideoChrome.OnReplay）。
 		OnReplay: func() { n.endedFired = false },
-		Content: func(c *ui.Context) ui.Element {
-			return ui.Video(c, n.player()).Fill().Fit(ui.Contain)
+		Content: func() ui.Element {
+			// 画面层不吃指针：它只显示，点击由外壳的「视频画面」层接。
+			return ui.Video(n.player()).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true)
 		},
 		// 弹幕：条目层由 internal/danmaku 管，外壳只负责按 Sprites 画字。
 		Danmaku:         n.dmOn,
@@ -587,6 +686,15 @@ func (n *nativeWindow) chromeFor() *view.VideoChrome {
 			n.nativeVideo = on
 			if cb := n.onNativeToggle; cb != nil {
 				cb(on)
+			}
+		},
+		// 设置面板里的「清晰度」：把点击交回主窗（换源在网络侧，成功后
+		// 主窗再 SetVideoQuality 回写实际档位）。
+		Qualities: n.qualities,
+		Quality:   n.quality,
+		OnQualityPick: func(qn int) {
+			if cb := n.onQualityPick; cb != nil {
+				cb(qn)
 			}
 		},
 	}

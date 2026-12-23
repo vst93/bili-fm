@@ -185,16 +185,14 @@ func TestStatCountWeightWired(t *testing.T) {
 // statCountShift / statCountWeight。
 func TestStatCountWiredInSource(t *testing.T) {
 	flat := flatten(t, "home.go")
+	// 1.0 写法：属性进 Style(style.…)，绝对定位用显式 Absolute 容器。
 	chain := strings.Join(strings.Fields(
-		`numericText(c, spec.Count).FontSize(9).FontWeight(statCountWeight).TextColor(valueInk).
-			Opacity(navIconStatValueOpacity(spec.Off)).SingleLine().
-			Height(statCountBoxH).Translate(0, statCountShift).
-			Attach(ui.AnchorBottom, ui.AnchorTop).Top(1)`), "")
+		`numericText(spec.Count).Style(style.FontSize(9),style.FontWeight(statCountWeight),style.TextColor(valueInk),ui.LiveOpacity(navIconStatValueOpacity(spec.Off)),style.Height(statCountBoxH),style.Translate(0,statCountShift),style.SingleLine(true)`), "")
 	if !strings.Contains(flat, chain) {
 		t.Error("操作行计数没接上 statCountWeight / statCountBoxH / statCountShift")
 	}
 	// 常量的换算必须来自 pxLineBox（原版是写死的像素行高，不是字号倍数）。
-	if !strings.Contains(flat, `varstatCountBoxH,statCountShift=pxLineBox(9,12)`) {
+	if !strings.Contains(flat, `statCountBoxH,statCountShift=pxLineBox(9,12)`) {
 		t.Error("statCountBoxH/Shift 应 = pxLineBox(9, 12)（原版 line-height 是写死的 12px）")
 	}
 }

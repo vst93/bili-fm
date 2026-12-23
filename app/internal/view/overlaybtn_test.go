@@ -3,6 +3,8 @@ package view
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
+
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,16 +30,16 @@ func TestOverlayButtonStyle(t *testing.T) {
 	if partAddIconSize != 14 {
 		t.Errorf("添加键图标 = %d，应为 14（<AddOne size={14} />）", partAddIconSize)
 	}
-	if got := partAddFill(false); got != ui.Hex("#000000").Alpha(0.30) {
+	if got := partAddFill(false); got != s.Hex("#000000").Alpha(0.30) {
 		t.Errorf("添加键常态底 = %v，应为纯黑 .30（bg-black/30）", got)
 	}
-	if got := partAddFill(true); got != ui.Hex("#000000").Alpha(0.42) {
+	if got := partAddFill(true); got != s.Hex("#000000").Alpha(0.42) {
 		t.Errorf("添加键悬停底 = %v，应为纯黑 .42", got)
 	}
-	if got := partAddInk(false); got != ui.Hex("#ffffff") {
+	if got := partAddInk(false); got != s.Hex("#ffffff") {
 		t.Errorf("添加键未在列表图标 = %v，应为白（AddOne fill=#fff）", got)
 	}
-	if got := partAddInk(true); got != ui.Hex("#4ade80") {
+	if got := partAddInk(true); got != s.Hex("#4ade80") {
 		t.Errorf("添加键已在列表图标 = %v，应为 #4ade80（Check fill=#4ade80）", got)
 	}
 
@@ -54,19 +56,19 @@ func TestOverlayButtonStyle(t *testing.T) {
 	if wlRemoveIconSize != 12 {
 		t.Errorf("移除键图标 = %d，应为 12（<Close size=\"12\" />）", wlRemoveIconSize)
 	}
-	if got := wlRemoveFill(false); got != ui.Hex("#0f172a").Alpha(0.62) {
+	if got := wlRemoveFill(false); got != s.Hex("#0f172a").Alpha(0.62) {
 		t.Errorf("移除键常态底 = %v，应为墨蓝 .62", got)
 	}
-	if got := wlRemoveFill(true); got != ui.Hex("#0f172a").Alpha(0.76) {
+	if got := wlRemoveFill(true); got != s.Hex("#0f172a").Alpha(0.76) {
 		t.Errorf("移除键悬停底 = %v，应为墨蓝 .76", got)
 	}
-	if got := wlRemoveBorder(); got != ui.Hex("#ffffff").Alpha(0.48) {
+	if got := wlRemoveBorder(); got != s.Hex("#ffffff").Alpha(0.48) {
 		t.Errorf("移除键描边 = %v，应为白 .48", got)
 	}
-	if got := wlRemoveInk(false); got != ui.Hex("#f8fafc") {
+	if got := wlRemoveInk(false); got != s.Hex("#f8fafc") {
 		t.Errorf("移除键常态图标 = %v，应为 #f8fafc", got)
 	}
-	if got := wlRemoveInk(true); got != ui.Hex("#ffffff") {
+	if got := wlRemoveInk(true); got != s.Hex("#ffffff") {
 		t.Errorf("移除键悬停图标 = %v，应为白", got)
 	}
 	if got := wlRemoveScale(true); got != 1.04 {
@@ -91,9 +93,9 @@ func TestPartAddButtonRendered(t *testing.T) {
 	a := NewApp(func() {})
 	a.Info = newPartsInfo(1, "cover")
 	a.Drawer = DrawerParts
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
-	r, ok := tst.Find("添加到播放列表")
+	r, ok := tst.Find("添加到《默认列表》")
 	if !ok {
 		t.Fatal("找不到选集添加键")
 	}
@@ -128,7 +130,7 @@ func TestWatchLaterRemoveButtonRendered(t *testing.T) {
 	a.Drawer = "history"
 	a.HistTab = HistWatchLater
 
-	tst := settleTester(ui.NewTester(func(c *ui.Context) { a.Shell(c) }, 980, 720))
+	tst := settleTester(ui.NewTester(func() { a.Shell() }, 980, 720))
 
 	r, ok := tst.Find("从稍后再看移除")
 	if !ok {
