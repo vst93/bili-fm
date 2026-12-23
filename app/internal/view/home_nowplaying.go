@@ -655,7 +655,7 @@ func (a *App) videoInfo(wide bool, titleW float32) {
 		// 词/一个字（中文尤其明显）。pretty 让最后一行至少多拿一个词，前几行
 		// 保持不变 —— 比 balance 更适合正文（不会把每行都拉平）。
 		// TODO(mygo 1.0): .TextColor(a.Theme.text(style.Hex("#475569"))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(a.infoDesc()).Style(style.FontSize(13), style.TextColor(a.Theme.text(style.Hex("#475569"))), style.MaxLines(3), style.MinHeight(infoDescMinH), style.Margin(14, 0, 0, 0), style.NoShrink(true), style.Pretty(true)).Selectable()
+		ui.Text(a.infoDesc()).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(a.Theme.text(style.Hex("#475569"))), style.MaxLines(3), style.MinHeight(infoDescMinH), style.MaxHeight(60), style.Margin(14, 0, 0, 0), style.NoShrink(true), style.Pretty(true)).Selectable()
 		a.partPill()
 		a.contentActions()
 		a.contextDock()

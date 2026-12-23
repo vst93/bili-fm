@@ -1303,11 +1303,12 @@ func (a *App) renderCard(spec cardSpec) {
 						// 度量、拉丁用拉丁度量，见 linebox.go 的 halfLeading）：盒高仍是
 						// 标题行盒 th，字形上下各留 (th − 自然行盒)/2。
 						//
-						// 再补一个负位移把字形往下压 1px：汉字的**墨迹**在行盒里并不居中
-						// （字面框的下沿比 ascent 浅），按行盒居中后视觉上仍偏上。无头实测
-						// 「合作 / 充电专属」上留白 4、下留白 2 —— 往下 1px 后 3 / 3。
+						// 再补一个负位移补偿汉字墨迹在行盒里的不对称（字面框的下沿比
+						// ascent 浅）。mygo v1.0.0-beta.15 的 Linux GTK 4 无 hinting
+						// 度量下自然行盒从 22 变 20.27，无头实测补偿量从 1px 增到
+						// 2px 才让「合作 / 充电专属」上留白 3、下留白 3。
 						_, badgeShift := halfLeading(textLineBoxFor(spec.Badge, 14), th)
-						badgeShift -= 1
+						badgeShift -= 2
 						// TODO(mygo 1.0): .Height(th) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): .Padding(badgeShift) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(spec.Badge).Style(style.FontSize(14), style.FontWeight(700), style.TextColor(style.Hex("#ffffff")), style.Height(th), style.SingleLine(true), style.Padding(badgeShift, 4, 0, 4), style.Radius(cardTitleBadgeRadius), style.Background(style.Hex("#f87171")), style.Margin(0, 4, 0, 0), style.NoShrink(true))

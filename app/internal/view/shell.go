@@ -371,12 +371,11 @@ const settingsIconPadX float32 = 6
 
 // settingsIconNudge 是齿轮图标的**光学**上移量（DIP）。
 //
-// 图标居中在 28 高的键面上，而齿轮图形的墨迹在 48 画布里偏下（外圈 4..44、
-// 中心 24 略低于几何中心），直接居中会比左侧品牌名低约 1.5px。品牌名是拉丁
-// 文本（内置 Inter，三平台度量一致），所以这个位移可以按它标定 —— 无头实测
-// 四档缩放下与品牌墨迹中心的残差 ≤0.5px（此前文字版按本机中文字体钉死位移，
-// 换平台就漂，正是用户报的「设置键没对齐」）。
-const settingsIconNudge float32 = 0.75
+// 图标居中在 28 高的键面上；品牌名是拉丁文本（内置 Inter），它的墨迹中心
+// 随框架的文字度量变化：mygo v1.0.0-beta.15 起 Linux 改为 GTK 4 无 hinting
+// 排版后，Inter 的墨迹与图标几何中心几乎重合，位移从 0.75 收到 0.125 ——
+// 无头实测四档缩放下与品牌墨迹中心的残差 ≤0.5px。
+const settingsIconNudge float32 = 0.125
 
 // settingsButton 是标题栏里的「设置」下拉（原版非 macOS 平台的 #settings-entry）：
 // 关于应用 / 快捷键 / 检查更新 / 退出应用。它是 .title-bar-brand 的子元素，所以

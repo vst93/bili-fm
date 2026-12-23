@@ -13,14 +13,15 @@
 
 ## 项目现状（2026-10 起：纯 mygo 原生版）
 
-- **依赖 mygo main + `bili-fm-patches`**（`app/go.mod` 的 replace 固定 fork 伪版本；
-  2026-12-02 上游基点 `8c4d40af`，包含 v0.11.1）。只维护 [bili-fm-patches](https://github.com/vst93/mygo/tree/bili-fm-patches)
-  这一条补丁线；已被上游覆盖的旧分支已清理，核对证据与维护步骤在
-  `app/MYGO_PATCHES.md`。不要为补丁打 `v*` 标签（会触发框架 release/npm/网站发布）。
-  每次升级都写一份「逐 PR 能不能用上」的
+- **依赖官方 mygo 1.0 beta + fork 1.0 补丁线**（`app/go.mod` require 官方
+  `v1.0.0-beta.15`，replace 固定 `github.com/vst93/mygo v1.0.0-beta.15-bili.2`，
+  分支 `bili-fm-patches-1.0-b15`；0.11 线历史见 `app/MYGO_PATCHES.md`）。核对证据与
+  维护步骤在 `app/MYGO_PATCHES.md`。不要为补丁打上游同名 `v*` 标签（fork 自己的
+  `v1.0.0-beta.15-bili.N` 标签是 release 线惯例）。每次升级都写一份「逐 PR 能不能用上」的
   评估表到 `app/PLAN.md`（v0.4.6 / v0.4.7 / v0.6.3 / v0.7.0 / v0.7.1 /
   v0.7.2+v0.7.3 / v0.7.4 / v0.8.0 / v0.8.1–v0.8.3 / v0.9.0 / v0.9.1 / v0.9.2 /
-  v0.10.0 / v0.11.0–v0.11.1 各一节），当轮的坑与门槛写进 `.pending-bugs.md`。**先读这两处再动依赖。**
+  v0.10.0 / v0.11.0–v0.11.1 / v1.0.0-beta.15 各一节），当轮的坑与门槛写进
+  `.pending-bugs.md`。**先读这两处再动依赖。**
 - **附着式弹层（`PopoverBase` / 裸 `AttachTo`）在 v0.10.0 #1958 之后自己负责滚动**：
   框架把外框夹进窗口（`attachTo` 的 `h = min(h, roomAlong(...))` 对**所有**
   AttachTo 元素生效，不再只对滚动容器），但**只夹外框、不替你滚**。面板里若
@@ -533,8 +534,10 @@
 字段除外。悬停 / 按下 / 指针翻转按元素所在岛走本地版本号（`noteInteractionIsland`
 / `notePointerIsland`），不触发全局 rev；滚轮 / 输入 / `Update` 走全局 rev，
 只有 key 变了的岛重建。各岛均已收紧为细粒度 key：抽屉拆成外壳岛（遮罩/面板/表头）与内嵌正文岛（列表/可见内容/滚动/跟随播放/对应 tab），滚动与卡片悬停只重建正文；迷你窗按当前曲目/播放设置/布局/弹层与滑块状态。不再有走全局 rev 的岛；卡片网格 / 选集 / 播放列表抽屉的滚动锁、封面预取窗口与到底翻页、评论列表的锚点与到底翻页由布局后的 `observeDrawerScroll`（评论走 `observeRepliesScroll`）观察（滚动不重建正文，虚拟列表自己滚，锁翻转/需下一帧时只请一帧不重建）。
-框架侧依赖 `v1.0.0-beta.14-bili.8` 的两个小补丁：`ui.FocusEpoch()`（焦点
-变化进岛 key）与 `wheelContainerKeyed` 等带 key 容器布局后再落位。测试里
+框架侧依赖 `v1.0.0-beta.15-bili.2` 的保留式视图补丁：`ui.FocusEpoch()`（焦点
+变化进岛 key）与 `wheelContainerKeyed` 等带 key 容器布局后再落位，以及 nodeExt
+回收、跨重建悬停/滚动条/文本输入身份保持等；beta.15 的 Linux 无 hinting 文字度量
+另见 `.pending-bugs.md` 2026-12-23 升级节。测试里
 换桩全局绘制函数后要 `a.shellForceRebuild()` 再 `tt.Frame()`，保留式视图
 不会无缘无故重建。
 

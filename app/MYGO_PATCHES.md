@@ -412,3 +412,44 @@ Linux 的 `gtkIMContextReset`、Windows 的 `ImmNotifyIME(cancel)` 都认为换�
 `TestHomeSearchIMECompositionAcrossRebuilds` 增英文键序列断言（单独按 B 键不
 插入，平台文本 `b` 追加成 `中ab`）。
 
+
+## 2026-12-23 `v1.0.0-beta.15-bili.2`（1.0 线跟进 beta.15）
+
+官方 `v1.0.0-beta.15`（`646d637b8`）到 `v1.0.0-beta.14`（`dc3f81cf0` 的上一官方基线）
+共 244 个提交，包含 `ui.VideoEngine` 公开接口、`ui/video` 播放器重构、`Tester.Access`
+移除、自定义协议迁到 `protocol` 包、滚轮滑行与无障碍等变化。补丁分支
+`bili-fm-patches-1.0-b15` 以 `v1.0.0-beta.15` 为新基线，重放原 `bili-fm-patches-1.0`
+全部补丁，最终标签 **`v1.0.0-beta.15-bili.2`**（提交 `8b283a0c5`）：
+
+- 先合入旧线 `e108415b9`（beta.14 合并提交），再逐个 cherry-pick `e108415b9..dc3f81cf0`
+  的 11 个补丁提交：滚轮滑行 / 拖动源禁用 / 按 Key 悬停 / 滚动条拇指 / 滚动条翻页与 IME /
+  TextInputClient 身份 / 按键兜底 / FocusEpoch / nodeExt 回收 / ClearFocus / 重新显示键盘。
+- 冲突处理：`ui/dragdrop.go` 保留 `srcKey` 与 beta.15 的 `start`；`ui/wheel.go`
+  同时保留 `wheelIn` 目标夹取与 `key`；`ui/scrollstate.go` 保留 `ScrollTo` 的
+  `target.Set` 与 `rebuildCompat` 布局窥视；`ui/input.go` 保留 `liftFocus` 与
+  `barDragging()`；`ui/textedit_input.go` 合并 `NoInputMethod`（fork）与
+  `ShowKeyboard`（beta.15）。
+- `ui/video/avf_darwin.go` 以 beta.15 的 `ui.Video*` 接口为基，重放 macOS fast-rate /
+  retime / fast-start 补丁（`asset`、`factor/pending/seekTo/seeking/noRetime/rebase/retired`、
+  `maxFullRate`、`timelineFor`、`setItem`、`retime`、`seekExact`、`seekSlack`、
+  `Duration/Position` 换算、`SetRate/Play/Seek/Close/Frame` 与 CoreMedia 的
+  `insertTimeRange/scaleTimeRange` selector）；`Duration()` 与 `Position()` 继续按
+  `e.factor` 换算，fast-start 在元数据就绪前保持暂停，`SetRate` 在 `pending` 时不提前
+  `setRate:`。对应测试保留 fork 的 `TestTimelineFor`、`TestFastStartWaitsForMetadata`、
+  `TestSeekSlackScalesWithTimeline`、`TestRetimedItemEnds`、
+  `TestRetimeBuildsACompositionFromTrackRanges`，类型同步为 `ui.Video*`。
+- `ui/video/mf_windows.go` 采用 beta.15 的 `VideoLoading || VideoBuffering → VideoReady`
+  行为并用 `ui.*` 类型；`mf_windows_test.go` 保留 fork 的 `mfFrameStub` 终端状态回归。
+- `ui/access_retained_test.go` 跟随 beta.15 把 `tt.Access()` 改为 `tt.accessTree()`
+  （`AccessText` / `AccessChildren` 取代 `Element.Access`）。
+- 本地干净 `v1.0.0-beta.15` 上 `./ui` 全量测试已有 4 个上游既有失败
+  （`TestDragSelectShortListScrollsTowardThePointer`、`TestSpanPaddingAndRadius`、
+  `TestTableRowHeight`、`TestTableRows`）；补丁分支的 `ui/video` 在
+  linux/windows/darwin × amd64/arm64 均可编译。
+
+应用侧 `go.mod` 改为官方 `github.com/egoist/mygo v1.0.0-beta.15` +
+`replace github.com/egoist/mygo => github.com/vst93/mygo v1.0.0-beta.15-bili.2`。
+beta.15 的 Linux GTK4 文字度量改为无 hinting 后，14px 自然行盒从 22 变为
+20.27，应用视图做三处像素适配：`drawer_list.go` 徽标文字补偿 1px→2px（`badgeShift`）、
+`shell.go` 标题栏设置齿轮微调从 0.75 改为 0.125、`home_nowplaying.go` 简介文本加
+`LineHeight(1.55)` 与 `MaxHeight(60)` 保持两行裁切。`./check.sh fast` 全绿。
