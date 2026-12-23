@@ -342,7 +342,7 @@ func TestSheenBakedSheenWiring(t *testing.T) {
 }
 
 // TestPlayerBarSheenUsesBakedSize：播放栏每颗键上铺的位图尺寸必须等于它自己盒子的
-// sheenBakeSize（方形键仍矮到共用那张 128×128，40×32 / 34×32 的键则各自按比例烘）。
+// sheenBakeSize（方形键仍矮到共用那张 128×128，34×32 的设置键则各自按比例烘）。
 func TestPlayerBarSheenUsesBakedSize(t *testing.T) {
 	orig := playerSheenPaint
 	defer func() { playerSheenPaint = orig }()
@@ -368,7 +368,7 @@ func TestPlayerBarSheenUsesBakedSize(t *testing.T) {
 	if total == 0 {
 		t.Fatal("播放栏没有铺 sheen（playerSheenPaint 没被调用）")
 	}
-	// 播放栏的倍速键 40×32、EQ / 跳过赞助键 34×32：非方形盒必须真的存在，
+	// 播放栏的设置键统一 34×32：非方形盒必须真的存在，
 	// 否则这条判据只在正方形上打转（旧实现能蒙混过关）。
 	if nonSquare == 0 {
 		t.Error("播放栏一颗非方形键都没摸到，判据失效")

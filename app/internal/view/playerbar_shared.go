@@ -310,27 +310,28 @@ func (st *seekBubbleState) draw(s ui.Element, px *ui.Signal[float32], hover *ui.
 	})
 }
 
-// PlayerKeyMetrics 是控件条键的尺寸令牌（原版 #player 的 grid 列：播放 42
-// 正圆、工具键 32、均衡/恰饭 34、倍速列 40、时间列 56）。
+// PlayerKeyMetrics 是控件条键的尺寸令牌：播放 42 正圆、传输键 32 正圆、
+// 设置键（音量 / 倍速 / 均衡 / 跳过 / 全屏）统一 34×32、时间列 56。
 //
 // 只有**一套**，主窗与视频窗共用：视频窗控件条就是这条播放栏，两窗的键不可能
-// 再漂开（视频窗旧的 videoPanelKeys 已删）。结构体留着是为了把「原版 grid」
-// 收在一处文档化，绘制函数只读它、不写字面量。
+// 再漂开（视频窗旧的 videoPanelKeys 已删）。结构体留着是为了把尺寸收在一处
+// 文档化，绘制函数只读它、不写字面量。
+//
+// 2026-12-23：用户报视频窗底栏右侧几个键宽度不统一（倍速 40 明显更宽），
+// 设置键全部收成同一个宽度 Wide（34），列宽也用同一个 ToolSlot（34），
+// 不再有 40/34/32 混排。34 宽在 11px/700 下仍放得下最宽的「0.75x」（30px）。
 type PlayerKeyMetrics struct {
 	Key   float32 // 方形图标键的边长
 	KeyR  float32 // 方形图标键的圆角
-	Wide  float32 // 算法/过滤类键的宽度（主窗 34）
+	Wide  float32 // 设置类键的统一宽度（音量/倍速/均衡/跳过/全屏 34）
 	Play  float32 // 播放键边长（直径）
 	PlayR float32 // 播放键圆角（RadiusPill 正圆）
 	// TransportR 是传输键（上一集 / 下一集）的圆角：与播放键一样是 RadiusPill
-	// 正圆，**不是**工具键那 8px 方角。458c170 把控件条抽到这里时，工具键统一
+	// 正圆，**不是**设置键那 8px 方角。458c170 把控件条抽到这里时，工具键统一
 	// 成 KeyR，把传输键一起带成了方块（原版 #player 的 32×32 换集键是正圆）。
 	TransportR float32
-	SpeedW     float32 // 倍速（文字值键）的宽度
-	// 列宽：键居中放在这一列里（原版 grid 的 34/40）。
+	// ToolSlot 是设置类键的列宽：与键同宽 34，键在列里居中，列间距就是行间距。
 	ToolSlot     float32
-	SpeedSlot    float32
-	SponsorSlot  float32
 	TransportGap float32
 	TimeW        float32 // 时间码列宽（固定宽度）
 	TimeSize     float32 // 时间码字号
@@ -345,8 +346,7 @@ type PlayerKeyMetrics struct {
 var playerBarKeyMetrics = PlayerKeyMetrics{
 	Key: 32, KeyR: Radius, Wide: 34,
 	Play: 42, PlayR: RadiusPill, TransportR: RadiusPill,
-	SpeedW: 40, ToolSlot: 34, SpeedSlot: 40, SponsorSlot: 40,
-	TransportGap: 6, TimeW: 56, TimeSize: 11,
+	ToolSlot: 34, TransportGap: 6, TimeW: 56, TimeSize: 11,
 }
 
 // playerTransportRadius 是传输键（上一集 / 下一集）的圆角：两键同族、同尺寸
@@ -684,12 +684,12 @@ func playerTimelineItems(b PlayerBarBind) {
 func playerSettingsItems(b PlayerBarBind, volumeSlot, speedSlot *ui.Element) {
 	m := playerBarKeyMetrics
 	*volumeSlot = playerSlot(m.ToolSlot, m.Key, func() { playerVolumeKey(b) })
-	*speedSlot = playerSlot(m.SpeedSlot, m.Key, func() { playerSpeedKey(b) })
+	*speedSlot = playerSlot(m.ToolSlot, m.Key, func() { playerSpeedKey(b) })
 	if b.ShowEQ {
 		playerSlot(m.ToolSlot, m.Key, func() { playerEQKey(b) })
 	}
 	if b.ShowSponsor {
-		playerSlot(m.SponsorSlot, m.Key, func() { playerSponsorKey(b) })
+		playerSlot(m.ToolSlot, m.Key, func() { playerSponsorKey(b) })
 	}
 	if b.FullScreen != nil {
 		playerSlot(m.ToolSlot, m.Key, func() { playerFullScreenKey(b) })
@@ -712,7 +712,7 @@ func playerFullScreenKey(b PlayerBarBind) {
 	}
 	// TODO(mygo 1.0): .Size(m.Key) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	btn := ui.ButtonBase().Key("fullscreen").Style(style.Width(m.Key), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
+	btn := ui.ButtonBase().Key("fullscreen").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleToggleButton).Label(tip).Tooltip(tip).Checked(fs.Full)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
@@ -744,15 +744,15 @@ func playerFullScreenKey(b PlayerBarBind) {
 	})
 }
 
-// playerVolumeKey 是音量列：点开音量弹层。与主窗播放栏同一颗键（尺寸 32、
-// 圆角 Radius、图标 20）。
+// playerVolumeKey 是音量列：点开音量弹层。与主窗播放栏同一颗键（设置键
+// 统一 34×32、圆角 Radius、图标 20）。
 func playerVolumeKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	set := b.Set
 	// TODO(mygo 1.0): .Size(m.Key) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	btn := ui.ButtonBase().Key("volume").Style(style.Width(m.Key), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
+	btn := ui.ButtonBase().Key("volume").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleDisclosure).Label("音量").Tooltip("音量").Expanded(b.ShowVolume)
 	disablePlayerButton(btn, !b.HasSrc)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
@@ -788,16 +788,16 @@ func playerVolumeKey(b PlayerBarBind) {
 	})
 }
 
-// playerSpeedKey 是倍速列：显示当前倍速，点开档位菜单。宽度取令牌的
-// SpeedW（文字值键放得下 1.25x），高度与圆角与图标键同档。
+// playerSpeedKey 是倍速列：显示当前倍速，点开档位菜单。宽度与其它设置键
+// 同为令牌的 Wide（34，11px/700 下最宽的「0.75x」约 30px），高度与圆角同档。
 func playerSpeedKey(b PlayerBarBind) {
 	t := b.Theme
 	m := playerBarKeyMetrics
 	set := b.Set
 	tip := speedTip(set.Speed)
-	// TODO(mygo 1.0): .Size(m.SpeedW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Size(m.Wide) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Radius(m.KeyR) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	btn := ui.ButtonBase().Key("speed").Style(style.Width(m.SpeedW), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
+	btn := ui.ButtonBase().Key("speed").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).
 		Role(ui.RoleDisclosure).Label(tip).Tooltip(tip).Expanded(b.ShowSpeed)
 	disablePlayerButton(btn, !b.HasSrc)
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
@@ -826,7 +826,7 @@ func playerSpeedKey(b PlayerBarBind) {
 	})
 }
 
-// playerEQKey 是第 7 列（34px）：音量均衡开关。只在主窗出现（视频窗的
+// playerEQKey 是第 7 列（34px 宽，与其它设置键同宽）：音量均衡开关。只在主窗出现（视频窗的
 // ShowEQ 为 false，见 playerSettingsItems）：这颗键改的是共享设置，由主窗的
 // 监听落到 internal/media 的音频引擎。
 func playerEQKey(b PlayerBarBind) {
@@ -866,7 +866,7 @@ func playerEQKey(b PlayerBarBind) {
 	})
 }
 
-// playerSponsorKey 是第 8 列（40px）：跳过赞助片段开关。状态点与 tooltip
+// playerSponsorKey 是第 8 列（34px 宽，与其它设置键同宽）：跳过赞助片段开关。状态点与 tooltip
 // 读共享设置里的 SponsorStatus / Count / Reason —— 视频窗与主窗同一份。
 func playerSponsorKey(b PlayerBarBind) {
 	t := b.Theme

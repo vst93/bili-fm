@@ -6,8 +6,8 @@ package view
 //
 //   - 网格：所有间距是 4 的倍数；顶栏与控件条左右内边距相等（两栏同宽同缩进）；
 //   - 垂直节奏：一行内全部键共用一条视觉中心线；
-//   - 键令牌：顶栏与控件条的全部键同尺寸同圆角（唯一的例外是「文字值键」
-//     倍速键的宽度；**没有** 28 / 32 / 34 / 40 / 42 这类离群尺寸）；
+//   - 键令牌：顶栏与控件条的全部键同尺寸同圆角（设置键统一 34×32；
+//     **没有** 28 / 32 / 34 / 40 / 42 这类离群尺寸）；
 //   - 字号与时间码：时间码固定宽度 + 等宽数字（0:00 与 12:34:56 同宽）；
 //   - 分割线：两条栏各一条 1px 低对比 hairline（不是纯黑 / 纯白）；
 //   - 两态与四尺度：深浅各跑一遍，320×200 / 640×360 / 900×500 / 全屏无重叠无越界。
@@ -201,7 +201,7 @@ func TestVideoChromeGridAlignment(t *testing.T) {
 						name, tc.w, tc.h, title[i-1].Name, title[i].Name, gap, videoGap)
 				}
 			}
-			// 控件条：键是共享播放栏那套（42/32/34/40 + 6/8 的行间距），
+			// 控件条：键是共享播放栏那套（42/32/34 + 6/8 的行间距），
 			// 只要求同一条视觉中心线、互不重叠（尺寸与主窗一致由
 			// TestVideoBarControlSizesMatchMainBar 钉住）。
 			barCY := bar[0].Bounds.Y + bar[0].Bounds.H/2
@@ -257,7 +257,7 @@ func barEdges(img *image.RGBA, w, y int) (left, right int) {
 
 // TestVideoChromeKeyTokens 钉住**顶栏**那五颗键：每一颗都是 videoKeySize
 // 见方。控件条的键不再属于这套令牌 —— 它走共享播放栏的
-// playerBarKeyMetrics（播放 42 / 工具 32 / 倍速 40），尺寸由
+// playerBarKeyMetrics（播放 42 / 工具 32 / 设置键 34），尺寸由
 // TestVideoBarControlSizesMatchMainBar 与主窗逐颗对齐。
 func TestVideoChromeKeyTokens(t *testing.T) {
 	for name, th := range videoOrderThemes() {

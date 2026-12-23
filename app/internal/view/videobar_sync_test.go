@@ -141,8 +141,7 @@ func TestVideoBarControlSetEqualsMainBar(t *testing.T) {
 }
 
 // TestVideoBarControlSizesMatchMainBar 钉住同一套 grid：视频窗的每一颗键都与
-// 主窗同名键同宽同高（播放 42 正圆、工具键 32、均衡/恰饭 34、倍速 40、时间列
-// 由共享令牌给）。上一轮视频窗把键统一收成 30×30，播放键因此比主窗小一圈，
+// 主窗同名键同宽同高（播放 42 正圆、设置键统一 34×32、时间列由共享令牌给）。上一轮视频窗把键统一收成 30×30，播放键因此比主窗小一圈，
 // 下一集的图标也从 18 掉到 16 —— 用户说的「下一首的图标被改了」。
 func TestVideoBarControlSizesMatchMainBar(t *testing.T) {
 	_, mainTT := playerBarProbe(t, nil)
@@ -161,11 +160,11 @@ func TestVideoBarControlSizesMatchMainBar(t *testing.T) {
 	for _, k := range vidKeys {
 		name := keyName(k)
 		if name == "全屏" {
-			// 全屏键是主窗没有的那一颗：尺寸仍是工具键那一档。
-			if !videoNear(k.Bounds.W, playerBarKeyMetrics.Key, 0.6) ||
+			// 全屏键是主窗没有的那一颗：尺寸与其它设置键同一档 34×32。
+			if !videoNear(k.Bounds.W, playerBarKeyMetrics.Wide, 0.6) ||
 				!videoNear(k.Bounds.H, playerBarKeyMetrics.Key, 0.6) {
-				t.Errorf("全屏键 %v×%v，应为工具键 %v×%v",
-					k.Bounds.W, k.Bounds.H, playerBarKeyMetrics.Key, playerBarKeyMetrics.Key)
+				t.Errorf("全屏键 %v×%v，应为设置键 %v×%v",
+					k.Bounds.W, k.Bounds.H, playerBarKeyMetrics.Wide, playerBarKeyMetrics.Key)
 			}
 			continue
 		}
@@ -181,6 +180,45 @@ func TestVideoBarControlSizesMatchMainBar(t *testing.T) {
 	// 时间码：视频窗与主窗同一列宽（共享令牌 56），不再是视频窗自己的 52。
 	if playerBarKeyMetrics.TimeW != 56 || playerBarKeyMetrics.TimeSize != 11 {
 		t.Errorf("时间列令牌 = %v / %v，应为 56 / 11", playerBarKeyMetrics.TimeW, playerBarKeyMetrics.TimeSize)
+	}
+}
+
+// TestVideoBarSettingsKeysSameWidth 钉住用户 2026-12-23 报的「视频窗底栏右侧
+// 几个键宽度不统一，倍速明显更宽」：音量 / 倍速 / 恰饭 / 全屏四个设置键统一
+// 34×32，彼此间距都是同一个行间距，不再有 40 宽的倍速或 32 宽的图标键混排。
+func TestVideoBarSettingsKeysSameWidth(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{900, 500}, {640, 360}} {
+		ch := newSyncChrome(t)
+		vidTT, _ := videoSyncProbe(t, ch, size.w, size.h)
+		_, barH := videoBarSpan(float32(size.w))
+		barY := float32(size.h) - videoInset - barH
+		var right []ui.Rect
+		names := map[string]string{"音量": "音量", "全屏": "全屏", speedTip(1): "倍速", sponsorTip(): "恰饭"}
+		for _, k := range videoKeysIn(vidTT, barY, float32(size.h)) {
+			if name, ok := names[k.Name]; ok {
+				right = append(right, k.Bounds)
+				if !videoNear(k.Bounds.W, playerBarKeyMetrics.Wide, 0.6) ||
+					!videoNear(k.Bounds.H, playerBarKeyMetrics.Key, 0.6) {
+					t.Errorf("%dx%d：%s键 %v×%v，应为 %v×%v（设置键统一宽高）",
+						size.w, size.h, name, k.Bounds.W, k.Bounds.H, playerBarKeyMetrics.Wide, playerBarKeyMetrics.Key)
+				}
+			}
+		}
+		if len(right) != 4 {
+			t.Fatalf("%dx%d：右侧设置键应找到 4 颗（音量/倍速/恰饭/全屏），找到 %d 颗", size.w, size.h, len(right))
+		}
+		for i := 1; i < len(right); i++ {
+			for j := i; j > 0 && right[j].X < right[j-1].X; j-- {
+				right[j], right[j-1] = right[j-1], right[j]
+			}
+		}
+		for i := 1; i < len(right); i++ {
+			gap := right[i].X - (right[i-1].X + right[i-1].W)
+			if !videoNear(gap, videoGap, 0.6) {
+				t.Errorf("%dx%d：右侧设置键间距 %v（第 %d→%d 颗），应为统一行间距 %v",
+					size.w, size.h, gap, i-1, i, videoGap)
+			}
+		}
 	}
 }
 

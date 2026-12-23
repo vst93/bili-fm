@@ -64,9 +64,9 @@ func TestPlayerBarA11yStatesWired(t *testing.T) {
 		chain string
 	}{
 		{"音量键（aria-expanded）",
-			`ui.ButtonBase().Key("volume").Style(style.Width(m.Key), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleDisclosure).Label("音量").Tooltip("音量").Expanded(b.ShowVolume)`},
+			`ui.ButtonBase().Key("volume").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleDisclosure).Label("音量").Tooltip("音量").Expanded(b.ShowVolume)`},
 		{"倍速键（aria-expanded）",
-			`ui.ButtonBase().Key("speed").Style(style.Width(m.SpeedW), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleDisclosure).Label(tip).Tooltip(tip).Expanded(b.ShowSpeed)`},
+			`ui.ButtonBase().Key("speed").Style(style.Width(m.Wide), style.Height(m.Key), style.Radius(m.KeyR), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleDisclosure).Label(tip).Tooltip(tip).Expanded(b.ShowSpeed)`},
 		// 均衡键只在主窗出现（视频窗不传 ShowEQ）：label / 按压态由共享的
 		// eqTip(set.EQ) / set.EQ 接上。尺寸由键令牌给（m.Wide / m.Key / m.KeyR），
 		// 这里钉的是「RoleToggleButton + Checked」这条无障碍接线。

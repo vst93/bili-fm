@@ -67,7 +67,7 @@ func TestPlayerSheenBitmapCached(t *testing.T) {
 // 亮色时段每颗 `#player .player-button` 铺浅色 --glass-sheen-static，深色时段
 // 统一换成 --player-sheen。把两者混用（或浅色干脆不画）都会变红。
 // 注意：铺的是按按钮自身宽高比烘的那张（bitmapFor），不是共用的正方形那张——
-// 播放栏的倍速键 40×32、EQ / 跳过赞助键 34×32，线性层的角度得跟着盒子走。
+// 播放栏的设置键统一 34×32（不再有 40 宽的倍速键），线性层的角度得跟着盒子走。
 func TestPlayerSheenWired(t *testing.T) {
 	orig := playerSheenPaint
 	defer func() { playerSheenPaint = orig }()
